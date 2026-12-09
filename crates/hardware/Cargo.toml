@@ -1,0 +1,36 @@
+[package]
+name = "ark-hardware"
+description = "CPU-specific implementations of hash primitives behind safe interfaces."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+# This crate is where the workspace keeps its `unsafe` code (CPU intrinsics),
+# so it does not inherit the workspace lint that warns on it.
+[lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+
+[dependencies]
+# The interface the kernels implement, and the portable key type.
+ark-hashers = { version = "0.1.0", path = "../hashers" }
+# `blake3`: the SIMD kernels of the `blake3` crate, 16 inputs per call.
+# Pinned: the batched entry point `blake3::platform` is public but undocumented.
+blake3 = { version = "=1.8.9", default-features = false, optional = true }
+
+[features]
+default = []
+# Detect CPU features at run time. Without it only features enabled at compile
+# time (for instance by `-C target-cpu=native`) are used.
+std = ["blake3?/std"]
+sha256 = []
+blake3 = ["dep:blake3"]
+
+[dev-dependencies]
+sha2 = "0.11"

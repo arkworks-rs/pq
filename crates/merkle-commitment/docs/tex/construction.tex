@@ -1,0 +1,241 @@
+\documentclass[11pt]{article}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\setlist[itemize]{topsep=12pt, itemsep=7pt, parsep=0pt}
+
+% --- notation -------------------------------------------------------------
+\newcommand{\bit}{\{0,1\}}
+\newcommand{\Msg}{\Sigma}                 % message alphabet
+\newcommand{\salt}{\mathcal{T}}           % salt space (incl. bottom)
+\newcommand{\MT}{\mathsf{MT}}
+\newcommand{\Commit}{\mathsf{Commit}}
+\newcommand{\Open}{\mathsf{Open}}
+\newcommand{\Verify}{\mathsf{Verify}}
+\newcommand{\rt}{\mathsf{rt}}
+\newcommand{\td}{\mathsf{td}}
+\newcommand{\sched}{\mathcal{F}}          % floorplan
+\newcommand{\pid}{\mathsf{pid}}           % protocol id
+\newcommand{\sid}{\mathsf{sid}}           % session id
+\DeclareMathOperator{\In}{In}
+\DeclareMathOperator{\Out}{Out}
+\DeclareMathOperator{\arity}{arity}
+\newcommand{\anc}{\mathrm{anc}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{remark}{Remark}
+
+\title{Merkle Commitment Construction}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+We generalize the binary Merkle commitment of \S18.1.2 of \cite{ChiesaYogev2024}, in which a single hash function $f$ is applied at arity $2$ to all levels. The \emph{arity}, \emph{hasher}, and \emph{adapter} may differ at every level of the tree, the commitment may cover a message of any length $n$ up to capacity, and the tree may stop at a \emph{cap} of several top digests instead of a single root. The last section gives the exact bytes hashed by the \texttt{ark-mc} implementation.
+
+\section*{Parameters}
+
+\paragraph{Alphabets.} A message alphabet $\Msg$ (one symbol per leaf; a symbol may be a block). Each level carries its own input and output alphabets. Output alphabets need not agree across levels.
+
+\paragraph{Separator.} The separator is a fixed-length byte sequence generated as a function of the security parameter $\lambda$, binding five fields:
+\[
+  \nu_{(j,i)} \;:=\; \pid \,\|\, \sid \,\|\, n \,\|\, j \,\|\, i \,\|\, k_{(j,i)} \;\in\; I ,
+\]
+\begin{itemize}
+\item $\pid$ — protocol id, $\min(|\text{identifier}|,\, 2\lambda)$ bits;
+\item $\sid$ — session id, $2\lambda$ bits;
+\item $n$ — the message length. Every hash is bound to the length it was committed under, so an opening verifies only under that length;
+\item $(j, i)$ — position: level and within-level index, the tree's vertex labels (fixed-width integers);
+\item $k_{(j,i)}$ — the vertex's real-child count (see \emph{Placement}).
+\end{itemize}
+Every hasher is a function of $\nu$ and its other inputs. It may absorb $\nu$ as a byte prefix of the hashed message (an algebraic hasher packs it into field elements), or use the part shared by a whole level, $\pid \,\|\, \sid \,\|\, n \,\|\, j$, as a key and bind $i$ and $k$ per call. \emph{Example} ($\lambda = 128$): 32-byte ids, $n$/$j$/$i$/$k$ as 64/16/64/8-bit integers, $|\nu| = 83$ bytes.
+
+\paragraph{Padding.} A vertex with fewer children than its hasher's arity is zero-padded to full arity before hashing. Note that only one non-full block is padded per level. Binding the count $k$ in the separator makes this padding \emph{exactly} injective: the same symbols under a different count are a different separator, so a padded vertex can never collide with a full one. The pad value itself is therefore security-irrelevant, and zero keeps commitments deterministic.
+
+\paragraph{Components.} Three component families:
+\begin{itemize}
+\item An \emph{adapter} is a \textbf{unary, injective} map $\varphi : D \to R$ that recodes one symbol; it is applied \emph{elementwise} to every child before hashing. It carries no arity.
+\item A \emph{leaf hasher} $h^{\mathrm{leaf}} : I \times D \times \salt \to R$ absorbs a \emph{single} preimage symbol, a separator, and a salt from an abstract salt alphabet $\salt$ (the hasher's own salt type; the book takes $\salt = \bit^{s}$). Hiding is optional: a hiding instantiation samples $\tau_i \leftarrow \salt$, binding-only takes $\salt = \{\bot\}$ a single point (no hiding).
+\item An \emph{internal hasher} $h^{\mathrm{int}} : I \times D^{\le a} \to R$ absorbs a separator and up to $a := \arity(h^{\mathrm{int}})$ preimage symbols (never salted), zero-padding them to its width $a$ before compressing (\emph{pad-and-hash}; see \emph{Padding}). \textbf{Arity lives here}, as the constant $a$ of the hasher.
+\end{itemize}
+
+\paragraph{Catalogs.} Adapters and internal hashers come in \emph{catalogs}: finite indexed families, fixed with the protocol, from which the floorplan draws by index — one member may serve any number of levels, and a member no floorplan references does not belong in the catalog. The leaf hasher is \emph{not} cataloged: a floorplan fixes at most a \emph{single} leaf hasher, used only at the leaf level; it is the only salted component, so hiding lives entirely there.
+
+\paragraph{Floorplan.} Levels are numbered $0$ (root) downward. The floorplan pairs an adapter and an internal hasher per level, and \emph{optionally} closes with a leaf pair:
+\[
+  \sched \;=\; \big(\,(\varphi_j, h_j)\,\big)_{j=0}^{d-1}
+  \ \ \text{(\emph{direct})}
+  \qquad\text{or}\qquad
+  \sched \;=\; \big(\,(\varphi_j, h_j)\,\big)_{j=0}^{d}
+  \ \ \text{(\emph{based})},
+\]
+with $h_j$ an internal hasher for $0 \le j \le d{-}1$ and $h_d$ the leaf hasher. The internal levels are $0, \dots, d{-}1$ in both forms; the based form appends the leaf level $d$. Every adapter and internal hasher is an index into its catalog; the leaf hasher is referenced directly. For an internal level $a_j := \arity(h_j)$. A \emph{cap width} $c \ge 1$ is fixed with the floorplan: the tree ends in at most $c$ top digests ($c = 1$ is the ordinary single root). The \emph{capacity} is $N := c \cdot \prod_{j=0}^{d-1} a_j$; a commitment may cover any message length $1 \le n \le N$.
+
+\paragraph{Well-formedness.} Let $b$ be the bottom level ($b = d$ based, $b = d{-}1$ direct). $\sched$ is well-formed iff every $\varphi_j$ is injective, distinct protocol instances use distinct $(\pid, \sid)$, and the alphabets chain:
+\begin{align*}
+  \Out(\varphi_j) &= \In(h_j) & &\text{(every level)},\\
+  \In(\varphi_j)  &= \Out(h_{j+1}) & &(0 \le j \le b-1)\ \text{(child digest feeds parent)},\\
+  \In(\varphi_b)  &= \Msg & &\text{(the bottom level adapts the message)}.
+\end{align*}
+The commitment (cap) alphabet is $\Out(h_0)$.
+
+\paragraph{Placement.} As a function of arity and the message length, a level contains zero or more full blocks and zero or more leftovers. Let $w_j$ be the number of items level $j$ receives: its arrivals from below (level-$(j{+}1)$ digests; at the bottom internal level of a direct floorplan, the message symbols themselves), plus the leftovers level $j{+}1$ promoted. Leaf-up, for $j = d{-}1, \dots, 0$:
+\begin{align*}
+  f_j &:= \lfloor w_j / a_j \rfloor
+    && \text{full blocks} \;\to\; \text{hashed; digests land in level } j{-}1;\\
+  r_j &:= w_j \bmod a_j
+    && \text{leftovers} \;\to\; \text{decided by the placement.}
+\end{align*}
+
+A \emph{placement} decides what happens to the leftovers — one bit per level:
+\[
+  \mathrm{carry}_j \in \bit
+  \qquad
+  \begin{cases}
+    1\ (\text{promote}) & \text{the } r_j \text{ leftovers move, unhashed, into level } j{-}1;\\
+    0\ (\text{close})   & \text{they are padded and hashed as if a full block,}
+  \end{cases}
+\]
+The placement rule is fixed per protocol instance, and Commit, Open, and Verify each recompute the placement from public data $(n, \sched, c)$. Level $0$ always closes; its digests are the cap. A placement is \emph{valid} if level $0$ produces at most $c$ digests and every promoted item already lies in the alphabet the level above absorbs, $\In(\varphi_j) = \In(\varphi_{j-1})$: a promoted item is moved, never recoded.
+
+\paragraph{default.} Never promote: $\mathrm{carry}_j :\equiv 0$. Leftovers are padded and treated as a full block, resulting in the ordinary padded tree.
+
+\paragraph{min-hashes.} Among all valid placements for $(n, \sched, c)$, take the one with the fewest hash evaluations. It is found by a small dynamic program over the levels, before any hashing. This is what the implementation's presets use.
+
+\paragraph{explicit.} One carry bit per level, given by the caller. It is rejected if it is not valid for the message length.
+
+\begin{remark}[blocks live in the alphabet, not the arity]
+A leaf opens one $\Msg$ symbol. To bundle values, choose a block alphabet $\Msg$.
+\end{remark}
+
+\begin{remark}[promoting is not always cheaper]
+A promoted item must still be absorbed above; where arities shrink, that can cost more than closing now: for $n = 19$ over arities $(5,2,2,2)$ and $c = 1$, promoting whenever possible spends $9$ hashes, while closing the four leftovers spends $8$. This is why \emph{min-hashes} searches instead of following a fixed rule.
+\end{remark}
+
+\section*{$\MT.\Commit^{\mathrm{direct}}_{\sched}(x) \to (\rt,\td)$}
+
+The internal pass alone: the input items are absorbed directly, with no salts — binding-only. On a direct floorplan the items are the message itself, $x_i \in \Msg$; in the based composition below they are leaf digests.
+
+\noindent\emph{Precondition:} $1 \le |x| = n \le N$.
+\begin{enumerate}
+\item \textbf{Shape.} Run the placement on $(n, \sched, c)$; its output is the \emph{shape}: per level, $f_j$, $r_j$, $\mathrm{carry}_j$ — hence $w_j$ and each vertex's count $k_{(j,i)}$.
+\item \textbf{Internal pass} ($j = d{-}1, \dots, 0$). Level $j$ receives the items $(x_1, \dots, x_{w_j})$: its arrivals from below, then promoted items. Hash the $f_j$ full blocks — and, on a close with $r_j > 0$, the padded leftover block, vertex $i = f_j{+}1$:
+  \[
+    c_{(j,i)} := h_j\Big(\nu_{(j,i)},\ \big(\,\varphi_j(x_{(i-1)a_j+1}),\dots,\varphi_j(x_{(i-1)a_j+k_{(j,i)}}),\ 0^{\,a_j - k_{(j,i)}}\,\big)\Big).
+  \]
+  On a promote, the leftovers pass into level $j{-}1$'s items unhashed.
+\item $\rt := \big(c_{(0,1)}, \dots, c_{(0,v_0)}\big)$, the cap: the digests of level $0$, of which there are $v_0 \le c$. With $c = 1$ this is the single root.
+\item $\td := C$ with $C :=$ all digests $c_{(j,i)}$, grouped by level; the input $x$ is \emph{not} stored — the committer re-supplies it to Open.
+\item Output $(\rt, \td)$.
+\end{enumerate}
+
+\section*{$\MT.\Commit^{\mathrm{based}}_{\sched}(m) \to (\rt,\td)$}
+
+Hash each message symbol under the leaf pair, then commit the leaf digests directly. Levels are numbered from the root, so the composition renumbers nothing: the inner call computes the same separators as it would standalone.
+
+\noindent\emph{Precondition:} $1 \le |m| = n \le N$; $\sched$ is based.
+\begin{enumerate}
+\item \textbf{Leaves} ($j = d$). For each $i \in [n]$: if $h_d$ is hiding, sample $\tau_i \leftarrow \salt$, else $\tau_i := \bot$; then
+  \[
+    c_{(d,i)} := h_d\big(\nu_{(d,i)},\ \varphi_d(m[i]),\ \tau_i\big),
+  \]
+  where $\nu_{(d,i)}$ binds count $k_{(d,i)} = 1$ (a leaf covers one symbol).
+\item \textbf{Compose.} $(\rt, C) := \MT.\Commit^{\mathrm{direct}}_{\sched}\big(c_{(d,1)}, \dots, c_{(d,n)}\big)$.
+\item $\td := (\tau, C)$ with $\tau := (\tau_i)_{i \in [n]}$ and the leaf row $c_{(d,\cdot)}$ joining $C$ as its bottom level; $m$ is \emph{not} stored.
+\item Output $(\rt, \td)$.
+\end{enumerate}
+
+\section*{$\MT.\Open^{\mathrm{direct}}_{\sched}(\td, x, Q) \to \pi$}
+
+$Q \subseteq [n]$ is a set of item indices, sorted, without duplicates; $x$ is re-supplied by the committer — $\td$ stores no input.
+
+The shape fixes each opened index's \emph{path} — the vertices that absorb its value: the value is promoted zero or more times until a vertex absorbs it; that vertex's digest continues likewise, ending at a cap digest. Consecutive path vertices may thus be more than one level apart (a promoted value moves up unhashed between them). Let $P$ be the set of vertices on the path of some $i \in Q$, and $A$ the real items absorbed by $P$ that are not themselves path values (pads are never transmitted — the verifier regenerates them). Then
+\[
+  \pi := \Big(\ (x_i)_{i\in Q},\ \ (y)_{y \in A}\ \Big).
+\]
+$A$ is transmitted level by level, $j = d{-}1, \dots, 0$, slot-ascending — the order Verify consumes it. Promoted values have strictly shorter paths, hence shorter openings.
+
+\section*{$\MT.\Open^{\mathrm{based}}_{\sched}(\td, m, Q) \to \pi$}
+
+Leaf $i$ is committed under the single digest $c_{(d,i)}$, so it is revealed whole, with its salt. The siblings are the direct opening's, with the revealed leaf digests replaced by their preimages:
+\[
+  (\,\cdot\,,\ A) := \MT.\Open^{\mathrm{direct}}_{\sched}\big(C,\ c_{(d,\cdot)},\ Q\big),
+  \qquad
+  \pi := \Big(\ (m[i],\tau_i)_{i\in Q},\ \ A\ \Big).
+\]
+
+\begin{remark}[multiproof only]
+A single opening is the case $|Q| = 1$; the deduplication across paths follows \S29.2 of \cite{ChiesaYogev2024}.
+\end{remark}
+
+\section*{$\MT.\Verify^{\mathrm{direct}}_{\sched}(\rt, n, Q, \pi) \to \bit$}
+
+$n$ is a public input: the commitment is the pair $(\rt, n)$, with $\rt$ the cap. Here $\pi = \big((x_i)_{i \in Q},\ A\big)$ reveals the bottom items directly.
+\begin{enumerate}
+\item \textbf{Shape.} Run the placement on $(n, \sched, c)$: the shape, and the path of each $i \in Q$. This fixes every on-path vertex's index and count $k$, and exactly which items $\pi$ must contain — reject on any mismatch. The shape is derived from public data, so a prover cannot misrepresent it.
+\item \textbf{Walk up} ($j = d{-}1, \dots, 0$). For each on-path vertex $(j,v)$: gather its $k_{(j,v)}$ real items from revealed and recomputed values and from $A$, recode by $\varphi_j$, zero-pad to $a_j$, and set $\hat c_{(j,v)} := h_j\big(\nu_{(j,v)},\ \cdot\,\big)$.
+\item Accept iff every recomputed level-$0$ digest equals the cap entry at its index: $\hat c_{(0,v)} = \rt[v]$.
+\end{enumerate}
+
+\section*{$\MT.\Verify^{\mathrm{based}}_{\sched}(\rt, n, Q, \pi) \to \bit$}
+
+\begin{enumerate}
+\item \textbf{Leaves.} For each $i \in Q$, from the revealed $(m[i], \tau_i)$:
+  \[
+    \hat c_{(d,i)} := h_d\big(\nu_{(d,i)},\ \varphi_d(m[i]),\ \tau_i\big).
+  \]
+\item \textbf{Compose.} Output $\MT.\Verify^{\mathrm{direct}}_{\sched}\big(\rt,\ n,\ Q,\ ((\hat c_{(d,i)})_{i \in Q},\ A)\big)$.
+\end{enumerate}
+
+\section*{Bytes hashed by \texttt{ark-mc}}
+
+The sections above fix \emph{what} each hash binds. This section fixes the bytes, at the 128-bit level, for the two hashers the library ships. All integers are unsigned and little-endian. In the bytes, levels are numbered from $0$ at the cap and vertex indices within a level start at $0$.
+
+\paragraph{Separator (83 bytes).}
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+field & $\pid$ & $\sid$ & $n$ & level $j$ & index $i$ & count $k$ \\
+\midrule
+bytes & 32 & 32 & 8 & 2 & 8 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+A shorter protocol or session id is zero-padded to 32 bytes. The widths require fewer than $2^{16}$ levels and arities of at most $255$.
+
+\paragraph{SHA-256.} Digests are 32 bytes. Each hash is plain SHA-256 of one fixed-length message that starts with the separator:
+\begin{center}
+\begin{tabular}{ll}
+internal vertex & separator $\|$ child$_0$ $\|\cdots\|$ child$_{k-1}$ $\|$ zero bytes up to arity $a$ children \\
+leaf            & separator $\|$ symbol \\
+salted leaf     & separator $\|$ salt $\|$ symbol \\
+\end{tabular}
+\end{center}
+The first 64 bytes, $\pid \,\|\, \sid$, are the same for every hash of a tree, so an implementation may process that SHA-256 block once and reuse the state.
+
+\paragraph{Keyed BLAKE3.} Digests are the first $D$ bytes of the output ($D = 28$ in the presets). The level part of the separator becomes a key, derived once per level with BLAKE3's key-derivation mode and the context string \texttt{\detokenize{ark-mc 2026-12-09 layer key}}:
+\[
+  K_j := \mathrm{derive\_key}\big(\text{context},\ \pid \,\|\, \sid \,\|\, n \,\|\, j\big).
+\]
+Each hash is standard keyed BLAKE3 under $K_j$ of a message that is zero-padded to a whole number of 64-byte blocks and ends in an 8-byte tag, the index (7 bytes) and the count (1 byte):
+\begin{center}
+\begin{tabular}{ll}
+internal vertex & child$_0$ $\|\cdots\|$ child$_{k-1}$ $\|$ zero bytes $\|$ $i$ $\|$ $k$ \\
+leaf            & symbol $\|$ salt $\|$ zero bytes $\|$ $i$ $\|$ $1$ \\
+\end{tabular}
+\end{center}
+A binary vertex with 28-byte digests is exactly one block, so it costs one compression. Vertex indices must be below $2^{56}$. Truncating to $D$ bytes leaves about $4D$ bits of collision resistance ($112$ bits for $D = 28$).
+
+\begin{thebibliography}{1}
+\bibitem{ChiesaYogev2024}
+Alessandro Chiesa and Eylon Yogev.
+\newblock \emph{Building Cryptographic Proofs from Hash Functions}.
+\newblock 2024.
+\newblock \texttt{https://snargsbook.org}
+\end{thebibliography}
+
+\end{document}

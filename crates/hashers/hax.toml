@@ -1,0 +1,18 @@
+[tools]
+aeneas = "nightly-2026.09.03-6852e64"
+charon = "nightly-2026.09.02"
+
+[versions]
+lean = "leanprover/lean4:v4.31.0"
+hax-lean-lib = "v0.3.17"
+
+# Extract the frozen Rust reference without touching its legacy proof project.
+[scenario.sha256-reference-current]
+backend = "lean"
+include = ["ark_hashers::sha256::fips_180_4::compress_block"]
+
+# BLAKE3 for single-chunk inputs. Extraction only: there is no formal
+# specification to prove it against yet.
+[scenario.blake3-single-chunk]
+backend = "lean"
+include = ["ark_hashers::blake3::single_chunk::compress", "ark_hashers::blake3::single_chunk::chunk"]

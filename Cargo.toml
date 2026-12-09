@@ -1,0 +1,22 @@
+[workspace]
+members = [
+    "crates/merkle-commitment",
+    "crates/hashers",
+    "crates/hardware",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+
+[workspace.lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+unsafe_code = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(hax)'] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

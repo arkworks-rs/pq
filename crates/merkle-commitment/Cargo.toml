@@ -1,0 +1,33 @@
+[package]
+name = "ark-mc"
+description = "Merkle tree commitment library for hash-based SNARGs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# default but optional (ark-mc is fully generic over hasher)
+ark-hashers = { version = "0.1.0", path = "../hashers", optional = true }
+# contains unverified fast paths
+ark-hardware = { version = "0.1.0", path = "../hardware", optional = true }
+# disabled by default, needs replacement by somthing formally verifiable
+rayon = { version = "1.10", optional = true }
+
+[features]
+sha256 = ["dep:ark-hashers", "ark-hardware?/sha256"]
+blake3 = ["dep:ark-hashers", "ark-hardware?/blake3"]
+hardware = ["dep:ark-hardware"]
+parallel = ["dep:rayon"]
+
+[dev-dependencies]
+ark-mc = { path = ".", features = ["sha256", "blake3"] }
+ark-hashers = { version = "0.1.0", path = "../hashers" }
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "commit"
+harness = false

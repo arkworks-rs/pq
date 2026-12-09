@@ -1,0 +1,1158 @@
+% Drop-in replacement for Chapter 18 of
+%   A. Chiesa and E. Yogev, Building Cryptographic Proofs from Hash Functions.
+% The upstream book and adaptations of it are licensed under CC BY-SA 4.0.
+%
+% This file intentionally has no document class, preamble, bibliography, or
+% \begin{document}: replace the chapter beginning at
+% \chapter{Merkle commitment scheme} in snargs-book.tex with this file, or
+% \input it at that location. The commands below extend the book's existing
+% Merkle-commitment macro block. They remain here so this file is a literal
+% drop-in; an upstream merge may move them into the book-wide macro block.
+
+\newcommand{\MTFloorplan}{\mathcal{F}}
+\newcommand{\MTSeparator}{\nu}
+\newcommand{\MTSeparatorSet}{\mathcal{I}}
+\newcommand{\MTProtocolId}{\mathsf{pid}}
+\newcommand{\MTSessionId}{\mathsf{sid}}
+\newcommand{\MTCap}{\mathsf{cap}}
+\newcommand{\MTCapWidth}{C}
+\newcommand{\MTCapacity}{N}
+\newcommand{\MTAdapter}{\varphi}
+\newcommand{\MTInternalHasher}{h^{\mathrm{int}}}
+\newcommand{\MTLeafHasher}{h^{\mathrm{leaf}}}
+\newcommand{\MTArityAt}[1]{a_{#1}}
+\newcommand{\MTArrivalWidth}[1]{w_{#1}}
+\newcommand{\MTFullVertices}[1]{f_{#1}}
+\newcommand{\MTRemainder}[1]{r_{#1}}
+\newcommand{\MTVertexCount}[1]{v_{#1}}
+\newcommand{\MTCarry}[1]{\chi_{#1}}
+\newcommand{\MTVertexChildCount}[2]{k_{(#1,#2)}}
+\newcommand{\MTCoSet}{\mathsf{coset}}
+\newcommand{\MTPathSet}{\mathcal{P}}
+\newcommand{\MTDirectSymbol}{\MTSymbol^{\mathrm{dir}}}
+\newcommand{\MTBasedSymbol}{\MTSymbol^{\mathrm{base}}}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Merkle commitment scheme}
+\label{chapter:merkle-commitment}
+
+We describe a generalized \emph{Merkle commitment scheme}: a commitment
+scheme that produces a succinct commitment to a long list of values and
+enables cheaply opening a subset of those values. The construction retains
+the basic Merkle-tree idea \cite{Merkle89-tree}, while making four parameters
+that matter in implementations explicit.
+\begin{itemize}[noitemsep]
+  \item Different layers may use different arities, hash functions, and
+  encodings.
+  \item A fixed floorplan may commit to any admissible message length, rather
+  than only to a power-of-two length.
+  \item The commitment may be a \emph{cap}, namely, a short row of root
+  commitments rather than a single root commitment.
+  \item Every hash call has a separator that identifies its protocol,
+  session, vertex, and actual number of children.
+\end{itemize}
+The usual binary Merkle commitment is a special case. The generalized form
+is useful when one proof system combines byte-oriented and algebraic hashes,
+uses mixed arities, or exposes the common \DoQuote{cap height} tradeoff.
+
+Throughout this chapter, locations and vertices are numbered starting at
+zero, as they are in the implementation. We write
+$[n]_{0}\DefineEqual\{0,\dots,n-1\}$, without changing the book-wide
+convention $[n]=\{1,\dots,n\}$.
+
+\parhead{Organization}
+In \Cref{section:merkle-commitment-definition} we define the ingredients,
+tree shape, and algorithms, and then discuss their efficiency. In
+\Cref{section:merkle-commitment-completeness} we prove completeness. In
+\Cref{section:merkle-commitment-collision-lemma} we establish the structural
+collision lemma used in \Cref{section:merkle-commitment-binding}. Finally,
+in \Cref{section:merkle-commitment-extractability,section:merkle-commitment-hiding,section:merkle-commitment-equivocation}
+we discuss the security properties that additionally rely on modeling the
+hash function as a random oracle.
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Definition}
+\label{section:merkle-commitment-definition}
+
+A Merkle commitment scheme is a tuple of three algorithms
+\begin{equation*}
+\MTSymbol=(\MTCommit,\MTOpen,\MTCheck)
+\enspace.
+\end{equation*}
+The message is a vector
+$\MTMessageVector\in\MTAlphabet^{\MTMessageLength}$, where the public length
+$\MTMessageLength$ may vary up to the capacity of the configured scheme. The
+algorithms have the following syntax.
+\begin{itemize}
+  \item $\MTCommit(\MTMessageVector)\to(\MTCommitment,\MTTrapdoor)$ computes
+  a commitment and opening trapdoor.
+  \item $\MTOpen(\MTTrapdoor,\MTMessageVector,\MTMessageIndexSet)
+  \to(\MTMessageSubVector,\MTProof)$ computes the claimed values
+  $\MTMessageSubVector=\MTMessageVector[\MTMessageIndexSet]$ and an opening
+  proof for a nonempty set
+  $\MTMessageIndexSet\subseteq[\MTMessageLength]_{0}$.
+  \item
+  $\MTCheck(\MTCommitment,\MTMessageIndexSet,\MTMessageSubVector,\MTProof)
+  \to b$ checks the claimed opening.
+\end{itemize}
+The implementation keeps the message separately from the trapdoor, which is
+why it is an explicit input to $\MTOpen$. Equivalently, one can include the
+message in $\MTTrapdoor$ and recover the syntax used elsewhere in this book,
+$\MTOpen(\MTTrapdoor,\MTMessageIndexSet)\to\MTProof$.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Components and separators}
+
+The construction is assembled from the following components.
+
+\begin{definition}[adapters and hashers]
+\label{definition:mt-components}
+An \defemph{adapter} $\MTAdapter\colon D\to E$ is an injective map applied
+independently to every symbol in a row. An \defemph{internal hasher} of
+arity $a$ is a map
+\begin{equation*}
+\MTInternalHasher\colon
+\MTSeparatorSet\times E^{\leq a}\to R
+\enspace.
+\end{equation*}
+It has a designated pad symbol $0_{E}\in E$ and, on an input of length
+$k\leq a$, pads inside the hasher to length $a$. A \defemph{leaf hasher} is
+a map
+\begin{equation*}
+\MTLeafHasher\colon
+\MTSeparatorSet\times E\times\Bits^{s}\to R
+\enspace,
+\end{equation*}
+where $s$ is the salt size. Setting $s=0$ gives a binding-only leaf hasher.
+Internal hashers are not salted.
+\end{definition}
+
+The protocol fixes finite collections of internal hashers and adapters. A
+floorplan names one pair from these collections at each layer. Collections are an
+implementation device: mathematically, all that matters is the selected
+sequence of maps and their domains and ranges.
+
+Every hash evaluation absorbs a fixed-width \defemph{separator}. For a
+vertex with layer $j$, index $i$, and $k$ genuine children, define
+\begin{equation}
+\label{equation:mt-separator}
+\MTSeparator_{(j,i,k)}
+\DefineEqual
+\MTProtocolId\concat\MTSessionId\concat\MTMessageLength\concat j\concat i\concat k
+\in\MTSeparatorSet
+\enspace.
+\end{equation}
+The protocol identifier determines the protocol and configured floorplan; the
+session identifier is fresh for a distinct committed vector within that
+protocol. Thus two protocol instances must not reuse the same padded pair
+$(\MTProtocolId,\MTSessionId)$.
+
+The separator has three roles. First, it places distinct protocol instances
+and vertices in disjoint hash domains. Second, the child count $k$ makes
+padding unambiguous: a one-child vertex padded with $0_{E}$ is distinct from
+a full vertex whose last child happens to equal $0_{E}$. Third, the message
+length $\MTMessageLength$ binds every label to the length it was committed
+under. Without it the length would be bound only through the child counts on
+the right edge of the tree, and an opening of a location elsewhere would be
+accepted under a wrong length; with it, checking under any other length
+changes every separator on every path.
+
+\parhead{How a hasher takes the separator}
+A hasher is a function of the separator and its other inputs; the
+construction does not prescribe that the separator be hashed as message
+bytes. A hasher may absorb it as a prefix, as in
+\Cref{equation:mt-pad-and-hash}, or split it: derive a key once per layer from
+the part every vertex of the layer shares,
+$\MTProtocolId\concat\MTSessionId\concat\MTMessageLength\concat j$, and bind
+the vertex index $i$ and the child count $k$ per evaluation, as in
+\Cref{equation:mt-keyed-hash}. Position binding requires only that, for every
+fixed separator, the hasher be collision resistant in its remaining inputs;
+the random-oracle analysis additionally requires that evaluations under
+distinct separators behave as independent functions.
+
+\parhead{Reference byte layout}
+For a random-oracle output size $\ROOutputSize=2\lambda$, the reference
+instantiation uses the following separator layout.
+\begin{table}[htp!]
+\centering
+\begin{tabular}{cccccc}
+\toprule
+$\MTProtocolId$ & $\MTSessionId$ & $\MTMessageLength$ & $j$ & $i$ & $k$ \\
+\midrule
+$\ROOutputSize$ bits & $\ROOutputSize$ bits & 64 bits & 16 bits & 64 bits & 8 bits \\
+\bottomrule
+\end{tabular}
+\caption{The reference separator layout. Integers are unsigned and
+little-endian. At $\lambda=128$ the separator has $83$ bytes.}
+\label{table:mt-separator}
+\end{table}
+Short protocol labels are zero-padded to $\ROOutputSize$ bits; uniqueness is
+with respect to the resulting fixed-width value. The stated integer widths
+require $d<2^{16}$, the message length and every vertex index to fit in $64$
+bits, and every arity to be at most $255$.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Floorplans}
+
+Layers are numbered from the cap downwards. Internal layers have indices
+$0,\dots,d-1$; a based floorplan has an additional leaf layer $d$.
+
+\begin{definition}[floorplan]
+\label{definition:mt-floorplan}
+A \defemph{direct floorplan} is a sequence
+\begin{equation*}
+\MTFloorplan
+\DefineEqual
+\big((\MTAdapter_{j},\MTInternalHasher_{j})\big)_{j=0}^{d-1}
+\enspace,
+\end{equation*}
+where $d\geq1$ and
+$\MTArityAt{j}\DefineEqual\mathsf{arity}(\MTInternalHasher_{j})\geq1$.
+A \defemph{based floorplan} additionally contains a pair
+$(\MTAdapter_{d},\MTLeafHasher_{d})$ at leaf layer $d$.
+
+Define
+\begin{equation}
+\label{equation:mt-floorplan-capacity}
+N_{j}\DefineEqual\prod_{\ell=0}^{j-1}\MTArityAt{\ell}
+\quad\text{and}\quad
+\MTCapacity\DefineEqual N_{d}=\prod_{\ell=0}^{d-1}\MTArityAt{\ell}
+\enspace,
+\end{equation}
+where $N_{0}=1$. Thus $\MTCapacity$ is the capacity below one cap
+commitment.
+\end{definition}
+
+Because promotion can move an item across one or more layers without hashing
+it, a layer may receive items from several component ranges. We therefore
+state well-formedness in terms of the items that can actually arrive under
+the fixed placement.
+
+\begin{definition}[well-formedness]
+\label{definition:mt-well-formedness}
+A floorplan and placement are \defemph{well formed} if, at every layer $j$,
+$\MTAdapter_{j}$ is defined and injective on the disjoint union of all symbol
+alphabets that can arrive at that layer, and its range is contained in the
+input alphabet of the selected hasher. In the based construction,
+$\MTAdapter_{d}$ is injective on $\MTAlphabet$, its range is contained in the
+leaf-hasher input alphabet, and the leaf-hasher output is an admissible
+arrival at layer $d-1$.
+\end{definition}
+
+The disjoint-union condition matters when two different component types have
+overlapping concrete representations: recoding must not identify them. If
+no items are promoted, well-formedness reduces to the familiar compatibility conditions
+\begin{equation*}
+\mathsf{Out}(\MTInternalHasher_{j+1})
+\subseteq\mathsf{In}(\MTAdapter_{j})
+\quad\text{and}\quad
+\mathsf{Out}(\MTAdapter_{j})
+\subseteq\mathsf{In}(\MTInternalHasher_{j})
+\enspace.
+\end{equation*}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Shape, placement, and caps}
+
+A message need not fill the configured floorplan. Each internal layer groups
+its arrivals into full blocks and possibly one leftover block. The placement
+decides whether that leftover block is closed at the present layer or whether
+its items are promoted to the next layer.
+
+\begin{definition}[shape]
+\label{definition:mt-graph}
+\label{definition:mt-shape}
+Fix a message length $\MTMessageLength$, floorplan $\MTFloorplan$, and
+placement bits
+$\MTCarry{j}\in\Bits$ for $j\in\{0,\dots,d-1\}$, with
+$\MTCarry{0}=0$. Define the \defemph{shape} from the bottom layer upwards by
+\begin{align}
+\MTArrivalWidth{d-1}&\DefineEqual\MTMessageLength
+\enspace,\nonumber\\
+\MTFullVertices{j}&\DefineEqual
+\floor{\MTArrivalWidth{j}/\MTArityAt{j}}
+\enspace,
+&
+\MTRemainder{j}&\DefineEqual
+\MTArrivalWidth{j}\bmod\MTArityAt{j}
+\enspace,\nonumber\\
+\MTVertexCount{j}&\DefineEqual
+\MTFullVertices{j}
++\mathbf{1}[\MTRemainder{j}>0\land\MTCarry{j}=0]
+\enspace,
+&
+\MTArrivalWidth{j-1}&\DefineEqual
+\MTVertexCount{j}+\MTCarry{j}\MTRemainder{j}
+\quad(j\geq1)
+\enspace.
+\label{equation:mt-shape}
+\end{align}
+Layer $j$ contains $\MTVertexCount{j}$ hashed vertices. A full vertex
+$(j,i)$ has
+$\MTVertexChildCount{j}{i}=\MTArityAt{j}$. If
+$\MTRemainder{j}>0$ and $\MTCarry{j}=0$, the final vertex has
+$\MTVertexChildCount{j}{\MTFullVertices{j}}=\MTRemainder{j}$ genuine
+children and is padded inside the hasher. If $\MTCarry{j}=1$, the
+$\MTRemainder{j}$ leftover items are promoted, in order, after the
+$\MTVertexCount{j}=\MTFullVertices{j}$ digests produced at this layer.
+\end{definition}
+
+The top layer always closes. Its digests form the \defemph{cap}
+\begin{equation}
+\label{equation:mt-cap}
+\MTCap
+\DefineEqual
+\big(\MTVertexLabelByName{0}{i}\big)_{i\in[\MTVertexCount{0}]_{0}}
+\enspace.
+\end{equation}
+A configured cap width $\MTCapWidth\geq1$ permits any shape satisfying
+$\MTVertexCount{0}\leq\MTCapWidth$. Consequently the total nominal
+capacity is
+\begin{equation*}
+\MTCapWidth\MTCapacity
+=
+\MTCapWidth\prod_{j=0}^{d-1}\MTArityAt{j}
+\enspace,
+\end{equation*}
+not merely $\MTCapacity$. The public commitment is
+$\MTCommitment\DefineEqual(\MTCap,\MTMessageLength)$. An implementation may
+pin $\MTMessageLength$ in the commitment or verifier key rather than
+serializing it next to the cap, but the checking algorithm must receive it.
+
+\begin{definition}[valid placement]
+\label{definition:mt-valid-placement}
+A placement is \defemph{valid} for
+$(\MTMessageLength,\MTFloorplan,\MTCapWidth)$ if the floorplan and placement
+are well formed, $1\leq\MTMessageLength\leq\MTCapWidth\MTCapacity$, and
+$\MTVertexCount{0}\leq\MTCapWidth$.
+\end{definition}
+
+The following arithmetic characterization is useful when validating a
+placement before any hashing occurs.
+
+\begin{lemma}[placement validity]
+\label{lemma:mt-placement-validity}
+For the shape in \Cref{definition:mt-shape},
+\begin{equation*}
+\MTVertexCount{0}\leq\MTCapWidth
+\quad\Longleftrightarrow\quad
+\MTArrivalWidth{j}\leq\MTCapWidth N_{j+1}
+\text{ for every }j\in\{0,\dots,d-1\}
+\enspace.
+\end{equation*}
+\end{lemma}
+
+\begin{proof}
+Since $\MTCarry{0}=0$, the left-hand side is equivalent to
+$\MTArrivalWidth{0}\leq\MTCapWidth\MTArityAt{0}
+=\MTCapWidth N_{1}$, which is the $j=0$ case on the right. For $j\geq1$,
+\begin{equation*}
+\MTArrivalWidth{j-1}
+\geq
+\ceil{\MTArrivalWidth{j}/\MTArityAt{j}}
+\enspace:
+\end{equation*}
+closing gives equality, while promotion gives
+$\MTFullVertices{j}+\MTRemainder{j}\geq
+\MTFullVertices{j}+1$. Hence
+$\MTArrivalWidth{j}>\MTCapWidth N_{j+1}
+=\MTArityAt{j}\MTCapWidth N_{j}$ implies
+$\MTArrivalWidth{j-1}>\MTCapWidth N_{j}$. Iterating this implication proves
+the reverse direction by contraposition.
+\end{proof}
+
+Three useful placements are the following.
+\begin{itemize}
+  \item The \defemph{never-promote placement} sets
+  $\MTCarry{j}=0$ at every layer. It is valid for every
+  $1\leq\MTMessageLength\leq\MTCapWidth\MTCapacity$.
+  \item A \defemph{greedy placement} promotes at a layer $j\geq1$ when there
+  is a nonempty remainder, the upper adapter admits the promoted alphabet,
+  and
+  \begin{equation*}
+  \MTFullVertices{j}+\MTRemainder{j}
+  \leq\MTCapWidth N_{j}
+  \enspace.
+  \end{equation*}
+  This last condition ensures that the promoted width still fits above.
+  \item The \defemph{minimum-hash placement} is the valid placement that
+  minimises the number of hash evaluations
+  $\sum_{j}\MTVertexCount{j}$ (or a weighted sum, when layers use hashers of
+  different cost), with ties broken towards closing from the bottom layer
+  upwards.
+\end{itemize}
+Neither of the first two placements is hash-minimal in general. Closing a
+remainder of $r$ items costs one evaluation now and sends one item up;
+promoting it costs nothing now and sends $r$ items up. For $19$ symbols
+under arities $(2,2,2,5)$ from the top, never promoting spends $8$
+evaluations and greedy promotion $9$; for $513$ symbols under ten binary
+layers, never promoting spends $521$ and the minimum is $512$.
+
+The minimum is computed exactly by dynamic programming over pairs
+(layer, arrival width). Let $\mathrm{best}(j,w)$ be the cheapest cost of
+layers $j,\dots,0$ on $w$ arrivals, with $f=\lfloor w/\MTArityAt{j}\rfloor$
+and $r=w\bmod\MTArityAt{j}$:
+\begin{equation*}
+\mathrm{best}(j,w)=\min\Big\{
+  \lceil w/\MTArityAt{j}\rceil+\mathrm{best}\big(j-1,\lceil w/\MTArityAt{j}\rceil\big),\;
+  f+\mathrm{best}(j-1,f+r)
+\Big\}
+\enspace,
+\end{equation*}
+where the second option is available only when $j\geq1$, $r>0$, and the upper
+adapter admits the promoted alphabet, and where
+$\mathrm{best}(0,w)=\lceil w/\MTArityAt{0}\rceil$ if this is at most
+$\MTCapWidth$ and $\infty$ otherwise. The arrival widths reachable at a
+layer lie in a window narrower than twice the largest arity, since each layer
+divides the window by its arity and widens it by less than its arity; the
+table therefore has $O(d\cdot\max_{j}\MTArityAt{j})$ entries. The placement
+is a deterministic function of
+$(\MTMessageLength,\MTFloorplan,\MTCapWidth)$, so the checker recomputes it.
+Position binding holds for every valid placement; the choice affects cost
+only.
+
+\begin{remark}[any message length]
+\label{remark:mt-any-message-length}
+The shape definition supports every admissible message length directly. No
+dummy message symbols are added: padding occurs only inside the hasher of a
+ragged vertex, and its actual child count is part of the separator.
+\end{remark}
+
+\begin{remark}[other arities]
+\label{remark:other-arities}
+Arity is a per-layer parameter. Higher arity reduces depth and can reduce
+the number of hash invocations, but a single-location opening may need up to
+$\MTArityAt{j}-1$ sibling items at layer $j$.
+\end{remark}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Paths and cosets}
+
+Promotion produces a layered forest rather than necessarily a perfect tree.
+Nevertheless, every message location has a unique authentication path.
+
+\begin{definition}[paths and cosets]
+\label{definition:mt-paths}
+The \defemph{path} $\MTPath(i)$ of a location
+$i\in[\MTMessageLength]_{0}$ consists of the vertices that successively
+absorb its value: the value may first be promoted across several layers; once
+absorbed, its digest may again be promoted before a higher vertex absorbs it.
+The path ends at one cap vertex. Consecutive path vertices need not lie in
+consecutive layers.
+
+For a nonempty index set $\MTMessageIndexSet$, let
+$\MTPathSet(\MTMessageIndexSet)$ be the union of these paths. Define
+$\MTCoSet(\MTMessageIndexSet)$ to be the ordered list of every genuine child
+item absorbed by a vertex in $\MTPathSet(\MTMessageIndexSet)$ that is not
+itself an item on one of those paths. The order is bottom layer to top layer,
+then increasing vertex index, then increasing child position. Pad symbols
+are not in the coset because the checking algorithm regenerates them.
+\end{definition}
+
+This definition incorporates the path-pruning optimization: a child item
+that the checker derives from another opened location is not transmitted,
+and an item needed by several paths occurs only once. In the perfect binary
+special case, it is the usual set
+$\MTCoPath(\MTMessageIndexSet)\setminus\MTPath(\MTMessageIndexSet)$.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Construction}
+
+We first describe a direct construction over the internal floorplan and then
+add the leaf pair as a wrapper.
+
+\parhead{Direct commitment}
+The algorithm
+$\MTCommit_{\mathrm{dir}}(\MTMessageVector)
+\to(\MTCommitment,\MTTrapdoor)$ works as follows.
+\begin{enumerate}[nolistsep]
+  \item Compute the public shape for
+  $(\MTMessageLength,\MTFloorplan,\MTCapWidth)$ and reject an invalid
+  placement.
+  \item Initially, the arrivals at layer $d-1$ are the message symbols in
+  order. For $j=d-1,\dots,0$, let
+  $y^{(j)}=(y^{(j)}_{t})_{t\in[\MTArrivalWidth{j}]_{0}}$ be the ordered
+  arrivals at layer $j$. For every vertex
+  $i\in[\MTVertexCount{j}]_{0}$, set
+  \begin{equation}
+  \label{equation:mt-internal-vertex}
+  \MTVertexLabelByName{j}{i}
+  \DefineEqual
+  \MTInternalHasher_{j}\left(
+    \MTSeparator_{(j,i,\MTVertexChildCount{j}{i})},
+    \big(
+      \MTAdapter_{j}(y^{(j)}_{i\MTArityAt{j}+t})
+    \big)_{t\in[\MTVertexChildCount{j}{i}]_{0}}
+  \right)
+  \enspace.
+  \end{equation}
+  The hasher pads the displayed input to arity $\MTArityAt{j}$. The next
+  layer's arrivals are the resulting digests followed, when
+  $\MTCarry{j}=1$, by the unmodified remainder of $y^{(j)}$.
+  \item Set $\MTCap$ to the row in \Cref{equation:mt-cap}, set
+  $\MTCommitment\DefineEqual(\MTCap,\MTMessageLength)$, and set
+  $\MTTrapdoor$ to the rows of vertex labels, stored bottom layer first.
+\end{enumerate}
+
+\parhead{Based commitment}
+The algorithm
+$\MTCommit_{\mathrm{base}}(\MTMessageVector)
+\to(\MTCommitment,\MTTrapdoor)$ first computes a salted leaf label for every
+message location. For each $i\in[\MTMessageLength]_{0}$, sample
+$\MTSaltString_{i}\gets\Bits^{s}$ and set
+\begin{equation}
+\label{equation:mt-leaf-vertex}
+\MTVertexLabelByName{d}{i}
+\DefineEqual
+\MTLeafHasher_{d}\big(
+  \MTSeparator_{(d,i,1)},
+  \MTAdapter_{d}(\MTMessageVector[i]),
+  \MTSaltString_{i}
+\big)
+\enspace.
+\end{equation}
+It then runs the direct commitment algorithm with the leaf-label row as its
+message. The trapdoor additionally contains all leaf salts and the leaf row.
+
+\parhead{Opening}
+For a nonempty set
+$\MTMessageIndexSet\subseteq[\MTMessageLength]_{0}$, the direct opening
+algorithm outputs the claimed values
+$\MTMessageSubVector\DefineEqual
+\MTMessageVector[\MTMessageIndexSet]$ and
+\begin{equation}
+\label{equation:mt-authpath-structure}
+\MTProof_{\mathrm{dir}}
+\DefineEqual
+\MTCoSet(\MTMessageIndexSet)
+\enspace.
+\end{equation}
+The based opening additionally outputs the salts of opened leaves:
+\begin{equation*}
+\MTProof_{\mathrm{base}}
+\DefineEqual
+\left(
+  (\MTSaltString_{i})_{i\in\MTMessageIndexSet},
+  \MTCoSet(\MTMessageIndexSet)
+\right)
+\enspace.
+\end{equation*}
+The trapdoor supplies all labels needed to construct the coset. The values
+themselves remain separate from $\MTProof$, as in the syntax of $\MTCheck$.
+
+\parhead{Checking}
+The direct checking algorithm receives
+$\MTCommitment=(\MTCap,\MTMessageLength)$, a nonempty index set
+$\MTMessageIndexSet$, claimed values $\MTMessageSubVector$, and a proof
+$\MTProof$. It works as follows.
+\begin{enumerate}[nolistsep]
+  \item Recompute the shape. Reject if the placement is invalid, if
+  $\Cardinality{\MTCap}\neq\MTVertexCount{0}$, if the index set is not a
+  strictly increasing subset of $[\MTMessageLength]_{0}$, or if the numbers
+  of claimed values and proof items do not exactly match the shape.
+  \item Walk through layers $j=d-1,\dots,0$. At every vertex in
+  $\MTPathSet(\MTMessageIndexSet)$, gather its genuine children from claimed
+  values, already recomputed path labels, and the coset; apply
+  $\MTAdapter_{j}$ to every child and recompute the vertex with
+  \Cref{equation:mt-internal-vertex}. Reject if a component refuses an
+  input or if any proof item remains unused.
+  \item Accept if and only if every recomputed top label equals the cap entry
+  at the corresponding top index.
+\end{enumerate}
+The based checker first uses each claimed value and supplied salt to recompute
+the corresponding leaf label via \Cref{equation:mt-leaf-vertex}, and then
+runs the direct checker on these labels.
+
+\begin{remark}[no privacy]
+\label{remark:mt-no-privacy}
+Setting $s=0$ makes the based construction deterministic. If message symbols
+already inhabit the bottom internal alphabet, the direct construction omits
+the leaf hash entirely.
+\end{remark}
+
+\begin{remark}[recomputing the tree]
+\label{remark:recomputing-the-tree}
+The trapdoor may store every label, only the message and salts, or an
+intermediate subset. These choices give the usual time--memory tradeoff and
+do not change the commitment or opening format.
+\end{remark}
+
+\begin{remark}[local updates]
+\label{remark:locally-updatable}
+Changing one message entry requires recomputing only the vertices on its path.
+The public shape does not change as long as the message length, placement,
+and floorplan remain fixed.
+\end{remark}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Instantiation from one byte hash}
+\label{section:mt-byte-instantiation}
+
+The abstract construction permits heterogeneous components. A particularly
+simple instantiation derives all hashers from one byte hash
+$H\colon\Bits^{*}\to\Bits^{\ROOutputSize}$, with
+$\ROOutputSize=2\lambda$. Let $\mathsf{enc}$ be an injective byte encoding of
+the message alphabet, let every digest have $\ROOutputSize$ bits, and let
+digest adapters be the identity. For an internal hasher of arity $a$, set
+\begin{align}
+\MTInternalHasher_{H,a}
+\big(\MTSeparator,(y_{0},\dots,y_{k-1})\big)
+&\DefineEqual
+H\big(
+  \MTSeparator
+  \concat y_{0}\concat\cdots\concat y_{k-1}
+  \concat 0^{(a-k)\ROOutputSize}
+\big)
+\enspace,
+\label{equation:mt-pad-and-hash}\\
+\MTLeafHasher_{H}(\MTSeparator,y,\MTSaltString)
+&\DefineEqual
+H\big(
+  \MTSeparator\concat\MTSaltString\concat\mathsf{enc}(y)
+\big)
+\enspace.
+\label{equation:mt-salt-and-hash}
+\end{align}
+The salt contributes no bytes when $s=0$. Different concrete byte hashes may
+also be selected at different layers, provided the security assumption is
+made for every selected function.
+
+\parhead{Keyed instantiation}
+When the byte hash has a keyed mode $H_{K}$ and a key derivation
+$\mathsf{KDF}$, the layer part of the separator can be moved out of the
+message. With $D\leq\ROOutputSize$ the digest length in bits, set
+$K_{j}\DefineEqual
+\mathsf{KDF}(\MTProtocolId\concat\MTSessionId\concat\MTMessageLength\concat j)$
+and
+\begin{equation}
+\label{equation:mt-keyed-hash}
+\MTInternalHasher_{H,a}
+\big(\MTSeparator_{(j,i,k)},(y_{0},\dots,y_{k-1})\big)
+\DefineEqual
+\mathsf{trunc}_{D}\,H_{K_{j}}\big(
+  y_{0}\concat\cdots\concat y_{k-1}\concat 0^{*}\concat i\concat k
+\big)
+\enspace,
+\end{equation}
+where the zero padding brings the message to a fixed whole number of blocks
+with the $56$-bit index $i$ and the $8$-bit count $k$ in its last eight bytes;
+leaves are hashed as
+$\mathsf{trunc}_{D}\,H_{K_{d}}(\mathsf{enc}(y)\concat\MTSaltString\concat
+0^{*}\concat i\concat 1)$.
+The reference implementation uses keyed BLAKE3 with its key-derivation mode.
+For binary vertices and $D\leq224$ the message is one $64$-byte block, so a
+vertex costs one compression while still binding the protocol, session,
+message length, layer, index and child count. The encoding is injective for a
+fixed layer, so a collision of the derived hasher under one separator is a
+collision of $\mathsf{trunc}_{D}\,H_{K_{j}}$ under one key; with truncation
+the generic collision cost is $2^{D/2}$, which must be at least the target
+security level ($2^{112}$ for $D=224$). The index is limited to $56$ bits.
+
+\begin{lemma}[injective byte encoding]
+\label{lemma:mt-byte-encoding}
+For a fixed, namespaced floorplan, the preimage maps in
+\Cref{equation:mt-pad-and-hash,equation:mt-salt-and-hash} are injective on
+their structured domains. Thus a collision in a derived hasher gives a
+collision in $H$; if $H$ is a random oracle, its restrictions to the
+separated vertex domains are jointly distributed as independent random
+functions.
+\end{lemma}
+
+\begin{proof}
+The separator and digest blocks have fixed lengths. In an internal preimage,
+the separator reveals $k$, so the first $k$ digest blocks are the genuine
+input and the remaining $a-k$ blocks are padding. In a leaf preimage, the
+separator and salt have fixed lengths and the remaining suffix is the
+injective encoding of the message symbol. Distinct vertices or instances
+have distinct separators by \Cref{equation:mt-separator}. Leaf and internal
+domains have different layer identifiers, and different internal layers have
+different layer identifiers. Hence two structured inputs have the same byte
+encoding only if they are equal.
+\end{proof}
+
+The namespace qualification is essential: $\MTProtocolId$ must identify the
+floorplan, and distinct committed vectors under that protocol must use
+distinct $\MTSessionId$ values. This is what allows several conceptual
+oracles to be realized by one concrete hash function.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Efficiency}
+
+Let
+\begin{equation*}
+V_{\mathrm{int}}
+\DefineEqual
+\sum_{j=0}^{d-1}\MTVertexCount{j}
+\enspace.
+\end{equation*}
+The direct commitment evaluates $V_{\mathrm{int}}$ internal hashers; the
+based commitment additionally evaluates $\MTMessageLength$ leaf hashers. In
+the never-promote placement,
+\begin{equation*}
+\MTVertexCount{j}
+=
+\ceil{
+  \frac{\MTMessageLength}
+  {\prod_{\ell=j}^{d-1}\MTArityAt{\ell}}
+}
+\enspace.
+\end{equation*}
+For uniform arity $a>1$, this gives
+$V_{\mathrm{int}}\leq\MTMessageLength/(a-1)+d$.
+
+An opening proof contains one salt per opened position in the based scheme
+and exactly the items in $\MTCoSet(\MTMessageIndexSet)$. For one location,
+the coset contains at most
+$\sum_{j=0}^{d-1}(\MTArityAt{j}-1)$ items; promotion can only shorten that
+path. For several locations, shared and derivable items occur once. The
+checker evaluates one internal hasher per vertex in
+$\MTPathSet(\MTMessageIndexSet)$ and one leaf hasher per opened location in
+the based scheme.
+
+A larger cap trades a longer public commitment for shorter openings and less
+checking work. In a uniform $a$-ary tree, exposing $c$ additional top layers
+corresponds to a cap width $\MTCapWidth=a^{c}$ and removes $c$ internal hash
+evaluations from every single-location path. The cap need not be full or
+have power-of-$a$ width in the generalized construction.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Relation to the classical construction}
+
+Take a based floorplan with one arity-two byte hasher at every internal layer,
+identity digest adapters, the never-promote placement, cap width one, and a
+full message of length $2^{d}$. Then the shape is the perfect binary tree,
+the cap is a single root, and the algorithms above are the classical Merkle
+commitment algorithms from this book, with explicit domain separation and
+path pruning built in. In this specialization, the traditional tree
+$\MTGraph_{\MTMessageLength}$ and its paths coincide with the shape and paths
+in \Cref{definition:mt-shape,definition:mt-paths}.
+
+This compatibility is useful in later chapters: every invocation
+$\MTConstructor{\ROOutputSize}{\MTAlphabet}{\MTMessageLength}{\MTSaltSize}$
+may be read as selecting precisely this classical floorplan, with the
+protocol and session identifiers fixed by the surrounding construction.
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Completeness}
+\label{section:merkle-commitment-completeness}
+
+\begin{lemma}[$\MTSymbol$ is complete]
+\label{lemma:mt-completeness}
+For every well-formed floorplan, valid placement, admissible message vector,
+and nonempty index set, an opening produced by $\MTOpen$ is accepted by
+$\MTCheck$. This holds for both the direct and based constructions.
+\end{lemma}
+
+\begin{proof}
+The commitment and checking algorithms derive the same shape from the same
+public length, floorplan, placement, and cap width. Therefore they derive the
+same vertex indices, child positions, child counts, separators, and paths.
+At the first absorbing vertex of every opened location, all genuine children
+are either claimed values or supplied coset items. Inductively, at every
+higher path vertex, all genuine children are recomputed lower path labels or
+supplied coset items. Applying the same adapters and hashers therefore
+reproduces every path label computed during commitment. The top labels equal
+the corresponding entries of $\MTCap$, and the checker accepts. In the based
+case, the supplied salt first reproduces each opened leaf label, after which
+the direct argument applies.
+\end{proof}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Collision lemma}
+\label{section:merkle-commitment-collision-lemma}
+
+The following deterministic statement isolates the essential Merkle-tree
+argument. It applies to single paths and to pruned multiproofs.
+
+\begin{lemma}[colliding paths]
+\label{lemma:simple-mt-colliding-paths}
+\label{lemma:mt-colliding-paths}
+Fix one public instance and commitment
+$\MTCommitment=(\MTCap,\MTMessageLength)$. Suppose two invocations of
+$\MTCheck$ accept and claim different values at some common location. Then
+some selected leaf or internal hasher receives two distinct structured inputs
+and returns the same output.
+\end{lemma}
+
+\begin{proof}
+Both invocations derive the same shape and hence the same path for the common
+location. At the first path vertex, the structured inputs differ: in the
+direct construction the differing value occupies the same child position and
+the adapter is injective; in the based construction the leaf tuples differ
+in the adapted value or salt. If the corresponding outputs differ, then the
+inputs at the next absorbing path vertex differ, again because its adapter is
+injective. Continue towards the cap. The final path outputs are equal
+because both accepting computations equal the same indexed cap entry.
+Therefore there is a first path vertex whose two inputs differ but whose
+outputs agree, which is the required collision. Promotions merely cause the
+path to skip a layer and do not change this argument.
+\end{proof}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Binding}
+\label{section:merkle-commitment-binding}
+
+\begin{lemma}[$\MTSymbol$ is binding]
+\label{lemma:mt-binding}
+If every adapter is injective on its admissible domain and every selected
+hasher is collision resistant, then the direct and based Merkle commitment
+schemes are position binding: no efficient adversary can produce two
+accepting openings of the same public commitment that disagree at a common
+location, except with negligible probability.
+
+For the byte instantiation with a random oracle
+$H\colon\Bits^{*}\to\Bits^{\ROOutputSize}$, if an adversary makes at most
+$\ROQueryBound$ oracle queries and one opened path contains at most
+$L\leq d+1$ hash vertices, a conservative bound is
+\begin{equation*}
+\MTBindingError
+\leq
+\binom{\ROQueryBound+2L}{2}\frac{1}{2^{\ROOutputSize}}
+\enspace.
+\end{equation*}
+\end{lemma}
+
+\begin{proof}
+By \Cref{lemma:mt-colliding-paths}, a successful adversary determines a
+collision in one selected hasher. This contradicts collision resistance.
+For the byte instantiation, \Cref{lemma:mt-byte-encoding} turns the structured
+collision into a collision in $H$. The adversary's trace together with the
+two checking paths contains at most $\ROQueryBound+2L$ oracle queries, so the
+displayed random-oracle bound follows from a union bound over pairs of
+distinct queries.
+\end{proof}
+
+The honest-commitment variant used later in the book follows immediately.
+
+\begin{lemma}[binding of an honest commitment]
+\label{lemma:mt-other-binding}
+Suppose $\MTCommitment$ is honestly computed from
+$\MTMessageVector$. Under the assumptions of \Cref{lemma:mt-binding}, the
+probability that an efficient adversary produces an accepting opening whose
+claimed values differ from
+$\MTMessageVector[\MTMessageIndexSet]$ is negligible, with the same
+random-oracle bound up to the queries used by the honest commitment.
+\end{lemma}
+
+\begin{proof}
+Use the honest opening as one of the two openings in the binding experiment
+of \Cref{lemma:mt-binding}.
+\end{proof}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Extractability}
+\label{section:merkle-commitment-extractability}
+
+Extractability needs more than binding. An extractor must recover message
+symbols from the byte strings found in the adversary's oracle trace. We
+therefore require every adapter used on a possible message path to have an
+efficient left inverse on its admissible image. Injectivity alone is enough
+for binding but does not imply this efficient decodability.
+
+\subsection{Extraction for one commitment}
+\label{section:merkle-commitment-single-extractability}
+
+\begin{construction}
+\label{construction:mt-extractor}
+Given a public commitment
+$\MTCommitment=(\MTCap,\MTMessageLength)$ and a query--answer trace, the
+extractor $\MTExtractor$ first parses queries by their separators. Starting
+from every cap entry, it finds a query with that answer and the expected top
+vertex separator, decodes its genuine children using the child count, and
+continues downwards according to the public shape. At a based leaf query it
+decodes the message symbol and salt; at a direct message position it decodes
+the symbol from the first internal query that absorbs it. Promoted items are
+assigned to their public positions without adding a hash edge. Missing
+subtrees are filled with arbitrary symbols and labels. The result is an
+extracted message and a trapdoor containing the recovered rows and salts.
+\end{construction}
+
+\begin{lemma}[$\MTSymbol$ is extractable]
+\label{lemma:mt-extractability}
+Consider the byte instantiation in the random-oracle model, and suppose every
+adapter on a message path is efficiently decodable. The extractor in
+\Cref{construction:mt-extractor}, given the adversary's trace at commitment
+time, outputs a message and trapdoor consistent with every later accepting
+opening, except with probability
+\begin{equation*}
+\MTExtractionError
+=
+O\left(
+  \frac{(\ROQueryBound+V)^{2}}{2^{\ROOutputSize}}
+\right)
+\enspace,
+\end{equation*}
+where $V=V_{\mathrm{int}}$ for the direct scheme and
+$V=V_{\mathrm{int}}+\MTMessageLength$ for the based scheme. The extractor
+runs in time polynomial in the trace size and public shape; a direct
+implementation takes $O(\ROQueryBound V)$ comparisons without indexing and
+$O(\ROQueryBound+V)$ expected dictionary operations with indexed answers.
+\end{lemma}
+
+\begin{proof}[Proof sketch]
+Every edge recovered by $\MTExtractor$ is justified by a query in the
+commitment-time trace. Suppose a later accepting opening is inconsistent
+with the extracted message, and follow a disagreeing location towards its
+cap entry. Either the opening uses a different preimage for an already
+recovered answer, producing a collision, or it supplies an answer for which
+the necessary preimage was absent at commitment time, amounting to guessing
+a random-oracle output. There are at most $\ROQueryBound+V$ relevant
+query-answer pairs and vertices. A union bound over guesses and pairs gives
+the stated conservative asymptotic bound. Efficient left inverses recover
+the original symbols rather than only their adapted encodings.
+\end{proof}
+
+The deterministic core of this argument is useful when several commitments
+or proof formats share one oracle trace.
+
+\begin{claim}[consistency with the extracted tree]
+\label{lemma:mt-extractability-same-trees}
+Fix a commitment-time trace and the message and trapdoor produced by
+$\MTExtractor$. Suppose the trace contains no collision between distinct
+structured inputs, and every query used by a later accepting invocation of
+$\MTCheck$ is already represented in that trace. Then the claimed values
+equal the corresponding entries of the extracted message, and the accepted
+proof equals the canonical proof produced by $\MTOpen$ from the extracted
+trapdoor.
+\end{claim}
+
+\begin{proof}
+Starting at the relevant cap entries, compare the accepting computation with
+the tree recovered by the extractor. Equality of each parent label and the
+absence of collisions force equality of its structured preimage. The child
+count and injective adapters then force equality of every genuine child.
+Induction down the public paths reaches the claimed message positions (and,
+in the based construction, their salts). Thus the values agree. The coset
+definition and its canonical ordering then force equality of the proof.
+\end{proof}
+
+\begin{remark}[extractor output]
+\label{remark:mt-extractor-time}
+As in the classical construction, the extractor need not recover the
+adversary's entire conceptual tree. Locations that the adversary cannot
+later open may contain arbitrary filler values. Extractability only requires
+agreement at locations of accepting openings.
+\end{remark}
+
+\subsection{Extraction for multiple commitments}
+\label{section:merkle-commitment-multi-extractability}
+
+\begin{lemma}[$\MTSymbol$ is multi-extractable]
+\label{lemma:mt-multi-extractability}
+Under the assumptions of \Cref{lemma:mt-extractability}, extraction from
+$o$ commitments under distinct session identifiers has total error at most
+the sum of the $o$ single-commitment errors. The extractors may share one
+pass that partitions the oracle trace by protocol and session identifiers.
+\end{lemma}
+
+\begin{proof}
+Distinct session identifiers give disjoint structured query domains. Apply
+\Cref{lemma:mt-extractability} in each domain and take a union bound.
+\end{proof}
+
+\subsection{Extraction across configurations}
+\label{section:merkle-commitment-multi-configuration-multi-extractability}
+
+\begin{lemma}[$\MTSymbol$ is multi-extractable across configurations]
+\label{lemma:mt-multi-configuration-multi-extractability}
+The conclusion of \Cref{lemma:mt-multi-extractability} also holds for
+commitments using different floorplans, provided their protocol identifiers
+are distinct and each configured adapter satisfies the decoding assumption.
+The total error and running time are the sums over configurations.
+\end{lemma}
+
+\begin{proof}
+Protocol identifiers partition the structured query domains; within each
+protocol, session identifiers partition the committed vectors. Apply
+\Cref{lemma:mt-extractability} to every part.
+\end{proof}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Hiding}
+\label{section:merkle-commitment-hiding}
+
+Only the based construction is intended to hide message symbols. This
+section considers its byte instantiation with independent uniform
+$s$-bit salts and a random oracle with $\ROOutputSize$-bit outputs.
+
+\subsection{The cap hides the message}
+\label{section:merkle-commitment-hiding-1}
+
+\begin{lemma}[$\MTCommitment$ is hiding]
+\label{lemma:mt-root-hiding}
+There is a simulator $\MTRootSimulator$ that outputs a simulated cap of the
+publicly determined width. For every $\ROQueryBound$-query distinguisher,
+the statistical distance from the cap of an honest commitment is at most
+\begin{equation*}
+\MTRootHidingError
+\leq
+\frac{\MTMessageLength\ROQueryBound}{2^{s}}
++
+\frac{V_{\mathrm{int}}\ROQueryBound}{2^{\ROOutputSize}}
+\enspace.
+\end{equation*}
+\end{lemma}
+
+\begin{proof}[Proof sketch]
+Replace each unopened salted leaf label by an independent uniform oracle
+output. A distinguisher notices a replacement only if it queries the correct
+salt, which contributes at most $\ROQueryBound/2^{s}$ per leaf. Proceed
+bottom-up and replace each internal label by the corresponding simulated
+output. Guessing an unknown child label contributes at most
+$\ROQueryBound/2^{\ROOutputSize}$ per internal vertex. Summing these hybrid
+errors proves the bound. A tighter analysis may use the entropy of all
+unknown children of a vertex; the displayed expression is deliberately
+conservative and applies to ragged and promoted shapes.
+\end{proof}
+
+\subsection{Openings hide the rest of the message}
+\label{section:merkle-commitment-hiding-2}
+
+\begin{construction}
+\label{construction:mt-simulator-single-leaf}
+\label{construction:mt-simulator}
+Given a public shape, index set $\MTMessageIndexSet$, and claimed values
+$\MTMessageSubVector$, the simulator $\MTSimulator$ samples salts for the
+opened leaves and computes their leaf labels. It samples the independent
+items of $\MTCoSet(\MTMessageIndexSet)$ with the distributions of the
+corresponding hidden subtree roots, then computes every derivable path label
+bottom-up. It outputs the resulting cap and opening proof in the canonical
+order of \Cref{definition:mt-paths}.
+\end{construction}
+
+\begin{lemma}[$\MTCommitment$ and $\MTProof$ are hiding]
+\label{lemma:mt-privacy}
+The joint distribution of an honest cap and opening of
+$\MTMessageIndexSet$ depends on unopened message symbols only up to
+statistical distance
+\begin{equation*}
+\MTHidingError
+\leq
+\frac{\MTMessageLength\ROQueryBound}{2^{s}}
++
+\frac{V_{\mathrm{int}}\ROQueryBound}{2^{\ROOutputSize}}
+\enspace.
+\end{equation*}
+In particular, the simulator in \Cref{construction:mt-simulator} needs only
+the public instance, index set, and opened values.
+\end{lemma}
+
+\begin{proof}[Proof sketch]
+The coset consists precisely of roots of maximal hidden regions adjacent to
+the union of opened paths. These regions are disjoint. Apply the hybrid
+argument of \Cref{lemma:mt-root-hiding} to each such region, and then compute
+the opened paths exactly. Their errors sum to at most the displayed global
+bound because the regions together contain no more than all message and
+internal vertices.
+\end{proof}
+
+\begin{remark}[plugging in the root-hiding bound]
+\label{remark:mtzk-plugging-in-root-hiding-bound}
+For the classical perfect binary specialization used in later chapters, the
+finer root-hiding analysis exploits the two independent
+$\ROOutputSize$-bit children of every hidden internal vertex. If
+$\ROQueryBound<\infty$, this gives
+\begin{equation*}
+\MTHidingError(
+  \ROOutputSize,
+  \MTAlphabet,
+  \MTMessageLength,
+  \MTSaltSize,
+  \MTMessageIndexSetSize,
+  \ROQueryBound)
+\leq
+\MTHidingErrorLooseExpression
+\enspace.
+\end{equation*}
+The bound in \Cref{lemma:mt-privacy} is the conservative generalized bound:
+it also covers ragged shapes in which an internal vertex can have only one
+genuine hidden child.
+\end{remark}
+
+\begin{remark}[superadditive and monotonic $\MTHidingError$]
+\label{remark:mtzk-superadditive-and-monotonic}
+For the downstream applications, take the classical upper bound
+$\MTHidingErrorLooseExpression$ as the error function. It is nondecreasing in
+the message length and opening size and is superadditive in these two
+parameters: the sum of the bounds at $(n_{1},t_{1})$ and $(n_{2},t_{2})$ is at
+most the bound at $(n_{1}+n_{2},t_{1}+t_{2})$. These properties justify
+maximizing the expression by substituting upper bounds for message length and
+opening size. A tighter shape-specific bound need not be monotonic; in that
+case the downstream analyses should retain their unsimplified sums.
+\end{remark}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Equivocation}
+\label{section:merkle-commitment-equivocation}
+
+\begin{lemma}[equivocation]
+\label{lemma:mt-equivocation}
+In the setting of \Cref{lemma:mt-privacy}, there are inefficient algorithms
+\begin{equation*}
+\MTRootInefficientSimulator
+\quad\text{and}\quad
+\MTOpeningInefficientSimulator
+\end{equation*}
+that first sample a simulated cap and later sample an opening to any chosen
+values at an admissible index set. Their joint output has statistical distance
+at most $\MTHidingError$ from an honest commitment and opening.
+\end{lemma}
+
+\begin{proof}[Proof sketch]
+Run the simulator of \Cref{construction:mt-simulator} in the opposite order:
+first sample the cap, and later condition the finite random choices for salts
+and hidden-region labels on producing that cap and the requested opened
+values. This conditional sampling may be inefficient, which is permitted in
+the equivocation definition. The same sequence of hybrids as in
+\Cref{lemma:mt-privacy} relates the conditioned distribution to the honest
+one and gives the same error bound.
+\end{proof}

@@ -1,0 +1,24 @@
+#![no_std]
+
+extern crate alloc;
+
+/// Backend contract connecting tree algorithms to generated collections.
+/// Tree configuration and application-supplied components.
+pub mod core;
+#[cfg(test)]
+mod tests;
+mod macros; // not pub bc already using "macro_export"
+pub mod hashers;
+pub mod tree;
+
+pub use self::core::layer_backend::{CapVerifier, LayerBackend};
+pub use self::core::adapter::LayerAdapter;
+pub use self::core::floorplan::Floorplan;
+pub use self::core::leaf_layer::{BasedLeafLayer, DirectLeafLayer};
+pub use self::core::hasher::{
+    InternalLayerHasher, InternalRangeHasher, LeafLayerHasher, LeafRangeHasher,
+};
+pub use self::core::placement::{hash_cost, min_hashes, MinHashes, NeverCarry, PlacementInputs, PlacementOracle};
+pub use self::core::separator::{separator_len_bytes, Separator};
+pub use tree::output::{CommitOutput, Trapdoor};
+pub use tree::{Opening, Tree, TreeError};

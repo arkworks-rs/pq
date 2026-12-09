@@ -1,0 +1,14 @@
+[package]
+name = "ark-hashers"
+description = "Fixed-input cryptographic compression constructions for the ark-* stack."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+sha2 = { version = "0.11", default-features = false }
+blake3 = { version = "=1.8.9", default-features = false }

@@ -1,0 +1,56 @@
+[package]
+name = "merkle-bench-compare"
+description = "Benchmarks of ark-mc against other Merkle tree libraries."
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Kept out of the main workspace: these dependencies are for comparison only.
+[workspace]
+
+[dependencies]
+ark-mc = { path = "../crates/merkle-commitment", features = ["sha256", "blake3", "parallel"] }
+ark-hardware = { path = "../crates/hardware", features = ["std"], optional = true }
+rayon = "1.10"
+ark-hashers = { path = "../crates/hashers" }
+sha2 = "0.11"
+blake3 = "1"
+ark-crypto-primitives = { version = "0.6", features = ["merkle_tree", "crh"] }
+ark-serialize = "0.6"
+winter-crypto = "0.13"
+winter-math = "0.13"
+winter-utils = "0.13"
+p3-merkle-tree = "0.8"
+p3-symmetric = "0.8"
+p3-commit = "0.8"
+p3-matrix = "0.8"
+p3-field = "0.8"
+p3-sha256 = "0.8"
+p3-blake3 = "0.8"
+p3-baby-bear = "0.8"
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+
+[features]
+# Build the library's own `sha256` module on its RustCrypto backend.
+# `ark-hardware/std`: detect CPU instructions at run time.
+lib-hardware = ["ark-mc/hardware", "dep:ark-hardware"]
+
+[[bench]]
+name = "compare"
+harness = false
+
+[[bench]]
+name = "zook_shape"
+harness = false
+
+[[bench]]
+name = "tables"
+harness = false
+
+[profile.bench]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+
+[profile.release]
+debug = 1

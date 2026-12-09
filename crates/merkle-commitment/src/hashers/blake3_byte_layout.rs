@@ -1,0 +1,665 @@
+//! Keyed BLAKE3 hashers: the separator is a key, not message bytes.
+//!
+//! Each layer gets one key, derived once from the bytes its vertices share:
+//!
+//! ```text
+//! layer key        = BLAKE3-derive-key(CONTEXT, pid ‖ sid ‖ n ‖ level)
+//! internal vertex  = BLAKE3-keyed(layer key, child_0 ‖ … ‖ child_{A-1} ‖ 0… ‖ index(7, LE) ‖ k)[..D]
+//! leaf             = BLAKE3-keyed(layer key, symbol ‖ salt ‖ 0… ‖ index(7, LE) ‖ 1)[..D]
+//! ```
+//!
+//! Every encoding is zero-padded to a whole number of 64-byte blocks with the
+//! vertex index and the genuine child count `k` in its last 8 bytes, so each
+//! digest is the standard keyed BLAKE3 hash of a fixed-length message,
+//! truncated to `D` bytes. A binary vertex with digests of at most 28 bytes
+//! fits one block: one compression per vertex, with the protocol, session,
+//! message length, level, index and child count all bound.
+//!
+//! The hash is `ark-hashers`' own portable single-chunk BLAKE3. With the
+//! `hardware` feature layers are hashed 16 vertices per SIMD call through
+//! `ark-hardware` instead, with the same digests. Vertex indices must be
+//! below 2^56.
+//!
+//! Threading: the range entry points (`hash_leaves_into`,
+//! `hash_vertices_into`) always run on the calling thread, so a caller with
+//! its own schedule keeps it. Whole-layer hashing (`hash_layer`, used by
+//! `commit_*`) runs on the rayon pool when the `parallel` feature is on and
+//! the hasher's `serial` field is false.
+//!
+//! Position binding needs collision resistance of the truncated keyed hash
+//! under one key: about `4·D` bits (112 for `D = 28`).
+
+use crate::tree::{Tree, TreeError};
+use crate::{
+    BasedLeafLayer, DirectLeafLayer, Floorplan, InternalLayerHasher, InternalRangeHasher,
+    LeafLayerHasher, LeafRangeHasher, MinHashes, Separator,
+};
+use alloc::{vec, vec::Vec};
+use ark_hashers::KeyedBlake3;
+
+/// Separator length: 32-byte ids.
+pub const SEPARATOR_LEN: usize = crate::separator_len_bytes(16);
+/// The context string of the layer-key derivation.
+pub const CONTEXT: &str = "ark-mc 2026-12-09 layer key";
+
+const BLOCK: usize = 64;
+const TAG: usize = 8;
+
+/// The encoded length of `payload` bytes plus the tag, in whole blocks.
+pub const fn encoded_len(payload: usize) -> usize {
+    (payload + TAG).div_ceil(BLOCK) * BLOCK
+}
+
+/// The key of a layer.
+pub fn layer_key(separator: &Separator<'_, SEPARATOR_LEN>) -> KeyedBlake3 {
+    KeyedBlake3::derive(CONTEXT, separator.layer_bytes())
+}
+
+#[inline]
+fn write_tag(buf: &mut [u8], index: usize, count: usize) {
+    let index = index as u64;
+    assert!(index < 1 << 56, "vertex index exceeds 56 bits");
+    let end = buf.len();
+    buf[end - TAG..end - 1].copy_from_slice(&index.to_le_bytes()[..7]);
+    buf[end - 1] = count as u8;
+}
+
+/// Vertices per task on the thread pool, and half the least layer worth splitting.
+#[cfg(feature = "parallel")]
+const TASK: usize = 512;
+
+/// Hash the encodings `encode(first), encode(first + 1), …` on the calling
+/// thread: the SIMD kernels with `hardware`, the portable code otherwise.
+fn hash_serial<const E: usize, const D: usize>(
+    key: &KeyedBlake3,
+    first: usize,
+    out: &mut [[u8; D]],
+    encode: &impl Fn(usize, &mut [u8; E]),
+) {
+    #[cfg(feature = "hardware")]
+    super::staging::hash_staged(&ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key), first, out, encode);
+    #[cfg(not(feature = "hardware"))]
+    super::staging::hash_staged(key, first, out, encode);
+}
+
+#[allow(unused_variables)]
+fn hash_all<const E: usize, const D: usize>(
+    key: &KeyedBlake3,
+    out: &mut [[u8; D]],
+    parallel: bool,
+    encode: impl Fn(usize, &mut [u8; E]) + Sync,
+) {
+    #[cfg(feature = "parallel")]
+    if parallel && out.len() >= 2 * TASK {
+        use rayon::prelude::*;
+        out.par_chunks_mut(TASK)
+            .enumerate()
+            .for_each(|(task, outs)| hash_serial(key, task * TASK, outs, &encode));
+        return;
+    }
+    hash_serial(key, 0, out, &encode);
+}
+
+/// Internal vertices of `ARITY` children with `D`-byte digests;
+/// `ENCODED = encoded_len(ARITY * D)`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Blake3Node<const ARITY: usize, const D: usize, const ENCODED: usize> {
+    /// Hash whole layers on the calling thread even with the `parallel` feature.
+    pub serial: bool,
+}
+
+impl<const ARITY: usize, const D: usize, const ENCODED: usize> Blake3Node<ARITY, D, ENCODED> {
+    fn vertices(
+        &self,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        children: &[[u8; D]],
+        out: &mut [[u8; D]],
+        parallel: bool,
+    ) {
+        const {
+            assert!(ARITY >= 1 && ARITY <= 255);
+            assert!(ENCODED == encoded_len(ARITY * D));
+        }
+        assert_eq!(out.len(), children.len().div_ceil(ARITY));
+        let key = layer_key(separator);
+        hash_all(&key, out, parallel, |vertex, buf: &mut [u8; ENCODED]| {
+            let start = vertex * ARITY;
+            let own = &children[start..children.len().min(start + ARITY)];
+            let used = own.len() * D;
+            buf[..used].copy_from_slice(own.as_flattened());
+            buf[used..].fill(0);
+            write_tag(buf, separator.index(vertex), own.len());
+        });
+    }
+}
+
+impl<const ARITY: usize, const D: usize, const ENCODED: usize> InternalRangeHasher<SEPARATOR_LEN>
+    for Blake3Node<ARITY, D, ENCODED>
+{
+    type Child = [u8; D];
+    type Digest = [u8; D];
+
+    fn hash_vertices_into(
+        &self,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        children: &[[u8; D]],
+        out: &mut [[u8; D]],
+    ) {
+        self.vertices(separator, children, out, false);
+    }
+}
+
+impl<const ARITY: usize, const D: usize, const ENCODED: usize> InternalLayerHasher<SEPARATOR_LEN>
+    for Blake3Node<ARITY, D, ENCODED>
+{
+    type Input = [[u8; D]];
+    type Output = Vec<[u8; D]>;
+
+    fn arity(&self) -> usize {
+        ARITY
+    }
+
+    fn hash_layer(
+        &self,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        input: &[[u8; D]],
+    ) -> Vec<[u8; D]> {
+        let mut out = vec![[0u8; D]; input.len().div_ceil(ARITY)];
+        self.vertices(separator, input, &mut out, !self.serial);
+        out
+    }
+}
+
+/// Leaves of `SYMBOL` bytes with `SALT`-byte salts and `D`-byte digests;
+/// `ENCODED = encoded_len(SYMBOL + SALT)`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Blake3Leaf<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usize> {
+    /// Hash whole layers on the calling thread even with the `parallel` feature.
+    pub serial: bool,
+}
+
+impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usize>
+    Blake3Leaf<SYMBOL, SALT, D, ENCODED>
+{
+    fn leaves(
+        &self,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        salts: &[[u8; SALT]],
+        out: &mut [[u8; D]],
+        parallel: bool,
+    ) {
+        const {
+            assert!(ENCODED == encoded_len(SYMBOL + SALT));
+        }
+        assert!(symbols.len() == out.len() && salts.len() == out.len());
+        let key = layer_key(separator);
+        hash_all(&key, out, parallel, |leaf, buf: &mut [u8; ENCODED]| {
+            buf[..SYMBOL].copy_from_slice(&symbols[leaf]);
+            buf[SYMBOL..SYMBOL + SALT].copy_from_slice(&salts[leaf]);
+            buf[SYMBOL + SALT..].fill(0);
+            write_tag(buf, separator.index(leaf), 1);
+        });
+    }
+}
+
+impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usize>
+    LeafRangeHasher<SEPARATOR_LEN> for Blake3Leaf<SYMBOL, SALT, D, ENCODED>
+{
+    type Symbol = [u8; SYMBOL];
+    type Digest = [u8; D];
+
+    fn hash_leaves_into(
+        &self,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        salts: &[[u8; SALT]],
+        out: &mut [[u8; D]],
+    ) {
+        self.leaves(separator, symbols, salts, out, false);
+    }
+}
+
+impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usize>
+    LeafLayerHasher<SEPARATOR_LEN> for Blake3Leaf<SYMBOL, SALT, D, ENCODED>
+{
+    type InputLayer = Vec<[u8; SYMBOL]>;
+    type OutputLayer = Vec<[u8; D]>;
+    type Salt = [u8; SALT];
+
+    fn hash_layer(
+        &self,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        input: &Vec<[u8; SYMBOL]>,
+        salts: &[[u8; SALT]],
+    ) -> Vec<[u8; D]> {
+        let len = input.len().min(salts.len());
+        let mut out = vec![[0u8; D]; len];
+        self.leaves(separator, &input[..len], &salts[..len], &mut out, !self.serial);
+        out
+    }
+}
+
+pub use super::{Arity, Rows};
+
+/// 28-byte digests: a binary vertex is one compression.
+pub type Digest28 = [u8; 28];
+pub type Binary28 = Blake3Node<2, 28, 64>;
+pub type Quaternary28 = Blake3Node<4, 28, 128>;
+pub type Octal28 = Blake3Node<8, 28, 256>;
+
+crate::layer_collections! {
+    #[derive(Clone, Copy, Debug, Default)]
+    pub mod collection28<SEPARATOR_LEN> {
+        alphabets { Digests: [u8; 28] }
+        hashers { binary: Binary28, quaternary: Quaternary28, octal: Octal28 }
+        adapters {}
+    }
+}
+
+impl From<collection28::Layer> for Vec<Digest28> {
+    fn from(layer: collection28::Layer) -> Self {
+        let collection28::Layer::Digests(values) = layer;
+        values
+    }
+}
+
+fn hasher_key(arity: Arity) -> collection28::HasherKey {
+    match arity {
+        Arity::Two => collection28::HasherKey::binary,
+        Arity::Four => collection28::HasherKey::quaternary,
+        Arity::Eight => collection28::HasherKey::octal,
+    }
+}
+
+/// Non-hiding: a uniform keyed-BLAKE3 tree directly over 28-byte symbols,
+/// with no salts. Owns everything a [`Tree`] borrows.
+#[derive(Clone, Debug)]
+pub struct Blake3Config {
+    collection: collection28::Collection,
+    floorplan: Floorplan<collection28::AdapterKey, collection28::HasherKey>,
+    protocol_id: [u8; 32],
+    session_id: [u8; 32],
+    cap_width: usize,
+}
+
+/// The tree a [`Blake3Config`] configures.
+pub type Blake3Tree<'a> =
+    Tree<'a, SEPARATOR_LEN, collection28::Collection, DirectLeafLayer<Vec<Digest28>>, MinHashes>;
+
+impl Blake3Config {
+    /// `depth` levels of the given arity under a cap of up to `cap_width`
+    /// digests: up to `cap_width * arity^depth` symbols.
+    pub fn new(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        arity: Arity,
+        depth: usize,
+        cap_width: usize,
+    ) -> Self {
+        Self {
+            collection: collection28::Collection::default(),
+            floorplan: Floorplan::new(vec![
+                (collection28::AdapterKey::Identity, hasher_key(arity));
+                depth
+            ]),
+            protocol_id: *protocol_id,
+            session_id: *session_id,
+            cap_width,
+        }
+    }
+
+    /// Preset: keyed BLAKE3 at every level, arity 2, non-hiding. Smallest openings.
+    pub fn arity2(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+    ) -> Self {
+        Self::new(protocol_id, session_id, Arity::Two, depth, cap_width)
+    }
+
+    /// Preset: keyed BLAKE3 at every level, arity 8, non-hiding. Fewest hashes to commit.
+    pub fn arity8(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+    ) -> Self {
+        Self::new(protocol_id, session_id, Arity::Eight, depth, cap_width)
+    }
+
+    /// The configured tree.
+    pub fn tree(&self) -> Result<Blake3Tree<'_>, TreeError> {
+        let prefix = Separator::prefix(&self.protocol_id, &self.session_id)
+            .ok_or(TreeError::SeparatorLength)?;
+        Tree::direct(self.cap_width, &self.collection, &self.floorplan, MinHashes, prefix)
+    }
+}
+
+/// Hiding: a uniform keyed-BLAKE3 tree of 28-byte digests over `SYMBOL`-byte
+/// symbols, each hashed with its own salt by the leaf hasher `L` (a
+/// [`Blake3Leaf`] at `D = 28`). It hides only if the salts passed to
+/// `commit_based` are sampled uniformly.
+#[derive(Clone, Debug)]
+pub struct Blake3HidingConfig<L, const SYMBOL: usize> {
+    collection: collection28::Collection,
+    floorplan: Floorplan<collection28::AdapterKey, collection28::HasherKey>,
+    leaf: L,
+    adapter: Rows<SYMBOL>,
+    protocol_id: [u8; 32],
+    session_id: [u8; 32],
+    cap_width: usize,
+}
+
+pub type Blake3HidingTree<'a, L, const SYMBOL: usize> = Tree<
+    'a,
+    SEPARATOR_LEN,
+    collection28::Collection,
+    BasedLeafLayer<'a, Rows<SYMBOL>, L>,
+    MinHashes,
+>;
+
+impl<L, const SYMBOL: usize> Blake3HidingConfig<L, SYMBOL>
+where
+    L: LeafLayerHasher<SEPARATOR_LEN, InputLayer = Vec<[u8; SYMBOL]>, OutputLayer = Vec<Digest28>>,
+{
+    /// `depth` levels of the given arity above the leaf layer, under a cap of
+    /// at most `cap_width` digests: up to `cap_width * arity^depth` symbols.
+    /// `serial` keeps every hash on the calling thread.
+    pub fn new(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        arity: Arity,
+        depth: usize,
+        cap_width: usize,
+        leaf: L,
+        serial: bool,
+    ) -> Self {
+        let hasher = hasher_key(arity);
+        Self {
+            collection: collection28::Collection::new(
+                Blake3Node { serial },
+                Blake3Node { serial },
+                Blake3Node { serial },
+            ),
+            floorplan: Floorplan::new(vec![(collection28::AdapterKey::Identity, hasher); depth]),
+            leaf,
+            adapter: Rows,
+            protocol_id: *protocol_id,
+            session_id: *session_id,
+            cap_width,
+        }
+    }
+
+    /// Preset: keyed BLAKE3 at every level, arity 2, hiding. Smallest openings.
+    pub fn arity2(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+        leaf: L,
+    ) -> Self {
+        Self::new(protocol_id, session_id, Arity::Two, depth, cap_width, leaf, false)
+    }
+
+    /// Preset: keyed BLAKE3 at every level, arity 8, hiding. Fewest hashes to commit.
+    pub fn arity8(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+        leaf: L,
+    ) -> Self {
+        Self::new(protocol_id, session_id, Arity::Eight, depth, cap_width, leaf, false)
+    }
+
+    /// The internal hasher of binary levels, for callers that hash bottom
+    /// levels themselves before [`Tree::commit_leaf_digests_above`].
+    pub fn binary(&self) -> &Binary28 {
+        self.collection.binary()
+    }
+
+    pub fn tree(&self) -> Result<Blake3HidingTree<'_, L, SYMBOL>, TreeError> {
+        let prefix = Separator::prefix(&self.protocol_id, &self.session_id)
+            .ok_or(TreeError::SeparatorLength)?;
+        Tree::based(
+            &self.adapter,
+            self.cap_width,
+            &self.collection,
+            &self.floorplan,
+            &self.leaf,
+            MinHashes,
+            prefix,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn separator(message_len: usize, level: u16) -> Separator<'static, SEPARATOR_LEN> {
+        Separator::for_layer(
+            &Separator::prefix(&[0xa0; 32], &[0xb0; 32]).unwrap(),
+            message_len,
+            level,
+        )
+    }
+
+    fn reference(separator: &Separator<'_, SEPARATOR_LEN>, encoding: &[u8]) -> [u8; 32] {
+        // `ark-hashers` tests this against the official `blake3` crate.
+        ark_hashers::KeyedBlake3::derive(CONTEXT, separator.layer_bytes()).hash(encoding)
+    }
+
+    #[test]
+    fn presets_match_general_constructor() {
+        let leaf = Blake3Leaf::<64, 8, 28, 128>::default();
+        let symbols: Vec<[u8; 64]> = (0..100usize).map(|i| [i as u8; 64]).collect();
+        let salts: Vec<[u8; 8]> = (0..100usize).map(|i| [i as u8; 8]).collect();
+        for (arity, depth, preset) in [
+            (Arity::Two, 7, Blake3HidingConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf)),
+            (Arity::Eight, 3, Blake3HidingConfig::arity8(&[1; 32], &[2; 32], 3, 1, leaf)),
+        ] {
+            let general =
+                Blake3HidingConfig::new(&[1; 32], &[2; 32], arity, depth, 1, leaf, false);
+            let a = preset.tree().unwrap().commit_based::<_, Vec<Digest28>>(&symbols, &salts);
+            let b = general.tree().unwrap().commit_based::<_, Vec<Digest28>>(&symbols, &salts);
+            assert_eq!(a.unwrap().commitment, b.unwrap().commitment);
+        }
+    }
+
+    /// Every vertex is the standard keyed BLAKE3 hash of its documented encoding.
+    #[test]
+    fn vertex_layout() {
+        let separator = separator(77, 3);
+        let children: Vec<[u8; 28]> = (0..39u8).map(|i| [i; 28]).collect();
+
+        let digests = Binary28::default().hash_layer(&separator, &children);
+        assert_eq!(digests.len(), 20);
+        for (vertex, digest) in digests.iter().enumerate() {
+            let own = &children[2 * vertex..children.len().min(2 * vertex + 2)];
+            let mut enc = [0u8; 64];
+            enc[..28 * own.len()].copy_from_slice(own.as_flattened());
+            enc[56..63].copy_from_slice(&(vertex as u64).to_le_bytes()[..7]);
+            enc[63] = own.len() as u8;
+            assert_eq!(digest[..], reference(&separator, &enc)[..28]);
+        }
+
+        let digests = Octal28::default().hash_layer(&separator, &children);
+        assert_eq!(digests.len(), 5);
+        let mut enc = [0u8; 256];
+        enc[..28 * 7].copy_from_slice(children[32..].as_flattened());
+        enc[248..255].copy_from_slice(&4u64.to_le_bytes()[..7]);
+        enc[255] = 7;
+        assert_eq!(digests[4][..], reference(&separator, &enc)[..28]);
+    }
+
+    #[test]
+    fn leaf_layout_and_ranges() {
+        let separator = separator(40, 9);
+        let symbols: Vec<[u8; 100]> = (0..40u8).map(|i| [i; 100]).collect();
+        let salts: Vec<[u8; 16]> = (0..40u8).map(|i| [!i; 16]).collect();
+        let leaf = Blake3Leaf::<100, 16, 28, 128>::default();
+        let all = leaf.hash_layer(&separator, &symbols, &salts);
+        let mut enc = [0u8; 128];
+        enc[..100].copy_from_slice(&symbols[37]);
+        enc[100..116].copy_from_slice(&salts[37]);
+        enc[120..127].copy_from_slice(&37u64.to_le_bytes()[..7]);
+        enc[127] = 1;
+        assert_eq!(all[37][..], reference(&separator, &enc)[..28]);
+
+        // Hashing in blocks at their offsets gives the same digests.
+        let mut streamed = vec![[0u8; 28]; 40];
+        for (block, out) in streamed.chunks_mut(7).enumerate() {
+            let first = 7 * block;
+            leaf.hash_leaves_into(
+                &separator.starting_at(first),
+                &symbols[first..first + out.len()],
+                &salts[first..first + out.len()],
+                out,
+            );
+        }
+        assert_eq!(streamed, all);
+    }
+
+    fn data(len: usize) -> (Vec<[u8; 48]>, Vec<[u8; 8]>) {
+        (
+            (0..len).map(|i| [(i % 251) as u8; 48]).collect(),
+            (0..len).map(|i| [(i % 13) as u8; 8]).collect(),
+        )
+    }
+
+    /// Streaming leaf hashing plus `commit_leaf_digests` equals `commit_based`,
+    /// and openings verify, on ragged and capped shapes (including 9·2^k).
+    #[test]
+    fn streamed_commit_matches_and_opens() {
+        for (arity, depth, cap_width, lens) in [
+            (Arity::Two, 9usize, 9usize, &[1usize, 2, 3, 100, 2303, 2304, 4607, 4608][..]),
+            (Arity::Four, 3, 2, &[1, 5, 63, 64, 65, 127, 128][..]),
+            (Arity::Eight, 2, 1, &[1, 9, 63, 64][..]),
+        ] {
+            let leaf = Blake3Leaf::<48, 8, 28, 64>::default();
+            let config =
+                Blake3HidingConfig::new(&[1; 32], &[2; 32], arity, depth, cap_width, leaf, false);
+            let tree = config.tree().unwrap();
+            for &len in lens {
+                let (symbols, salts) = data(len);
+                let whole = tree.commit_based::<_, Vec<Digest28>>(&symbols, &salts).unwrap();
+
+                let mut leaves = vec![[0u8; 28]; len];
+                for (block, out) in leaves.chunks_mut(100).enumerate() {
+                    let first = 100 * block;
+                    let end = first + out.len();
+                    tree.hash_leaves_into(len, first, &symbols[first..end], &salts[first..end], out)
+                        .unwrap();
+                }
+                let streamed = tree
+                    .commit_leaf_digests::<Vec<Digest28>>(leaves.into(), salts.clone())
+                    .unwrap();
+                assert_eq!(streamed.commitment, whole.commitment);
+                assert!(streamed.commitment.len() <= cap_width);
+
+                let q: Vec<usize> = [0, len / 3, len / 2, len - 1]
+                    .into_iter()
+                    .collect::<alloc::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let values: Vec<[u8; 48]> = q.iter().map(|&i| symbols[i]).collect();
+                let opening = tree.open_based(&values, &streamed.trapdoor, &q).unwrap();
+                assert!(tree.verify_based(&streamed.commitment, len, &q, &opening));
+                let mut bad = opening;
+                bad.values[0][0] ^= 1;
+                assert!(!tree.verify_based(&streamed.commitment, len, &q, &bad));
+            }
+        }
+    }
+
+    /// A layer large enough to be split across tasks hashes to the same digests.
+    #[test]
+    fn large_layers_match_single_vertices() {
+        let separator = separator(5000, 2);
+        let children: Vec<[u8; 28]> = (0..5001u32)
+            .map(|i| core::array::from_fn(|b| (i as usize * 31 + b) as u8))
+            .collect();
+        let digests = Binary28::default().hash_layer(&separator, &children);
+        for vertex in [0usize, 1, 511, 512, 1023, 1024, 2499, 2500] {
+            let own = &children[2 * vertex..children.len().min(2 * vertex + 2)];
+            let mut one = [[0u8; 28]; 1];
+            Binary28::default().hash_vertices_into(&separator.starting_at(vertex), own, &mut one);
+            assert_eq!(digests[vertex], one[0], "vertex {vertex}");
+        }
+    }
+
+    /// A caller hashes the bottom levels block by block and the tree resumes
+    /// above them: same commitment, and the openings verify.
+    #[test]
+    fn resumes_above_caller_hashed_levels() {
+        let (depth, cap_width, len) = (9usize, 9usize, 9usize << 9);
+        let leaf = Blake3Leaf::<64, 8, 28, 128>::default();
+        let config = Blake3HidingConfig::new(&[1; 32], &[2; 32], Arity::Two, depth, cap_width, leaf, true);
+        let tree = config.tree().unwrap();
+        let symbols: Vec<[u8; 64]> = (0..len).map(|i| [(i % 251) as u8; 64]).collect();
+        let salts: Vec<[u8; 8]> = (0..len).map(|i| [(i % 13) as u8; 8]).collect();
+        let whole = tree.commit_based::<_, Vec<Digest28>>(&symbols, &salts).unwrap();
+
+        const BLOCK_LEAVES: usize = 64;
+        let mut leaves = vec![[0u8; 28]; len];
+        let mut l1 = vec![[0u8; 28]; len / 2];
+        let mut l2 = vec![[0u8; 28]; len / 4];
+        for block in 0..len / BLOCK_LEAVES {
+            let first = block * BLOCK_LEAVES;
+            let end = first + BLOCK_LEAVES;
+            tree.hash_leaves_into(len, first, &symbols[first..end], &salts[first..end], &mut leaves[first..end])
+                .unwrap();
+            config.binary().hash_vertices_into(
+                &tree.level_separator(len, depth - 1).starting_at(first / 2),
+                &leaves[first..end],
+                &mut l1[first / 2..end / 2],
+            );
+            config.binary().hash_vertices_into(
+                &tree.level_separator(len, depth - 2).starting_at(first / 4),
+                &l1[first / 2..end / 2],
+                &mut l2[first / 4..end / 4],
+            );
+        }
+        let resumed = tree
+            .commit_leaf_digests_above::<Vec<Digest28>>(
+                leaves.into(),
+                vec![l1.into(), l2.into()],
+                salts.clone(),
+            )
+            .unwrap();
+        assert_eq!(resumed.commitment, whole.commitment);
+        let q = [0usize, 63, 64, 1000, len - 1];
+        let values: Vec<[u8; 64]> = q.iter().map(|&i| symbols[i]).collect();
+        let opening = tree.open_based(&values, &resumed.trapdoor, &q).unwrap();
+        assert!(tree.verify_based(&resumed.commitment, len, &q, &opening));
+
+        // A lower layer of the wrong width is refused.
+        let bad = tree.commit_leaf_digests_above::<Vec<Digest28>>(
+            vec![[0u8; 28]; len].into(),
+            vec![vec![[0u8; 28]; len / 2 - 1].into()],
+            salts,
+        );
+        assert!(matches!(bad, Err(TreeError::Trapdoor)));
+    }
+
+    /// The non-hiding presets commit, open and verify over 28-byte symbols.
+    #[test]
+    fn non_hiding_presets_round_trip() {
+        let message: Vec<Digest28> = (0..100usize).map(|i| [i as u8; 28]).collect();
+        for config in [
+            Blake3Config::arity2(&[1; 32], &[2; 32], 7, 1),
+            Blake3Config::arity8(&[1; 32], &[2; 32], 3, 1),
+        ] {
+            let tree = config.tree().unwrap();
+            let committed =
+                tree.commit_direct::<Vec<Digest28>>(&message.clone().into()).unwrap();
+            let opening =
+                tree.open_direct(message.clone(), &committed.trapdoor, &[0, 57, 99]).unwrap();
+            assert!(tree.verify_direct(&committed.commitment, 100, &[0, 57, 99], &opening));
+            assert!(!tree.verify_direct(&committed.commitment, 99, &[0, 57], &opening));
+        }
+    }
+}

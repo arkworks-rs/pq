@@ -1,0 +1,68 @@
+use crate::core::{floorplan::Floorplan, placement::PlacementOracle, separator::Separator};
+
+/// Connects the tree algorithm to configured adapters and hashers.
+/// Generated implementations validate wiring and dispatch hashing calls.
+pub trait LayerBackend<const N: usize>: CapVerifier<Self::Layer, Self::Layer> {
+    type AdapterKey: Copy + PartialEq;
+    type HasherKey: Copy + PartialEq;
+    type Layer: Clone;
+
+    /// Select proof nodes and advance query indices across one level.
+    /// Inputs and digests must come from a validated tree and its trapdoor.
+    fn select_siblings(
+        &self,
+        input: &Self::Layer,
+        digests: &Self::Layer,
+        tracked: &[usize],
+        arity: usize,
+        carry: bool,
+    ) -> (Self::Layer, Option<Self::Layer>, alloc::vec::Vec<usize>);
+    /// Reconstruct queried parents, returning `None` for malformed proof data.
+    #[allow(clippy::too_many_arguments)]
+    fn reconstruct_parents(
+        &self,
+        adapter: Self::AdapterKey,
+        hasher: Self::HasherKey,
+        items: &Self::Layer,
+        proof: &Self::Layer,
+        indices: &[usize],
+        width: usize,
+        carry: bool,
+        separator: &crate::Separator<'_, N>,
+    ) -> Option<(Self::Layer, alloc::vec::Vec<usize>, usize)>;
+
+    /// Number of nodes in the layer.
+    fn layer_len(&self, layer: &Self::Layer) -> usize;
+
+    /// Append the source tail, preserving the destination's allocation where possible.
+    /// Panics on incompatible alphabets or an out-of-bounds start.
+    /// Tree construction validates carry compatibility.
+    fn append_tail(
+        &self,
+        destination: Self::Layer,
+        source: &Self::Layer,
+        start: usize,
+    ) -> Self::Layer;
+
+    fn arity(&self, hasher: Self::HasherKey) -> usize;
+    fn is_well_formed_tree<P: PlacementOracle>(
+        &self,
+        plan: &Floorplan<Self::AdapterKey, Self::HasherKey>,
+        placement: &P,
+        input: Self::Layer,
+    ) -> Result<(), usize>;
+    fn adapt_and_hash_range(
+        &self,
+        adapter: Self::AdapterKey,
+        hasher: Self::HasherKey,
+        arrivals: &Self::Layer,
+        range: core::ops::Range<usize>,
+        separator: &Separator<'_, N>,
+    ) -> Self::Layer;
+}
+
+/// Compare reconstructed queried roots with a borrowed commitment.
+/// The cap can be a native vector, slice or the generated layer enum.
+pub trait CapVerifier<Cap: ?Sized, Layer> {
+    fn verify_cap(&self, cap: &Cap, computed: &Layer, indices: &[usize], width: usize) -> bool;
+}

@@ -1,0 +1,31 @@
+# ark-hashers
+
+Portable hash constructions with fixed-length inputs. `#![no_std]`,
+`#![forbid(unsafe_code)]`, no dependencies, no allocation.
+
+Everything implements one trait, `BatchCompression<INPUT_BYTES, OUTPUT_BYTES>`:
+a value is a function from exactly `INPUT_BYTES` bytes to `OUTPUT_BYTES`
+bytes, with `compress` for one input and `compress_many` for a batch. The
+CPU-specific implementations in `ark-hardware` implement the same trait and
+return the same bytes.
+
+## SHA-256
+
+| Type | Digest |
+|---|---|
+| `Sha256<N>` | SHA-256 of the input |
+| `Sha256SharedPrefix<N>` | SHA-256 of an input that begins with a given 64-byte block, absorbed once |
+| `Sha256CompressionChain<N>` | the raw compression chain over whole blocks, without padding (not SHA-256) |
+
+The block function follows [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
+Tested against the FIPS `abc` block and RustCrypto's `sha2`. `hax.toml` is set
+up to extract the block function to Lean; **no proof exists yet**.
+
+## BLAKE3
+
+`KeyedBlake3` is keyed BLAKE3, and its key derivation, for inputs of at most
+one chunk (1024 bytes), so there is no tree mode. Written from section 2 of
+the [BLAKE3 specification](https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf).
+Tested against the `blake3` crate for every input length and against the
+official empty-input vector. **Unverified**: there is no formal specification
+or proof.
