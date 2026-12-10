@@ -367,4 +367,53 @@ theorem open_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat) (
     core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok]
   exact open_direct_spec t d hd har hca (hcw ▸ hcap) htmax msg hmsg trapdoor query
 
+/-! ## The verify loop's fold is the specification's `verifyUp` -/
+
+/-- The loop's fold over a per-level `recon` that agrees with
+`ov_spec.verifyLevel` (on layers of width `2^(j+1)` at level `j`) equals the
+specification's `verifyUp` followed by the cap check. -/
+theorem verifyFold_eq (H : List Std.U8 → Digest) (ids : List Std.U8) (n : Nat)
+    (recon : Nat → Layer → Layer → alloc.vec.Vec Std.Usize → Std.Usize →
+      core.option.Option (Layer × alloc.vec.Vec Std.Usize × Std.Usize))
+    (cv : Layer → alloc.vec.Vec Std.Usize → Std.Usize → Bool)
+    (hR : ∀ j (xs pf : alloc.vec.Vec Digest) (idx : alloc.vec.Vec Std.Usize) (w : Std.Usize),
+      w.val = 2 ^ (j + 1) →
+      match recon j (.Digests xs) (.Digests pf) idx w with
+      | .None => ov_spec.verifyLevel H ids n j w.val (idx.val.map (·.val)) xs.val pf.val = none
+      | .Some (a, b, c) =>
+        ov_spec.verifyLevel H ids n j w.val (idx.val.map (·.val)) xs.val pf.val =
+          some (layerVal a, b.val.map (·.val)) ∧ c.val = w.val / 2)
+    (cvP : List Digest → List Nat → Nat → Bool)
+    (hcv : ∀ items idx w, cv items idx w = cvP (layerVal items) (idx.val.map (·.val)) w.val) :
+    ∀ (cs : List Layer) (items : Layer) (idx : alloc.vec.Vec Std.Usize) (w : Std.Usize),
+      w.val = 2 ^ cs.length →
+      ov_verifyloop.verifyFold recon cv cs items idx w =
+        match ov_spec.verifyUp H ids n cs.length w.val (idx.val.map (·.val)) (layerVal items)
+            (cs.map layerVal) with
+        | none => false
+        | some (ys, is, w') => cvP ys is w' := by
+  intro cs
+  induction cs with
+  | nil =>
+    intro items idx w _
+    simp [ov_verifyloop.verifyFold, ov_spec.verifyUp, hcv]
+  | cons c cs ih =>
+    intro items idx w hw
+    cases items with | Digests xs =>
+    cases c with | Digests pf =>
+    have h := hR cs.length xs pf idx w (by simpa using hw)
+    simp only [ov_verifyloop.verifyFold, List.length_cons, List.map_cons, ov_spec.verifyUp]
+    revert h
+    cases recon cs.length (.Digests xs) (.Digests pf) idx w with
+    | none => intro h; simp only [layerVal] at h ⊢; rw [h]
+    | some r =>
+      obtain ⟨a, b, c'⟩ := r
+      intro h
+      obtain ⟨h1, h2⟩ := h
+      simp only [layerVal] at h1 ⊢
+      rw [h1]
+      simp only
+      rw [ih a b c' (by rw [h2]; simp at hw ⊢; rw [hw, Nat.pow_succ]; simp), h2]
+      cases a; rfl
+
 end ark_mc.ov_main
