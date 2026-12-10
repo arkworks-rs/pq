@@ -139,10 +139,7 @@ where
         B: CapVerifier<Cap, B::Layer>,
     {
         let d = self.floorplan.depth();
-        if !is_valid_query(q, len)
-            || opening.salts.len() != q.len()
-            || opening.coset.len() != d
-        {
+        if !is_valid_query(q, len) || opening.salts.len() != q.len() || opening.coset.len() != d {
             return false;
         }
         let Some(flags) = self.placement_for(len) else {
@@ -275,7 +272,9 @@ mod tests {
         let CommitOutput {
             commitment: root,
             trapdoor: td,
-        } = tree.commit_direct::<Vec<[u8; 32]>>(&(msg.clone()).into()).unwrap();
+        } = tree
+            .commit_direct::<Vec<[u8; 32]>>(&(msg.clone()).into())
+            .unwrap();
         let opening = tree.open_direct(msg.clone(), &td, &[0, 1]).unwrap();
 
         // Empty, unsorted, duplicated, out-of-range, and wrong-size queries.
@@ -314,9 +313,13 @@ mod tests {
         let CommitOutput {
             commitment,
             trapdoor,
-        } = tree.commit_direct::<Vec<[u8; 32]>>(&(message.clone()).into()).unwrap();
+        } = tree
+            .commit_direct::<Vec<[u8; 32]>>(&(message.clone()).into())
+            .unwrap();
         for query in [alloc::vec![0], alloc::vec![2]] {
-            let mut opening = tree.open_direct(message.clone(), &trapdoor, &query).unwrap();
+            let mut opening = tree
+                .open_direct(message.clone(), &trapdoor, &query)
+                .unwrap();
             opening.coset[0] = Layer::Bytes16(alloc::vec![[0; 16]; opening.coset[0].len()]);
             assert!(!tree.verify_direct(&commitment, message.len(), &query, &opening));
         }
@@ -332,7 +335,9 @@ mod tests {
         let CommitOutput {
             commitment: root,
             trapdoor: td,
-        } = tree.commit_direct::<Vec<[u8; 32]>>(&(msg.clone()).into()).unwrap();
+        } = tree
+            .commit_direct::<Vec<[u8; 32]>>(&(msg.clone()).into())
+            .unwrap();
         let opening = tree.open_direct(msg.clone(), &td, &[0]).unwrap();
 
         // Honest opening, but the verifier is given an (n, placement)
@@ -357,9 +362,12 @@ mod tests {
         let msg_b = msg(5, 100);
         let CommitOutput {
             commitment: root_a, ..
-        } = tree.commit_direct::<Vec<[u8; 32]>>(&(msg_a).into()).unwrap();
-        let CommitOutput { trapdoor: td_b, .. } =
-            tree.commit_direct::<Vec<[u8; 32]>>(&(msg_b.clone()).into()).unwrap();
+        } = tree
+            .commit_direct::<Vec<[u8; 32]>>(&(msg_a).into())
+            .unwrap();
+        let CommitOutput { trapdoor: td_b, .. } = tree
+            .commit_direct::<Vec<[u8; 32]>>(&(msg_b.clone()).into())
+            .unwrap();
 
         let opening = tree.open_direct(msg_b, &td_b, &[2]).unwrap();
         assert!(!tree.verify_direct(&root_a, 5, &[2], &opening));

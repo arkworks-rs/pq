@@ -4,7 +4,12 @@
 //! The `.hex` files under `tests/vectors/` were generated once by the ignored
 //! test `regenerate_vectors` and committed. They must never be regenerated to
 //! make a test pass: a mismatch means the hashed bytes changed.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "test and benchmark code")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test and benchmark code"
+)]
 
 use ark_hashers::{BatchCompression, Sha256};
 use ark_mc::hashers::blake3_byte_layout::{
@@ -87,7 +92,12 @@ fn b3_coset(coset: &[collection28::Layer]) -> Vec<u8> {
 }
 fn line(name: &str, len: usize, cap: &[u8], q: &[usize], opening: &[u8]) -> String {
     let q: Vec<String> = q.iter().map(|i| i.to_string()).collect();
-    format!("{name} {len} {} {} {}\n", hex(cap), q.join(","), hex(opening))
+    format!(
+        "{name} {len} {} {} {}\n",
+        hex(cap),
+        q.join(","),
+        hex(opening)
+    )
 }
 
 /// One line per (configuration, length): every case committed, opened and
@@ -99,7 +109,9 @@ fn compute() -> Vec<(&'static str, String)> {
         let mut out = String::new();
         for len in LENS {
             let m = message(len);
-            let c = tree.commit_direct::<Vec<Digest>>(&m.clone().into()).unwrap();
+            let c = tree
+                .commit_direct::<Vec<Digest>>(&m.clone().into())
+                .unwrap();
             let q = query(len);
             let o = tree.open_direct(m, &c.trapdoor, &q).unwrap();
             assert!(tree.verify_direct(&c.commitment, len, &q, &o));
@@ -123,7 +135,13 @@ fn compute() -> Vec<(&'static str, String)> {
             let mut bytes = flat(&o.values);
             bytes.extend(flat(&o.salts));
             bytes.extend(sha_coset(&o.coset));
-            out += &line("sha256-hiding-arity2", len, &flat(&c.commitment), &q, &bytes);
+            out += &line(
+                "sha256-hiding-arity2",
+                len,
+                &flat(&c.commitment),
+                &q,
+                &bytes,
+            );
         }
         files.push(("sha256-hiding-arity2", out));
     }
@@ -133,7 +151,9 @@ fn compute() -> Vec<(&'static str, String)> {
         let mut out = String::new();
         for len in LENS {
             let m = message28(len);
-            let c = tree.commit_direct::<Vec<Digest28>>(&m.clone().into()).unwrap();
+            let c = tree
+                .commit_direct::<Vec<Digest28>>(&m.clone().into())
+                .unwrap();
             let q = query(len);
             let o = tree.open_direct(m, &c.trapdoor, &q).unwrap();
             assert!(tree.verify_direct(&c.commitment, len, &q, &o));
@@ -157,7 +177,13 @@ fn compute() -> Vec<(&'static str, String)> {
             let mut bytes = flat(&o.values);
             bytes.extend(flat(&o.salts));
             bytes.extend(b3_coset(&o.coset));
-            out += &line("blake3-hiding-arity2", len, &flat(&c.commitment), &q, &bytes);
+            out += &line(
+                "blake3-hiding-arity2",
+                len,
+                &flat(&c.commitment),
+                &q,
+                &bytes,
+            );
         }
         files.push(("blake3-hiding-arity2", out));
     }
@@ -181,7 +207,10 @@ fn frozen_vectors() {
     for (name, text) in compute() {
         let frozen = std::fs::read_to_string(path(name))
             .unwrap_or_else(|e| panic!("missing vector file {name}: {e}"));
-        assert!(frozen == text, "vector mismatch in {name}: the hashed bytes changed");
+        assert!(
+            frozen == text,
+            "vector mismatch in {name}: the hashed bytes changed"
+        );
     }
 }
 
@@ -193,7 +222,9 @@ fn negative_vectors_direct() {
     let tree = config.tree().unwrap();
     for len in [9, 700] {
         let m = message(len);
-        let c = tree.commit_direct::<Vec<Digest>>(&m.clone().into()).unwrap();
+        let c = tree
+            .commit_direct::<Vec<Digest>>(&m.clone().into())
+            .unwrap();
         let cap = &c.commitment;
         let q = query(len);
         let open = |q: &[usize]| tree.open_direct(m.clone(), &c.trapdoor, q).unwrap();
@@ -202,7 +233,10 @@ fn negative_vectors_direct() {
 
         let mut o = open(&q);
         o.values[1][0] ^= 1;
-        assert!(!tree.verify_direct(cap, len, &q, &o), "changed value accepted");
+        assert!(
+            !tree.verify_direct(cap, len, &q, &o),
+            "changed value accepted"
+        );
 
         for row in 0..ok.coset.len() {
             let collection::Layer::Digests(items) = &ok.coset[row];
@@ -212,40 +246,79 @@ fn negative_vectors_direct() {
             let mut o = open(&q);
             let collection::Layer::Digests(items) = &mut o.coset[row];
             items[0][5] ^= 0x80;
-            assert!(!tree.verify_direct(cap, len, &q, &o), "changed coset digest accepted");
+            assert!(
+                !tree.verify_direct(cap, len, &q, &o),
+                "changed coset digest accepted"
+            );
             let mut o = open(&q);
             let collection::Layer::Digests(items) = &mut o.coset[row];
             items.remove(0);
-            assert!(!tree.verify_direct(cap, len, &q, &o), "removed coset digest accepted");
+            assert!(
+                !tree.verify_direct(cap, len, &q, &o),
+                "removed coset digest accepted"
+            );
         }
         let mut o = open(&q);
         let collection::Layer::Digests(items) = &mut o.coset[0];
         items.push([3; 32]);
-        assert!(!tree.verify_direct(cap, len, &q, &o), "extra coset digest accepted");
+        assert!(
+            !tree.verify_direct(cap, len, &q, &o),
+            "extra coset digest accepted"
+        );
 
         let mut bad_cap = cap.clone();
         bad_cap[0][31] ^= 1;
-        assert!(!tree.verify_direct(&bad_cap, len, &q, &ok), "changed cap accepted");
+        assert!(
+            !tree.verify_direct(&bad_cap, len, &q, &ok),
+            "changed cap accepted"
+        );
         let mut wide = cap.clone();
         wide.push([0; 32]);
-        assert!(!tree.verify_direct(&wide, len, &q, &ok), "wide cap accepted");
-        assert!(!tree.verify_direct(&Vec::new(), len, &q, &ok), "empty cap accepted");
+        assert!(
+            !tree.verify_direct(&wide, len, &q, &ok),
+            "wide cap accepted"
+        );
+        assert!(
+            !tree.verify_direct(&Vec::new(), len, &q, &ok),
+            "empty cap accepted"
+        );
 
-        assert!(!tree.verify_direct(cap, len - 1, &q, &ok), "length - 1 accepted");
-        assert!(!tree.verify_direct(cap, len + 1, &q, &ok), "length + 1 accepted");
+        assert!(
+            !tree.verify_direct(cap, len - 1, &q, &ok),
+            "length - 1 accepted"
+        );
+        assert!(
+            !tree.verify_direct(cap, len + 1, &q, &ok),
+            "length + 1 accepted"
+        );
 
         let mut unsorted = q.clone();
         unsorted.reverse();
-        assert!(!tree.verify_direct(cap, len, &unsorted, &ok), "unsorted query accepted");
+        assert!(
+            !tree.verify_direct(cap, len, &unsorted, &ok),
+            "unsorted query accepted"
+        );
         let repeated = vec![q[0], q[0], q[1]];
-        assert!(!tree.verify_direct(cap, len, &repeated, &ok), "repeated query accepted");
+        assert!(
+            !tree.verify_direct(cap, len, &repeated, &ok),
+            "repeated query accepted"
+        );
         let mut out_of_range = q.clone();
         *out_of_range.last_mut().unwrap() = len;
-        assert!(!tree.verify_direct(cap, len, &out_of_range, &ok), "out-of-range query accepted");
-        assert!(!tree.verify_direct(cap, len, &[], &ok), "empty query accepted");
+        assert!(
+            !tree.verify_direct(cap, len, &out_of_range, &ok),
+            "out-of-range query accepted"
+        );
+        assert!(
+            !tree.verify_direct(cap, len, &[], &ok),
+            "empty query accepted"
+        );
 
         let other_q = vec![1, len / 2 + 1, len - 2];
-        assert!(!tree.verify_direct(cap, len, &other_q, &ok), "opening for another query accepted");
+        assert!(
+            !tree.verify_direct(cap, len, &other_q, &ok),
+            "opening for another query accepted"
+        );
     }
 }
 
@@ -261,18 +334,27 @@ fn negative_vectors_salt() {
         let mut o = tree.open_based(&values, &c.trapdoor, &q).unwrap();
         assert!(tree.verify_based(&c.commitment, len, &q, &o));
         o.salts[0][0] ^= 1;
-        assert!(!tree.verify_based(&c.commitment, len, &q, &o), "changed salt accepted");
+        assert!(
+            !tree.verify_based(&c.commitment, len, &q, &o),
+            "changed salt accepted"
+        );
     }
 }
 
 // ---------------------------------------------------------------- bit flips
 
-fn flip_each<const N: usize>(items: &mut [[u8; N]], mut rejected: impl FnMut(&mut [[u8; N]]) -> bool) {
+fn flip_each<const N: usize>(
+    items: &mut [[u8; N]],
+    mut rejected: impl FnMut(&mut [[u8; N]]) -> bool,
+) {
     for i in 0..items.len() {
         for byte in 0..N {
             for bit in 0..8 {
                 items[i][byte] ^= 1 << bit;
-                assert!(rejected(items), "flip of item {i} byte {byte} bit {bit} accepted");
+                assert!(
+                    rejected(items),
+                    "flip of item {i} byte {byte} bit {bit} accepted"
+                );
                 items[i][byte] ^= 1 << bit;
             }
         }
@@ -285,11 +367,15 @@ fn every_bit_flip_is_rejected_direct() {
     let tree = config.tree().unwrap();
     for len in [9, 700] {
         let m = message(len);
-        let c = tree.commit_direct::<Vec<Digest>>(&m.clone().into()).unwrap();
+        let c = tree
+            .commit_direct::<Vec<Digest>>(&m.clone().into())
+            .unwrap();
         let q = query(len);
         let mut o = tree.open_direct(m, &c.trapdoor, &q).unwrap();
         let mut cap = c.commitment.clone();
-        flip_each(&mut cap, |cap| !tree.verify_direct(&cap.to_vec(), len, &q, &o));
+        flip_each(&mut cap, |cap| {
+            !tree.verify_direct(&cap.to_vec(), len, &q, &o)
+        });
         let mut values = o.values.clone();
         flip_each(&mut values, |v| {
             o.values = v.to_vec();
@@ -351,13 +437,21 @@ impl XorShift {
 fn random_len(r: &mut XorShift) -> usize {
     match r.below(3) {
         0 => r.below(1100) as usize,
-        1 => (1usize << r.below(64)).wrapping_add(r.below(3) as usize).wrapping_sub(1),
+        1 => (1usize << r.below(64))
+            .wrapping_add(r.below(3) as usize)
+            .wrapping_sub(1),
         _ => r.next() as usize,
     }
 }
 fn random_query(r: &mut XorShift, len: usize) -> Vec<usize> {
     let mut q: Vec<usize> = (0..r.below(5))
-        .map(|_| if len > 0 && r.below(4) > 0 { r.below(len as u64) as usize } else { r.next() as usize })
+        .map(|_| {
+            if len > 0 && r.below(4) > 0 {
+                r.below(len as u64) as usize
+            } else {
+                r.next() as usize
+            }
+        })
         .collect();
     if r.below(3) > 0 {
         q.sort_unstable();
@@ -388,7 +482,9 @@ fn random_openings_do_not_panic() {
                     values: (0..r.below(5)).map(|_| r.bytes()).collect(),
                     salts: vec![(); r.below(5) as usize],
                     coset: (0..rows)
-                        .map(|_| collection::Layer::Digests((0..r.below(4)).map(|_| r.bytes()).collect()))
+                        .map(|_| {
+                            collection::Layer::Digests((0..r.below(4)).map(|_| r.bytes()).collect())
+                        })
                         .collect(),
                 };
                 let cap: Vec<Digest> = (0..r.below(3)).map(|_| r.bytes()).collect();
@@ -399,7 +495,9 @@ fn random_openings_do_not_panic() {
                     values: (0..r.below(5)).map(|_| r.bytes()).collect(),
                     salts: (0..r.below(5)).map(|_| r.bytes()).collect(),
                     coset: (0..rows)
-                        .map(|_| collection::Layer::Digests((0..r.below(4)).map(|_| r.bytes()).collect()))
+                        .map(|_| {
+                            collection::Layer::Digests((0..r.below(4)).map(|_| r.bytes()).collect())
+                        })
                         .collect(),
                 };
                 let cap: Vec<Digest> = (0..r.below(3)).map(|_| r.bytes()).collect();
@@ -411,7 +509,11 @@ fn random_openings_do_not_panic() {
                     values: (0..q.len()).map(|_| r.bytes()).collect(),
                     salts: vec![(); q.len()],
                     coset: (0..rows)
-                        .map(|_| collection28::Layer::Digests((0..r.below(3)).map(|_| r.bytes()).collect()))
+                        .map(|_| {
+                            collection28::Layer::Digests(
+                                (0..r.below(3)).map(|_| r.bytes()).collect(),
+                            )
+                        })
                         .collect(),
                 };
                 let cap: Vec<Digest28> = (0..r.below(2)).map(|_| r.bytes()).collect();
@@ -431,12 +533,19 @@ fn blake3_verify_does_not_panic_on_indices_above_2_pow_56() {
     let tree = config.tree().unwrap();
     let len = 1usize << 57;
     // The shape alone admits this length; the tree's 2^56 limit refuses it.
-    assert!(ark_mc::tree::valid_placement(1, &[2; 60], &[false; 60], len));
+    assert!(ark_mc::tree::valid_placement(
+        1,
+        &[2; 60],
+        &[false; 60],
+        len
+    ));
     assert!(!tree.is_valid_placement(len));
     let o = ark_mc::Opening::<Vec<Digest28>, [u8; 8], collection28::Layer> {
         values: vec![[0; 28]],
         salts: vec![[0; 8]],
-        coset: (0..60).map(|_| collection28::Layer::Digests(vec![[0; 28]])).collect(),
+        coset: (0..60)
+            .map(|_| collection28::Layer::Digests(vec![[0; 28]]))
+            .collect(),
     };
     assert!(!tree.verify_based(&vec![[0u8; 28]], len, &[1usize << 56], &o));
 
@@ -446,7 +555,9 @@ fn blake3_verify_does_not_panic_on_indices_above_2_pow_56() {
     let o = ark_mc::Opening::<Vec<Digest28>, (), collection28::Layer> {
         values: vec![[0; 28]],
         salts: vec![()],
-        coset: (0..62).map(|_| collection28::Layer::Digests(vec![[0; 28]])).collect(),
+        coset: (0..62)
+            .map(|_| collection28::Layer::Digests(vec![[0; 28]]))
+            .collect(),
     };
     assert!(!tree.verify_direct(&vec![[0u8; 28]], len, &[1usize << 57], &o));
 }

@@ -157,8 +157,14 @@ mod tests {
         let s = separator(b"prot", b"sess", 5, 5);
         let a = s.for_node(0, 3);
         let b = s.for_node(1, 3);
-        assert_eq!(a[..2 * TWO_LAMBDA_BYTES + 10], b[..2 * TWO_LAMBDA_BYTES + 10]);
-        assert_ne!(a[2 * TWO_LAMBDA_BYTES + 10..], b[2 * TWO_LAMBDA_BYTES + 10..]);
+        assert_eq!(
+            a[..2 * TWO_LAMBDA_BYTES + 10],
+            b[..2 * TWO_LAMBDA_BYTES + 10]
+        );
+        assert_ne!(
+            a[2 * TWO_LAMBDA_BYTES + 10..],
+            b[2 * TWO_LAMBDA_BYTES + 10..]
+        );
     }
 
     #[test]

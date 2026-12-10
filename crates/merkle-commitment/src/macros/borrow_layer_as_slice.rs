@@ -1,10 +1,10 @@
 /* Turning the generated `Layer` enum back into typed slices.
 
-   `Layer` has one variant per declared alphabet, so every path from an erased
-   layer to a concrete `&[T]` is a match over variants that do not exist until
-   `layer_collections!` expands. The element type differs per arm, so nothing
-   can return the slice: the body has to run inside the arm. These two forms
-   write that match once. */
+`Layer` has one variant per declared alphabet, so every path from an erased
+layer to a concrete `&[T]` is a match over variants that do not exist until
+`layer_collections!` expands. The element type differs per arm, so nothing
+can return the slice: the body has to run inside the arm. These two forms
+write that match once. */
 
 #[doc(hidden)]
 #[macro_export]

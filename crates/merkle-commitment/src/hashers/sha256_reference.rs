@@ -60,7 +60,9 @@ pub fn vertex_bytes<const ARITY: usize, const ENCODED: usize>(
             header_byte(pid, sid, message_len, level, index, count, i)
         } else {
             let k = i - HEADER_LEN;
-            children.get(k / DIGEST_LEN).map_or(0, |child| child[k % DIGEST_LEN])
+            children
+                .get(k / DIGEST_LEN)
+                .map_or(0, |child| child[k % DIGEST_LEN])
         }
     }))
 }
@@ -145,12 +147,17 @@ mod tests {
             let (n, level) = (r.next() % 100_000, (r.next() % 30) as u16);
             let len = 1 + (r.next() % (4 * A as u64)) as usize;
             let children: Vec<[u8; 32]> = (0..len).map(|_| r.bytes()).collect();
-            let digests = Sha256Node::<A, E>.hash_layer(&separator(&pid, &sid, n, level), &children);
+            let digests =
+                Sha256Node::<A, E>.hash_layer(&separator(&pid, &sid, n, level), &children);
             assert_eq!(digests.len(), len.div_ceil(A));
             for (v, digest) in digests.iter().enumerate() {
                 let own = &children[v * A..core::cmp::min(len, (v + 1) * A)];
                 let bytes = vertex_bytes::<A, E>(&pid, &sid, n, level, v as u64, own).unwrap();
-                assert_eq!(*digest, Sha256::<E>.compress(&bytes), "arity {A}, vertex {v}");
+                assert_eq!(
+                    *digest,
+                    Sha256::<E>.compress(&bytes),
+                    "arity {A}, vertex {v}"
+                );
             }
         }
     }
@@ -187,8 +194,15 @@ mod tests {
             for i in 0..len {
                 let bytes = leaf_bytes::<48, 131>(&pid, &sid, n, level, i as u64, &symbols[i]);
                 assert_eq!(plain[i], Sha256::<131>.compress(&bytes));
-                let bytes =
-                    salted_leaf_bytes::<48, 32, 163>(&pid, &sid, n, level, i as u64, &salts[i], &symbols[i]);
+                let bytes = salted_leaf_bytes::<48, 32, 163>(
+                    &pid,
+                    &sid,
+                    n,
+                    level,
+                    i as u64,
+                    &salts[i],
+                    &symbols[i],
+                );
                 assert_eq!(salted[i], Sha256::<163>.compress(&bytes));
             }
         }

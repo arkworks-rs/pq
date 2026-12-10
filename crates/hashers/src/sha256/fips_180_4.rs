@@ -21,10 +21,7 @@ pub(crate) const ROUND_CONSTANTS: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-pub(crate) fn compress_block(
-    state: &mut [u32; 8],
-    block: &[u8; MESSAGE_BLOCK_BYTES],
-) {
+pub(crate) fn compress_block(state: &mut [u32; 8], block: &[u8; MESSAGE_BLOCK_BYTES]) {
     let mut schedule = [0u32; 64];
     for index in 0..16 {
         schedule[index] = u32::from_be_bytes([
@@ -78,10 +75,7 @@ pub(crate) fn compress_block(
 }
 
 // the padded last block: message tail, the 0x80 bit, then the length in bits
-pub(crate) fn final_block(
-    message_tail: &[u8],
-    message_bytes: usize,
-) -> [u8; MESSAGE_BLOCK_BYTES] {
+pub(crate) fn final_block(message_tail: &[u8], message_bytes: usize) -> [u8; MESSAGE_BLOCK_BYTES] {
     assert!(
         message_tail.len() <= 55,
         "the final SHA-256 block must leave room for the length"
@@ -94,10 +88,11 @@ pub(crate) fn final_block(
     block
 }
 
-#[allow(clippy::chunks_exact_to_as_chunks, reason = "kept in the form the Lean extraction models")]
-pub(crate) fn digest_bytes_from_hash_value(
-    hash_value: [u32; 8],
-) -> [u8; DIGEST_BYTES] {
+#[allow(
+    clippy::chunks_exact_to_as_chunks,
+    reason = "kept in the form the Lean extraction models"
+)]
+pub(crate) fn digest_bytes_from_hash_value(hash_value: [u32; 8]) -> [u8; DIGEST_BYTES] {
     let mut digest = [0; DIGEST_BYTES];
     for (word, output) in hash_value.into_iter().zip(digest.chunks_exact_mut(4)) {
         output.copy_from_slice(&word.to_be_bytes());

@@ -5,8 +5,10 @@
 //! vectorises. No intrinsics and no `unsafe`.
 //!
 //! Not part of the Lean extraction: callers use it only under `cfg(not(hax))`.
-#![allow(clippy::needless_range_loop, reason = "indexed loops mirror fips_180_4.rs line by line")]
-
+#![allow(
+    clippy::needless_range_loop,
+    reason = "indexed loops mirror fips_180_4.rs line by line"
+)]
 
 use super::fips_180_4::{self, ROUND_CONSTANTS};
 
@@ -51,7 +53,10 @@ fn add<const W: usize>(a: &[u32; W], b: &[u32; W]) -> [u32; W] {
 
 /// `compress_block` on each lane: `state[w][l]` is word `w` of the state of
 /// input `l`, `block[w][l]` word `w` of its message block.
-pub(crate) fn compress_block_batch<const W: usize>(state: &mut [[u32; W]; 8], block: &[[u32; W]; 16]) {
+pub(crate) fn compress_block_batch<const W: usize>(
+    state: &mut [[u32; W]; 8],
+    block: &[[u32; W]; 16],
+) {
     let mut schedule = [[0u32; W]; 64];
     schedule[..16].copy_from_slice(block);
     for index in 16..64 {
@@ -78,7 +83,10 @@ pub(crate) fn compress_block_batch<const W: usize>(state: &mut [[u32; W]; 8], bl
                 ^ (a[lane] & working[2][lane])
                 ^ (working[1][lane] & working[2][lane]);
         }
-        let mut temporary_1 = add(&add(&working[7], &big_sigma_1), &add(&choose, &schedule[index]));
+        let mut temporary_1 = add(
+            &add(&working[7], &big_sigma_1),
+            &add(&choose, &schedule[index]),
+        );
         for lane in 0..W {
             temporary_1[lane] = temporary_1[lane].wrapping_add(ROUND_CONSTANTS[index]);
         }
@@ -161,9 +169,9 @@ pub(crate) fn chain_batched<const N: usize>(
 #[cfg(test)]
 mod tests {
     extern crate std;
-    use std::{vec, vec::Vec};
     use crate::{BatchCompression, Sha256, Sha256CompressionChain, Sha256SharedPrefix};
     use sha2::{Digest, Sha256 as RustCryptoSha256};
+    use std::{vec, vec::Vec};
 
     const PREFIX: [u8; 64] = [0x5a; 64];
 
@@ -192,7 +200,10 @@ mod tests {
         }
     }
 
-    fn check_is_sha256<const N: usize, H: BatchCompression<N, 32>>(hasher: &H, shared_prefix: bool) {
+    fn check_is_sha256<const N: usize, H: BatchCompression<N, 32>>(
+        hasher: &H,
+        shared_prefix: bool,
+    ) {
         check(hasher, shared_prefix);
         let inputs = inputs::<N>(17, shared_prefix);
         let mut batched = vec![[0u8; 32]; 17];

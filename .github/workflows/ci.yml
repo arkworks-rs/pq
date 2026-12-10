@@ -12,17 +12,18 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # `cargo fmt --check` is not run: the tree is not rustfmt-formatted at the
-  # time this workflow was added, and reformatting it would conflict with
-  # open work.
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
 
   clippy:
     name: clippy (${{ matrix.package }}, ${{ matrix.features || 'no features' }})
     runs-on: ubuntu-latest
-    # ark-mc has two `manual_is_multiple_of` warnings in src/core/placement.rs,
-    # which is being rewritten on another branch; until that lands its clippy
-    # jobs may fail without failing the workflow.
-    continue-on-error: ${{ matrix.package == 'ark-mc' }}
     strategy:
       fail-fast: false
       matrix:

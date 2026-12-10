@@ -186,11 +186,9 @@ where
         if floorplan.is_empty() {
             return Err(TreeError::EmptyFloorplan);
         }
-        if let Err(level) = layer_backend.is_well_formed_tree(
-            floorplan,
-            &placement,
-            MessageLayer::default().into(),
-        ) {
+        if let Err(level) =
+            layer_backend.is_well_formed_tree(floorplan, &placement, MessageLayer::default().into())
+        {
             return Err(TreeError::IllFormed { level });
         }
         let d = floorplan.depth();

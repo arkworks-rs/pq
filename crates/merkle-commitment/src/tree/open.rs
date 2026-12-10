@@ -317,7 +317,9 @@ mod tests {
                     let CommitOutput {
                         commitment: root,
                         trapdoor: td,
-                    } = tree.commit_direct::<Vec<[u8; 32]>>(&(msg.clone()).into()).unwrap();
+                    } = tree
+                        .commit_direct::<Vec<[u8; 32]>>(&(msg.clone()).into())
+                        .unwrap();
 
                     for q in queries(n) {
                         let opening = tree.open_direct(msg.clone(), &td, &q).unwrap();
@@ -388,7 +390,9 @@ mod tests {
         let CommitOutput {
             commitment: root,
             trapdoor: td,
-        } = tree.commit_direct::<Vec<[u8; 32]>>(&(message.clone()).into()).unwrap();
+        } = tree
+            .commit_direct::<Vec<[u8; 32]>>(&(message.clone()).into())
+            .unwrap();
 
         assert_eq!(td.layers.len(), 22);
         assert_eq!(root.len(), 1);
