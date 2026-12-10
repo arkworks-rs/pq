@@ -4,6 +4,7 @@ import Sha256Direct.Verification.Siblings
 import Sha256Direct.Verification.Query
 import Sha256Direct.Verification.Cap
 import Sha256Direct.Verification.VerifyLoop
+import Sha256Direct.Verification.Reconstruct
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
 open RustM ControlFlow Error
@@ -377,7 +378,7 @@ theorem verifyFold_eq (H : List Std.U8 → Digest) (ids : List Std.U8) (n : Nat)
       core.option.Option (Layer × alloc.vec.Vec Std.Usize × Std.Usize))
     (cv : Layer → alloc.vec.Vec Std.Usize → Std.Usize → Bool)
     (hR : ∀ j (xs pf : alloc.vec.Vec Digest) (idx : alloc.vec.Vec Std.Usize) (w : Std.Usize),
-      w.val = 2 ^ (j + 1) →
+      w.val = 2 ^ (j + 1) → ov_spec.validQuery (idx.val.map (·.val)) w.val = true →
       match recon j (.Digests xs) (.Digests pf) idx w with
       | .None => ov_spec.verifyLevel H ids n j w.val (idx.val.map (·.val)) xs.val pf.val = none
       | .Some (a, b, c) =>
@@ -386,7 +387,7 @@ theorem verifyFold_eq (H : List Std.U8 → Digest) (ids : List Std.U8) (n : Nat)
     (cvP : List Digest → List Nat → Nat → Bool)
     (hcv : ∀ items idx w, cv items idx w = cvP (layerVal items) (idx.val.map (·.val)) w.val) :
     ∀ (cs : List Layer) (items : Layer) (idx : alloc.vec.Vec Std.Usize) (w : Std.Usize),
-      w.val = 2 ^ cs.length →
+      w.val = 2 ^ cs.length → ov_spec.validQuery (idx.val.map (·.val)) w.val = true →
       ov_verifyloop.verifyFold recon cv cs items idx w =
         match ov_spec.verifyUp H ids n cs.length w.val (idx.val.map (·.val)) (layerVal items)
             (cs.map layerVal) with
@@ -395,13 +396,13 @@ theorem verifyFold_eq (H : List Std.U8 → Digest) (ids : List Std.U8) (n : Nat)
   intro cs
   induction cs with
   | nil =>
-    intro items idx w _
+    intro items idx w _ _
     simp [ov_verifyloop.verifyFold, ov_spec.verifyUp, hcv]
   | cons c cs ih =>
-    intro items idx w hw
+    intro items idx w hw hv
     cases items with | Digests xs =>
     cases c with | Digests pf =>
-    have h := hR cs.length xs pf idx w (by simpa using hw)
+    have h := hR cs.length xs pf idx w (by simpa using hw) hv
     simp only [ov_verifyloop.verifyFold, List.length_cons, List.map_cons, ov_spec.verifyUp]
     revert h
     cases recon cs.length (.Digests xs) (.Digests pf) idx w with
@@ -413,7 +414,14 @@ theorem verifyFold_eq (H : List Std.U8 → Digest) (ids : List Std.U8) (n : Nat)
       simp only [layerVal] at h1 ⊢
       rw [h1]
       simp only
-      rw [ih a b c' (by rw [h2]; simp at hw ⊢; rw [hw, Nat.pow_succ]; simp), h2]
+      have hb : b.val.map (·.val) = ov_spec.parents (idx.val.map (·.val)) := by
+        unfold ov_spec.verifyLevel at h1
+        split at h1
+        · simp only [Option.some.injEq, Prod.mk.injEq] at h1; exact h1.2.symm
+        · cases h1
+      have hw' : w.val = 2 ^ (cs.length + 1) := by simpa using hw
+      rw [ih a b c' (by rw [h2, hw', Nat.pow_succ]; simp)
+        (by rw [hb, h2]; exact ov_complete.validQuery_parents hv (by rw [hw', Nat.pow_succ]; simp)), h2]
       cases a; rfl
 
 /-- Layers with the lengths `commit` produces pass the trapdoor check. -/
@@ -434,5 +442,75 @@ theorem trapdoorOk_of_commit (H : List Std.U8 → Digest) (ids : List Std.U8) (d
   have hx : layerVal Ls[d - 1 - j] = (commit_spec.commit H ids d msg).1[d - 1 - j] := by
     simp only [← hL, List.getElem_map]
   rw [hx, this]; congr 1; omega
+
+/-! ## One verification level on the SHA-256 backend -/
+
+/-- `reconstruct_parents` of the SHA-256 backend at a level of width `2^(j+1)`,
+with a valid query of that width (what the verifier's loop passes): it returns,
+and its result is `ov_spec.verifyLevel` (`None` exactly when that is `none`). -/
+theorem recon_level (c : Collection) (pre : Array Std.U8 83#usize) (n j : Nat)
+    (xs pf : alloc.vec.Vec Digest) (idx : alloc.vec.Vec Std.Usize) (w : Std.Usize)
+    (hw : w.val = 2 ^ (j + 1)) (hv : ov_spec.validQuery (idx.val.map (·.val)) w.val = true) :
+    ∃ r, CInst.reconstruct_parents c .Identity .binary (.Digests xs) (.Digests pf) idx w false
+        (sepAt pre n j) = ok r ∧
+      match r with
+      | .None => ov_spec.verifyLevel sha256Bytes (pre.val.take 64) n j w.val
+          (idx.val.map (·.val)) xs.val pf.val = none
+      | .Some (a, b, c) => ov_spec.verifyLevel sha256Bytes (pre.val.take 64) n j w.val
+          (idx.val.map (·.val)) xs.val pf.val = some (layerVal a, b.val.map (·.val)) ∧
+          c.val = w.val / 2 := by
+  set is := idx.val.map (·.val) with his
+  have hw2 : w.val % 2 = 0 := by rw [hw, Nat.pow_succ]; simp
+  have hVQ := (ov_recon.validQuery_iff is w.val).mp hv
+  have hne : is ≠ [] := ov_complete.validQuery_ne_nil hv
+  have hP2 : 2 * (ov_spec.parents is).length ≤ w.val := by
+    have := ov_recon.parents_bound is w.val hVQ hw2 0 (by
+      rcases is with _ | ⟨a, l⟩; exact absurd rfl hne; simp)
+    simp at this; omega
+  have hwmax : 2 ^ (j + 1) ≤ Std.Usize.max := by rw [← hw]; scalar_tac
+  set ws0 := ov_spec.windowsOf is xs.val pf.val with hws0
+  have hws0l : ws0.length = 2 * (ov_spec.parents is).length := ov_recon.windowsOf_length _ _ _
+  have hov : ws0.length + 18 ≤ Std.Usize.max :=
+    pow2_add_le (j + 1) ws0.length hwmax (by rw [hws0l, ← hw]; exact hP2)
+  set hp := ov_spec.hashPairs sha256Bytes (pre.val.take 64) n j (ov_spec.parents is) ws0 with hhp
+  have hhpl : hp.length ≤ Std.Usize.max := by
+    simp only [hhp, ov_spec.hashPairs, List.length_map, List.length_range]; omega
+  let out : core.option.Option (alloc.vec.Vec Digest) := .Some ⟨hp, hhpl⟩
+  have hhash : ∀ (ws : Slice Digest) (ps : Slice Std.Usize),
+      ws.val = ov_spec.windowsOf is xs.val pf.val → ps.val.map (·.val) = ov_spec.parents is →
+      ov_closure.cloInst.call_once (ov_closure.clo c .Identity (sepAt pre n j)) (ws, ps) = ok out := by
+    intro ws ps hws hps
+    have hpl : ps.val.length = (ov_spec.parents is).length := by rw [← hps]; simp
+    obtain ⟨v, hc, hvv⟩ := ov_closure.closure_eq c pre n j ws ps
+      (by rw [hws, ← hws0, hws0l, hpl]) (by rw [hws, ← hws0]; exact hov)
+    rw [hc]; congr 2; apply Subtype.ext
+    rw [hvv, hps, hws]
+  obtain ⟨r, hr, hnc, hc⟩ := ov_recon.reconstruct_parents_spec ov_closure.cloInst
+    (ov_closure.clo c .Identity (sepAt pre n j)) (.Some xs) xs pf idx w hw2 out hhash
+  have he : CInst.reconstruct_parents c .Identity .binary (.Digests xs) (.Digests pf) idx w false
+      (sepAt pre n j) = _ := ov_closure.reconstruct_parents_eq c .Identity xs pf idx w false
+      (sepAt pre n j)
+  rw [he]
+  have hr' : tree.verify.reconstruct_parents ov_closure.digestClone ov_closure.digestClone
+      ov_closure.cloInst xs pf (.Some xs) idx w 2#usize false
+      (ov_closure.clo c .Identity (sepAt pre n j)) = ok r := hr
+  rw [hr']
+  simp only [bind_tc_ok]
+  by_cases hcond : ov_spec.validQuery is w.val = true ∧ xs.val.length = is.length ∧
+      pf.val.length = (ov_spec.sibs is).length
+  · obtain ⟨-, -, hsome⟩ := hc hcond
+    obtain ⟨ix, w', hrr, hix, hw'⟩ := hsome ⟨hp, hhpl⟩ rfl
+      (by simp only [hhp, ov_spec.hashPairs, List.length_map, List.length_range, his])
+    subst hrr
+    refine ⟨_, rfl, ?_⟩
+    simp only [layerVal]
+    unfold ov_spec.verifyLevel
+    rw [if_pos hcond, hix]
+    exact ⟨rfl, hw'⟩
+  · have := hnc hcond
+    subst this
+    refine ⟨_, rfl, ?_⟩
+    unfold ov_spec.verifyLevel
+    rw [if_neg hcond]
 
 end ark_mc.ov_main
