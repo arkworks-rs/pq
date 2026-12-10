@@ -13,3 +13,6 @@ import Sha256Direct.Verification.OpenVerify
 import Sha256Direct.Verification.HashClosure
 import Sha256Direct.Verification.OpenLoop
 import Sha256Direct.Verification.Siblings
+import Sha256Direct.Verification.Query
+import Sha256Direct.Verification.Cap
+import Sha256Direct.Verification.VerifyLoop
