@@ -4,3 +4,4 @@ import Sha256Direct.Verification.Placement
 import Sha256Direct.Verification.CommitLoop
 import Sha256Direct.Verification.Shape
 import Sha256Direct.Verification.Separator
+import Sha256Direct.Verification.Level
