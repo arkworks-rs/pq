@@ -189,10 +189,22 @@ contains `unsafe` CPU intrinsics and is not covered by any proof. The portable
 path is the reference: the frozen vectors in `tests/vectors/` must match with
 and without the `hardware` feature, and they do.
 
-**What is proved.** z-tech/z-lean PR 41 proves in Lean that the construction
-meets the vector commitment contract: completeness, position binding,
-extractability, hiding and equivocation, with the statements and
-hypotheses listed in its `ARK_MC.md`. On the Rust side, the portable SHA-256
+**What is proved, and under which assumption.** z-tech/z-lean PR 41 proves
+in Lean that the construction meets the vector commitment contract, with the
+statements and hypotheses listed in its `ARK_MC.md`. Taken together, the
+properties hold in the programmable random oracle model. Only equivocation
+needs the oracle to be programmable; without it, the rest hold in the
+ordinary random oracle model. Binding and completeness alone need only a
+collision-resistant hash.
+
+| Property | Needs | Why |
+|---|---|---|
+| Completeness | nothing | It holds for any hash function. |
+| Position binding | collision resistance | Two accepted openings that disagree contain a hash collision. That is an ordinary reduction, with no random oracle. The q(q−1)/2^(κ+1) bound is the same fact computed in the random oracle model. |
+| Extractability, multi-extractability | random oracle | The extractor rebuilds the message from the list of hash queries the adversary made. A collision-resistant hash gives it nothing to read, so this cannot follow from collision resistance. |
+| Hiding (salted trees) | random oracle | Each leaf is the hash of its symbol with a secret salt. Its digest looks uniformly random only if the hash behaves like a random function, which is more than collision resistance gives. |
+| Equivocation (salted trees) | programmable random oracle | The simulator must choose hash answers. Without that it is false (proved). |
+ On the Rust side, the portable SHA-256
 compression function is proved equal to fips-180-4-lean (see above). The proof
 that extracted Rust code equals the specification is in progress on branch
 `extract-sha256-arity2`; its unproved steps are not counted on this branch,
