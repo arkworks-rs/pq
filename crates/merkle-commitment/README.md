@@ -158,3 +158,60 @@ The shipped portable hash functions:
   specification to prove it against (TODO). The portable implementation already
   extracts to Lean and type-checks, so the proof can start once a target
   exists.
+
+## Guarantees and limits
+
+**Limits enforced at construction.** A tree must have fewer than 65 535
+levels and every arity must be between 1 and 255, because the separator
+writes the level in 2 bytes and the child count in 1 byte. A placement that
+breaks either limit is invalid: commit and open return
+`TreeError::InvalidPlacement` and verification returns `false`. The message
+length and vertex index are written in 8 bytes; a compile-time assertion
+requires `usize` to be at most 64 bits wide, so they always fit. The BLAKE3
+hashers write the vertex index in 7 bytes and are not yet protected by a
+check: see the next paragraph.
+
+**Verification and panics.** Verification is meant to reject any malformed
+input without panicking. The tests in `tests/vectors.rs` check this: one
+negative vector per verifier check, a flip of every bit of a cap, opened
+value, salt and coset digest, and 2 000 random openings with random claimed
+lengths and queries. One case is known to panic: under BLAKE3, on a tree deep
+enough that a claimed length above 2^56 passes placement validation (for
+example arity 2 and depth 57 or more), verifying an opening at an index of
+2^56 or more panics instead of returning `false`. The test
+`blake3_verify_does_not_panic_on_indices_above_2_pow_56` reproduces it and
+fails until it is fixed; `docs/PANIC_INVENTORY.md` lists every remaining
+panic site and the two possible fixes. Some sites in `src/tree/open.rs` and
+`src/macros/collection.rs` are deferred until the extraction work lands.
+
+**Side channels.** The hash functions are not constant time. The tree hashes
+public data, except for salts in hiding trees; salt handling has not been
+reviewed for side channels.
+
+**`unsafe` code.** `ark-mc` and `ark-hashers` forbid `unsafe`. `ark-hardware`
+contains `unsafe` CPU intrinsics and is not covered by any proof. The portable
+path is the reference: the frozen vectors in `tests/vectors/` must match with
+and without the `hardware` feature, and they do.
+
+**What is proved.** z-tech/z-lean PR 41 proves in Lean that the construction
+meets the vector commitment contract: completeness, position binding,
+extractability, hiding and equivocation, with the statements and
+hypotheses listed in its `ARK_MC.md`. On the Rust side, the portable SHA-256
+compression function is proved equal to fips-180-4-lean (see above). The proof
+that extracted Rust code equals the specification is in progress on branch
+`extract-sha256-arity2`; its unproved steps are not counted on this branch,
+where `proofs/SORRY_BUDGET` is 0 because no Lean proof of this crate is on
+`main` yet.
+
+**Running the tests.**
+
+```bash
+cargo test --workspace                                         # sha256 and blake3 (enabled for tests)
+cargo test --workspace --features sha256,blake3,hardware       # with CPU kernels
+cargo test --workspace --features sha256,blake3,parallel       # with rayon
+cargo test --workspace --features sha256,blake3,hardware,parallel
+cargo build -p ark-mc -p ark-hashers --target thumbv7em-none-eabihf   # no_std check
+```
+
+`tests/vectors.rs` holds the frozen vectors; never regenerate them to make a
+test pass.
