@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: clippy (${{ matrix.package }}, ${{ matrix.features || 'no features' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [ark-mc]
+        features:
+          - ""
+          - sha256
+          - blake3
+          - sha256,blake3
+          - sha256,blake3,hardware
+          - sha256,blake3,parallel
+          - sha256,blake3,hardware,parallel
+        include:
+          - package: ark-hashers
+            features: ""
+          - package: ark-hardware
+            features: sha256,blake3,std
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo clippy --locked --all-targets -p ${{ matrix.package }} ${{ matrix.features && format('--features {0}', matrix.features) || '' }} -- -D warnings
+
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.toolchain }}, ${{ matrix.features || 'no features' }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every feature set on x86-64 with both toolchains.
+        os: [ubuntu-latest]
+        toolchain: ["1.89", stable]
+        features:
+          - ""
+          - sha256
+          - blake3
+          - sha256,blake3
+          - sha256,blake3,hardware
+          - sha256,blake3,parallel
+          - sha256,blake3,hardware,parallel
+        # Two jobs on aarch64 Linux, so the ARM hardware kernels run.
+        include:
+          - os: ubuntu-24.04-arm
+            toolchain: stable
+            features: ""
+          - os: ubuntu-24.04-arm
+            toolchain: stable
+            features: sha256,blake3,hardware,parallel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+      - run: cargo test --locked --no-fail-fast --workspace ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
+
+  # Bare-metal targets have no `std` to link, so a successful build shows the
+  # crates are `no_std`. `ark-hardware` is built without its `std` feature.
+  no_std:
+    name: no_std (${{ matrix.target }}, ${{ matrix.features || 'no features' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - thumbv7em-none-eabihf
+          - riscv32im-unknown-none-elf
+          - wasm32-unknown-unknown
+        features:
+          - ""
+          - sha256
+          - blake3
+          - sha256,blake3
+          - sha256,blake3,hardware
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --locked --workspace --target ${{ matrix.target }} ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo doc --locked --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  sorry-budget:
+    name: Lean sorry budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The number of `sorry`s in Lean proofs may only go down
+        run: |
+          budget=$(cat crates/merkle-commitment/proofs/SORRY_BUDGET)
+          count=$(grep -rnw sorry --include='*.lean' crates/*/proofs | grep -v '/.lake/' | wc -l)
+          echo "sorry count: $count (budget $budget)"
+          test "$count" -le "$budget"

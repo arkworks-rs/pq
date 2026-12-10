@@ -6,6 +6,8 @@
 pub mod blake3_byte_layout;
 #[cfg(feature = "sha256")]
 pub mod sha256_byte_layout;
+#[cfg(feature = "sha256")]
+pub mod sha256_reference;
 #[cfg(any(feature = "sha256", feature = "blake3"))]
 mod staging;
 

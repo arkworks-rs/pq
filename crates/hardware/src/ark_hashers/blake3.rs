@@ -70,13 +70,15 @@ impl<const E: usize, const D: usize> BatchCompression<E, D> for KeyedBlake3 {
 mod tests {
     extern crate alloc;
     use super::KeyedBlake3;
-    use alloc::vec;
     use ::ark_hashers::BatchCompression;
+    use alloc::vec;
 
     fn check<const E: usize, const D: usize>(count: usize) {
         let portable = ::ark_hashers::KeyedBlake3::new(&[0x5a; 32]);
         let inputs: alloc::vec::Vec<[u8; E]> = (0..count)
-            .map(|i| core::array::from_fn(|b| (i as u8).wrapping_mul(37) ^ (b as u8).wrapping_mul(11)))
+            .map(|i| {
+                core::array::from_fn(|b| (i as u8).wrapping_mul(37) ^ (b as u8).wrapping_mul(11))
+            })
             .collect();
         let (mut fast, mut slow) = (vec![[0u8; D]; count], vec![[0u8; D]; count]);
         KeyedBlake3::new(&portable).compress_many(&inputs, &mut fast);

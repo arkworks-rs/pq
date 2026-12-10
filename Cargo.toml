@@ -20,3 +20,11 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(hax)'] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+# Library code must not panic on any input; tests are exempt (see `clippy.toml`).
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unreachable = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"

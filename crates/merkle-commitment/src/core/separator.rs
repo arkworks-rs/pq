@@ -1,3 +1,7 @@
+// The message length and vertex index are written as `as u64` below; that is
+// lossless only while `usize` is at most 64 bits wide.
+const _: () = assert!(usize::BITS <= 64);
+
 // Note: if λ = 128 bits == 16 bytes, then 2λ bytes = 32 bytes etc.
 /// The byte length of a separator for a security parameter measured in bytes.
 pub const fn separator_len_bytes(lambda_bytes: usize) -> usize {
@@ -90,6 +94,10 @@ impl<'a, const SEP_LEN_BYTES: usize> Separator<'a, SEP_LEN_BYTES> {
     }
 
     #[inline]
+    #[allow(
+        clippy::expect_used,
+        reason = "placement validation rejects arities above 255, and a vertex has at most its arity's children"
+    )]
     pub fn for_node(&self, position: usize, count: usize) -> [u8; SEP_LEN_BYTES] {
         let index = self.index(position);
         let mut buf = self.buf;
@@ -149,8 +157,14 @@ mod tests {
         let s = separator(b"prot", b"sess", 5, 5);
         let a = s.for_node(0, 3);
         let b = s.for_node(1, 3);
-        assert_eq!(a[..2 * TWO_LAMBDA_BYTES + 10], b[..2 * TWO_LAMBDA_BYTES + 10]);
-        assert_ne!(a[2 * TWO_LAMBDA_BYTES + 10..], b[2 * TWO_LAMBDA_BYTES + 10..]);
+        assert_eq!(
+            a[..2 * TWO_LAMBDA_BYTES + 10],
+            b[..2 * TWO_LAMBDA_BYTES + 10]
+        );
+        assert_ne!(
+            a[2 * TWO_LAMBDA_BYTES + 10..],
+            b[2 * TWO_LAMBDA_BYTES + 10..]
+        );
     }
 
     #[test]

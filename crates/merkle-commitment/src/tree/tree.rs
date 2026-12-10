@@ -11,9 +11,9 @@ pub enum TreeError {
     EmptyFloorplan,
     /// A level's adapter, hasher or carry does not accept its arrivals.
     IllFormed { level: usize },
-    /// The message length is zero or exceeds capacity, an arity is outside
-    /// `1..=255`, the depth is too large, or the placement leaves more top
-    /// digests than the cap width.
+    /// The message length is zero, exceeds capacity or the tree's maximum
+    /// message length, an arity is outside `1..=255`, the depth is 65 535 or
+    /// more, or the placement leaves more top digests than the cap width.
     InvalidPlacement,
     /// The queried indices are empty, unsorted, repeated, or out of range.
     InvalidQuery,
@@ -85,6 +85,9 @@ pub struct Tree<'a, const N: usize, B: LayerBackend<N>, LeafLayer, Placement> {
     pub(crate) arities: Vec<usize>,
     /// Whether each level's leftovers may be promoted unchanged.
     pub(crate) carry_allowed: Vec<bool>,
+    /// The longest message the hashers can encode the positions of; every
+    /// vertex index is below the message length.
+    pub(crate) max_message_len: usize,
 }
 
 impl<'a, const N: usize, B: LayerBackend<N>, LeafLayer, Placement>
@@ -113,6 +116,9 @@ where
     /// The carry flag of every level for a message of this length, index 0
     /// being the top level, or `None` if the placement is not valid for it.
     pub fn placement_for(&self, message_len: usize) -> Option<Vec<bool>> {
+        if message_len > self.max_message_len {
+            return None;
+        }
         let flags = self.placement.resolve(
             &PlacementInputs {
                 arities: &self.arities,
@@ -126,6 +132,18 @@ where
         } else {
             None
         }
+    }
+
+    /// The same tree, refusing messages longer than `max` symbols: commit and
+    /// open return [`TreeError::InvalidPlacement`] and verification returns
+    /// `false`. For hashers that encode a vertex index in fewer than 8 bytes.
+    pub fn with_max_message_len(mut self, max: usize) -> Self {
+        self.max_message_len = core::cmp::min(self.max_message_len, max);
+        self
+    }
+
+    pub fn max_message_len(&self) -> usize {
+        self.max_message_len
     }
 
     pub fn is_valid_placement(&self, message_len: usize) -> bool {
@@ -168,11 +186,9 @@ where
         if floorplan.is_empty() {
             return Err(TreeError::EmptyFloorplan);
         }
-        if let Err(level) = layer_backend.is_well_formed_tree(
-            floorplan,
-            &placement,
-            MessageLayer::default().into(),
-        ) {
+        if let Err(level) =
+            layer_backend.is_well_formed_tree(floorplan, &placement, MessageLayer::default().into())
+        {
             return Err(TreeError::IllFormed { level });
         }
         let d = floorplan.depth();
@@ -203,6 +219,7 @@ where
             separator_prefix,
             arities,
             carry_allowed,
+            max_message_len: usize::MAX,
         })
     }
 }
@@ -243,6 +260,7 @@ where
             separator_prefix: internal.separator_prefix,
             arities: internal.arities,
             carry_allowed: internal.carry_allowed,
+            max_message_len: internal.max_message_len,
         })
     }
 }

@@ -100,8 +100,7 @@ impl Sha256 {
     ) {
         #[cfg(target_arch = "x86_64")]
         if L == 16 && backend::wide_available() {
-            let states: &mut [[u32; 8]; 16] =
-                states.as_mut_slice().try_into().expect("L is 16");
+            let states: &mut [[u32; 8]; 16] = states.as_mut_slice().try_into().expect("L is 16");
             // SAFETY: `wide_available` returned true, so the CPU has the
             // features `run16` is compiled for.
             unsafe { backend::run16(states, blocks, block) };
@@ -136,7 +135,12 @@ impl<const INPUT_BYTES: usize> Sha256SharedPrefix<INPUT_BYTES> {
         let sha = Sha256::detect()?;
         let mut mid = IV;
         sha.compress(&mut mid, core::slice::from_ref(prefix));
-        Some(Self { sha, wide: backend::wide_available(), prefix: *prefix, mid })
+        Some(Self {
+            sha,
+            wide: backend::wide_available(),
+            prefix: *prefix,
+            mid,
+        })
     }
 
     #[inline(always)]
@@ -159,7 +163,10 @@ impl<const INPUT_BYTES: usize> ::ark_hashers::BatchCompression<INPUT_BYTES, 32>
     const PRIMITIVE_CALLS: usize = (INPUT_BYTES - 64 + 9).div_ceil(64);
 
     fn compress(&self, input: &[u8; INPUT_BYTES]) -> [u8; 32] {
-        assert!(self.begins_with_prefix(input), "input does not begin with the prefix");
+        assert!(
+            self.begins_with_prefix(input),
+            "input does not begin with the prefix"
+        );
         let [digest] = self.sha.digest_suffixes(&self.mid, 64, [&input[64..]]);
         digest
     }
@@ -194,7 +201,11 @@ impl<const INPUT_BYTES: usize> ::ark_hashers::BatchCompression<INPUT_BYTES, 32>
                 quad.iter().all(|input| self.begins_with_prefix(input)),
                 "input does not begin with the prefix"
             );
-            *out = self.sha.digest_suffixes(&self.mid, 64, core::array::from_fn(|lane| &quad[lane][64..]));
+            *out = self.sha.digest_suffixes(
+                &self.mid,
+                64,
+                core::array::from_fn(|lane| &quad[lane][64..]),
+            );
         }
         for (input, out) in rest.iter().zip(rest_out) {
             *out = self.compress(input);
@@ -209,11 +220,19 @@ mod backend {
 
     #[inline(always)]
     pub(super) fn available() -> bool {
-        #[cfg(all(target_feature = "sha", target_feature = "sse4.1", target_feature = "ssse3"))]
+        #[cfg(all(
+            target_feature = "sha",
+            target_feature = "sse4.1",
+            target_feature = "ssse3"
+        ))]
         return true;
         #[cfg(all(
             feature = "std",
-            not(all(target_feature = "sha", target_feature = "sse4.1", target_feature = "ssse3"))
+            not(all(
+                target_feature = "sha",
+                target_feature = "sse4.1",
+                target_feature = "ssse3"
+            ))
         ))]
         return std::is_x86_feature_detected!("sha")
             && std::is_x86_feature_detected!("sse4.1")
@@ -394,7 +413,10 @@ mod backend {
         block: impl Fn(usize, usize) -> &'a [u8; 64],
     ) {
         // Big-endian words from bytes.
-        let swap = _mm_set_epi64x(0x0c0d_0e0f_0809_0a0bu64 as i64, 0x0405_0607_0001_0203u64 as i64);
+        let swap = _mm_set_epi64x(
+            0x0c0d_0e0f_0809_0a0bu64 as i64,
+            0x0405_0607_0001_0203u64 as i64,
+        );
         let mut abef = [_mm_setzero_si128(); L];
         let mut cdgh = [_mm_setzero_si128(); L];
         for l in 0..L {
@@ -422,9 +444,14 @@ mod backend {
                     let m = if g < 4 {
                         w[l][g]
                     } else {
-                        let (w0, w1, w2, w3) =
-                            (w[l][g % 4], w[l][(g + 1) % 4], w[l][(g + 2) % 4], w[l][(g + 3) % 4]);
-                        let t = _mm_add_epi32(_mm_sha256msg1_epu32(w0, w1), _mm_alignr_epi8(w3, w2, 4));
+                        let (w0, w1, w2, w3) = (
+                            w[l][g % 4],
+                            w[l][(g + 1) % 4],
+                            w[l][(g + 2) % 4],
+                            w[l][(g + 3) % 4],
+                        );
+                        let t =
+                            _mm_add_epi32(_mm_sha256msg1_epu32(w0, w1), _mm_alignr_epi8(w3, w2, 4));
                         let n = _mm_sha256msg2_epu32(t, w3);
                         w[l][g % 4] = n;
                         n
@@ -596,7 +623,10 @@ mod tests {
                     if b < 64 {
                         b as u8
                     } else {
-                        (b as u8).wrapping_mul(31).wrapping_add((i as u8).wrapping_mul(97)) ^ (i as u8)
+                        (b as u8)
+                            .wrapping_mul(31)
+                            .wrapping_add((i as u8).wrapping_mul(97))
+                            ^ (i as u8)
                     }
                 })
             });

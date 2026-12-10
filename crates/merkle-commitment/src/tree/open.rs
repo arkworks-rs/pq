@@ -1,10 +1,12 @@
 //! Authentication paths selected using native slices and vectors.
+#![allow(clippy::expect_used, reason = "deferred: see docs/PANIC_INVENTORY.md")]
 use crate::core::layer_backend::LayerBackend;
 use crate::tree::verify::is_valid_query;
 use crate::{LayerAdapter, LeafLayerHasher, PlacementOracle, Trapdoor};
 use alloc::vec::Vec;
 
 /// Queried values, salts and the authentication coset for each internal level.
+#[derive(Clone, Debug)]
 pub struct Opening<Values, Salt, OutputLayer> {
     pub values: Values,
     pub salts: Vec<Salt>,
@@ -316,7 +318,9 @@ mod tests {
                     let CommitOutput {
                         commitment: root,
                         trapdoor: td,
-                    } = tree.commit_direct::<Vec<[u8; 32]>>(&(msg.clone()).into()).unwrap();
+                    } = tree
+                        .commit_direct::<Vec<[u8; 32]>>(&(msg.clone()).into())
+                        .unwrap();
 
                     for q in queries(n) {
                         let opening = tree.open_direct(msg.clone(), &td, &q).unwrap();
@@ -387,7 +391,9 @@ mod tests {
         let CommitOutput {
             commitment: root,
             trapdoor: td,
-        } = tree.commit_direct::<Vec<[u8; 32]>>(&(message.clone()).into()).unwrap();
+        } = tree
+            .commit_direct::<Vec<[u8; 32]>>(&(message.clone()).into())
+            .unwrap();
 
         assert_eq!(td.layers.len(), 22);
         assert_eq!(root.len(), 1);
