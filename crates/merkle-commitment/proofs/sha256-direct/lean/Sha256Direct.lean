@@ -19,3 +19,4 @@ import Sha256Direct.Verification.VerifyLoop
 import Sha256Direct.Verification.Sha256Chain
 import Sha256Direct.Verification.InsertSorted
 import Sha256Direct.Verification.Fips180
+import Sha256Direct.Verification.Reconstruct
