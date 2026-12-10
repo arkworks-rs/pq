@@ -47,6 +47,11 @@ harness = false
 name = "tables"
 harness = false
 
+[[bench]]
+name = "sha_lanes"
+harness = false
+required-features = ["lib-hardware"]
+
 [profile.bench]
 opt-level = 3
 lto = "fat"

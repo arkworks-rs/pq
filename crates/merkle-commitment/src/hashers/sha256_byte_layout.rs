@@ -128,12 +128,33 @@ impl<const SYMBOL: usize, const ENCODED: usize> LeafLayerHasher<SEPARATOR_LEN>
         const {
             assert!(ENCODED == SEPARATOR_LEN + SYMBOL);
         }
-        let mut digests = vec![[0u8; DIGEST_LEN]; input.len().min(salts.len())];
-        hash_all(separator, &mut digests, |leaf, slot: &mut [u8; ENCODED]| {
-            slot[..SEPARATOR_LEN].copy_from_slice(&separator.for_node(leaf, 1));
-            slot[SEPARATOR_LEN..].copy_from_slice(&input[leaf]);
-        });
+        let len = input.len().min(salts.len());
+        let mut digests = vec![[0u8; DIGEST_LEN]; len];
+        crate::LeafRangeHasher::hash_leaves_into(self, separator, &input[..len], &salts[..len], &mut digests);
         digests
+    }
+}
+
+impl<const SYMBOL: usize, const ENCODED: usize> crate::LeafRangeHasher<SEPARATOR_LEN>
+    for Sha256Leaf<SYMBOL, ENCODED>
+{
+    type Symbol = [u8; SYMBOL];
+    type Digest = Digest;
+
+    fn hash_leaves_into(
+        &self,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        _salts: &[()],
+        out: &mut [Digest],
+    ) {
+        const {
+            assert!(ENCODED == SEPARATOR_LEN + SYMBOL);
+        }
+        hash_all(separator, out, |leaf, slot: &mut [u8; ENCODED]| {
+            slot[..SEPARATOR_LEN].copy_from_slice(&separator.for_node(leaf, 1));
+            slot[SEPARATOR_LEN..].copy_from_slice(&symbols[leaf]);
+        });
     }
 }
 
@@ -622,11 +643,29 @@ mod tests {
             let queried = [symbols[0], symbols[57], symbols[99]];
             let opening = tree.open_based(&queried, &committed.trapdoor, &[0, 57, 99]).unwrap();
             assert!(tree.verify_based(&committed.commitment, 100, &[0, 57, 99], &opening));
+            // The copy-free entry commits to the same thing.
+            let in_place = tree.commit_symbols::<Vec<Digest>>(&symbols, &salts).unwrap();
+            assert_eq!(in_place.commitment, committed.commitment);
 
             let mut other = salts.clone();
             other[57][0] ^= 1;
             let changed = tree.commit_based::<_, Vec<Digest>>(&symbols, &other).unwrap();
             assert_ne!(changed.commitment, committed.commitment);
         }
+    }
+
+    #[test]
+    fn unsalted_leaves_commit_in_place() {
+        let leaf = Sha256Leaf::<48, { 83 + 48 }>;
+        let symbols: Vec<[u8; 48]> = (0..100usize).map(|i| [i as u8; 48]).collect();
+        let salts = vec![(); 100];
+        let tree_config = Sha256HidingConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf);
+        let tree = tree_config.tree().unwrap();
+        let copied = tree.commit_based::<_, Vec<Digest>>(&symbols, &salts).unwrap();
+        let in_place = tree.commit_symbols::<Vec<Digest>>(&symbols, &salts).unwrap();
+        assert_eq!(in_place.commitment, copied.commitment);
+        let queried = [symbols[3], symbols[98]];
+        let opening = tree.open_based(&queried, &in_place.trapdoor, &[3, 98]).unwrap();
+        assert!(tree.verify_based(&in_place.commitment, 100, &[3, 98], &opening));
     }
 }

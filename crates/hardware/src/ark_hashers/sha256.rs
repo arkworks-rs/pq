@@ -45,7 +45,9 @@ impl Sha256 {
     /// `mid` is the state after the shared prefix, which must be a whole
     /// number of blocks, `prefix_len` bytes long. `suffixes` are the rest of
     /// each message; they must have equal lengths. On x86-64 the streams are
-    /// interleaved, which pays off up to about `L = 4`.
+    /// interleaved, and `L = 16` uses a 16-stream AVX-512 kernel when the CPU
+    /// has one: on cores where the SHA instructions do not pipeline, that is
+    /// the only stream count that is much faster than one.
     #[inline(always)]
     pub fn digest_suffixes<const L: usize>(
         self,
@@ -96,6 +98,15 @@ impl Sha256 {
         blocks: usize,
         block: impl Fn(usize, usize) -> &'a [u8; 64],
     ) {
+        #[cfg(target_arch = "x86_64")]
+        if L == 16 && backend::wide_available() {
+            let states: &mut [[u32; 8]; 16] =
+                states.as_mut_slice().try_into().expect("L is 16");
+            // SAFETY: `wide_available` returned true, so the CPU has the
+            // features `run16` is compiled for.
+            unsafe { backend::run16(states, blocks, block) };
+            return;
+        }
         #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
         // SAFETY: a `Sha256` exists only if `available` returned true, so the
         // CPU has the features the backend's `run` is compiled for.
@@ -113,6 +124,8 @@ impl Sha256 {
 #[derive(Clone, Copy, Debug)]
 pub struct Sha256SharedPrefix<const INPUT_BYTES: usize> {
     sha: Sha256,
+    /// Whether the 16-stream kernel is available.
+    wide: bool,
     prefix: [u8; 64],
     mid: [u32; 8],
 }
@@ -123,7 +136,7 @@ impl<const INPUT_BYTES: usize> Sha256SharedPrefix<INPUT_BYTES> {
         let sha = Sha256::detect()?;
         let mut mid = IV;
         sha.compress(&mut mid, core::slice::from_ref(prefix));
-        Some(Self { sha, prefix: *prefix, mid })
+        Some(Self { sha, wide: backend::wide_available(), prefix: *prefix, mid })
     }
 
     #[inline(always)]
@@ -156,6 +169,24 @@ impl<const INPUT_BYTES: usize> ::ark_hashers::BatchCompression<INPUT_BYTES, 32>
     #[inline(always)]
     fn compress_many(&self, inputs: &[[u8; INPUT_BYTES]], outputs: &mut [[u8; 32]]) {
         assert_eq!(inputs.len(), outputs.len());
+        let (inputs, outputs) = if self.wide {
+            let (wides, rest) = inputs.as_chunks::<16>();
+            let (outs, rest_out) = outputs.as_chunks_mut::<16>();
+            for (wide, out) in wides.iter().zip(outs) {
+                assert!(
+                    wide.iter().all(|input| self.begins_with_prefix(input)),
+                    "input does not begin with the prefix"
+                );
+                *out = self.sha.digest_suffixes(
+                    &self.mid,
+                    64,
+                    core::array::from_fn(|lane| &wide[lane][64..]),
+                );
+            }
+            (rest, rest_out)
+        } else {
+            (inputs, outputs)
+        };
         let (quads, rest) = inputs.as_chunks::<4>();
         let (outs, rest_out) = outputs.as_chunks_mut::<4>();
         for (quad, out) in quads.iter().zip(outs) {
@@ -189,6 +220,142 @@ mod backend {
             && std::is_x86_feature_detected!("ssse3");
         #[allow(unreachable_code)]
         false
+    }
+
+    /// Whether the 16-stream AVX-512 kernel can run.
+    #[inline(always)]
+    pub(super) fn wide_available() -> bool {
+        #[cfg(all(target_feature = "avx512f", target_feature = "avx512bw"))]
+        return true;
+        #[cfg(all(
+            feature = "std",
+            not(all(target_feature = "avx512f", target_feature = "avx512bw"))
+        ))]
+        return std::is_x86_feature_detected!("avx512f")
+            && std::is_x86_feature_detected!("avx512bw");
+        #[allow(unreachable_code)]
+        false
+    }
+
+    /// Sixteen streams at once, one per 32-bit lane of a 512-bit register.
+    ///
+    /// # Safety
+    /// The CPU must support AVX-512F and AVX-512BW.
+    #[inline(never)]
+    #[target_feature(enable = "avx512f,avx512bw")]
+    pub(super) unsafe fn run16<'a>(
+        states: &mut [[u32; 8]; 16],
+        blocks: usize,
+        block: impl Fn(usize, usize) -> &'a [u8; 64],
+    ) {
+        // Big-endian words from bytes, in each 128-bit quarter.
+        let swap = _mm512_broadcast_i32x4(_mm_set_epi64x(
+            0x0c0d_0e0f_0809_0a0bu64 as i64,
+            0x0405_0607_0001_0203u64 as i64,
+        ));
+        // `s[i]` holds word `i` of every stream.
+        let mut s = [_mm512_setzero_si512(); 8];
+        for (i, word) in s.iter_mut().enumerate() {
+            let column: [u32; 16] = core::array::from_fn(|l| states[l][i]);
+            // SAFETY: `column` is 64 readable bytes.
+            *word = unsafe { _mm512_loadu_si512(column.as_ptr().cast()) };
+        }
+        for b in 0..blocks {
+            // One row per stream, then transposed so that `w[j]` holds message
+            // word `j` of every stream.
+            let mut r = [_mm512_setzero_si512(); 16];
+            for (l, row) in r.iter_mut().enumerate() {
+                // SAFETY: a block is 64 readable bytes.
+                let raw = unsafe { _mm512_loadu_si512(block(l, b).as_ptr().cast()) };
+                *row = _mm512_shuffle_epi8(raw, swap);
+            }
+            let mut t = [_mm512_setzero_si512(); 16];
+            for i in 0..8 {
+                t[2 * i] = _mm512_unpacklo_epi32(r[2 * i], r[2 * i + 1]);
+                t[2 * i + 1] = _mm512_unpackhi_epi32(r[2 * i], r[2 * i + 1]);
+            }
+            // `u[4 * i + k]`: in quarter `q`, word `4 * q + k` of streams `4 * i..4 * i + 4`.
+            let mut u = [_mm512_setzero_si512(); 16];
+            for i in 0..4 {
+                u[4 * i] = _mm512_unpacklo_epi64(t[4 * i], t[4 * i + 2]);
+                u[4 * i + 1] = _mm512_unpackhi_epi64(t[4 * i], t[4 * i + 2]);
+                u[4 * i + 2] = _mm512_unpacklo_epi64(t[4 * i + 1], t[4 * i + 3]);
+                u[4 * i + 3] = _mm512_unpackhi_epi64(t[4 * i + 1], t[4 * i + 3]);
+            }
+            let mut w = [_mm512_setzero_si512(); 16];
+            for k in 0..4 {
+                let v0 = _mm512_shuffle_i32x4::<0x88>(u[k], u[4 + k]);
+                let v1 = _mm512_shuffle_i32x4::<0xdd>(u[k], u[4 + k]);
+                let v2 = _mm512_shuffle_i32x4::<0x88>(u[8 + k], u[12 + k]);
+                let v3 = _mm512_shuffle_i32x4::<0xdd>(u[8 + k], u[12 + k]);
+                w[k] = _mm512_shuffle_i32x4::<0x88>(v0, v2);
+                w[8 + k] = _mm512_shuffle_i32x4::<0xdd>(v0, v2);
+                w[4 + k] = _mm512_shuffle_i32x4::<0x88>(v1, v3);
+                w[12 + k] = _mm512_shuffle_i32x4::<0xdd>(v1, v3);
+            }
+
+            let [mut a, mut bb, mut c, mut d, mut e, mut f, mut g, mut h] = s;
+            for round in 0..64 {
+                if round >= 16 {
+                    let w15 = w[(round + 1) % 16];
+                    let w2 = w[(round + 14) % 16];
+                    let s0 = _mm512_ternarylogic_epi32::<0x96>(
+                        _mm512_ror_epi32::<7>(w15),
+                        _mm512_ror_epi32::<18>(w15),
+                        _mm512_srli_epi32::<3>(w15),
+                    );
+                    let s1 = _mm512_ternarylogic_epi32::<0x96>(
+                        _mm512_ror_epi32::<17>(w2),
+                        _mm512_ror_epi32::<19>(w2),
+                        _mm512_srli_epi32::<10>(w2),
+                    );
+                    w[round % 16] = _mm512_add_epi32(
+                        _mm512_add_epi32(w[round % 16], s0),
+                        _mm512_add_epi32(w[(round + 9) % 16], s1),
+                    );
+                }
+                let big1 = _mm512_ternarylogic_epi32::<0x96>(
+                    _mm512_ror_epi32::<6>(e),
+                    _mm512_ror_epi32::<11>(e),
+                    _mm512_ror_epi32::<25>(e),
+                );
+                // (e & f) ^ (!e & g)
+                let choose = _mm512_ternarylogic_epi32::<0xca>(e, f, g);
+                let t1 = _mm512_add_epi32(
+                    _mm512_add_epi32(h, big1),
+                    _mm512_add_epi32(
+                        choose,
+                        _mm512_add_epi32(_mm512_set1_epi32(K[round] as i32), w[round % 16]),
+                    ),
+                );
+                let big0 = _mm512_ternarylogic_epi32::<0x96>(
+                    _mm512_ror_epi32::<2>(a),
+                    _mm512_ror_epi32::<13>(a),
+                    _mm512_ror_epi32::<22>(a),
+                );
+                // (a & b) ^ (a & c) ^ (b & c)
+                let majority = _mm512_ternarylogic_epi32::<0xe8>(a, bb, c);
+                h = g;
+                g = f;
+                f = e;
+                e = _mm512_add_epi32(d, t1);
+                d = c;
+                c = bb;
+                bb = a;
+                a = _mm512_add_epi32(t1, _mm512_add_epi32(big0, majority));
+            }
+            for (word, add) in s.iter_mut().zip([a, bb, c, d, e, f, g, h]) {
+                *word = _mm512_add_epi32(*word, add);
+            }
+        }
+        for (i, word) in s.iter().enumerate() {
+            let mut column = [0u32; 16];
+            // SAFETY: `column` is 64 writable bytes.
+            unsafe { _mm512_storeu_si512(column.as_mut_ptr().cast(), *word) };
+            for (l, state) in states.iter_mut().enumerate() {
+                state[i] = column[l];
+            }
+        }
     }
 
     /// # Safety
@@ -297,6 +464,11 @@ mod backend {
         false
     }
 
+    #[inline(always)]
+    pub(super) fn wide_available() -> bool {
+        false
+    }
+
     /// # Safety
     /// The CPU must support the SHA2 extension.
     #[target_feature(enable = "neon,sha2")]
@@ -351,6 +523,9 @@ mod backend {
 #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 mod backend {
     pub(super) fn available() -> bool {
+        false
+    }
+    pub(super) fn wide_available() -> bool {
         false
     }
 }
@@ -415,15 +590,22 @@ mod tests {
     fn shared_prefix_matches_portable() {
         use ::ark_hashers::BatchCompression;
         fn check<const N: usize>() {
-            let inputs: [[u8; N]; 11] = core::array::from_fn(|i| {
-                core::array::from_fn(|b| if b < 64 { b as u8 } else { (b as u8) ^ (i as u8) })
+            // 37 inputs: two batches of sixteen, one of four, and one alone.
+            let inputs: [[u8; N]; 37] = core::array::from_fn(|i| {
+                core::array::from_fn(|b| {
+                    if b < 64 {
+                        b as u8
+                    } else {
+                        (b as u8).wrapping_mul(31).wrapping_add((i as u8).wrapping_mul(97)) ^ (i as u8)
+                    }
+                })
             });
             let prefix: [u8; 64] = core::array::from_fn(|b| b as u8);
             let Some(fast) = Sha256SharedPrefix::<N>::new(&prefix) else {
                 return;
             };
             let portable = ::ark_hashers::Sha256SharedPrefix::<N>::new(&prefix);
-            let (mut a, mut b) = ([[0u8; 32]; 11], [[0u8; 32]; 11]);
+            let (mut a, mut b) = ([[0u8; 32]; 37], [[0u8; 32]; 37]);
             fast.compress_many(&inputs, &mut a);
             portable.compress_many(&inputs, &mut b);
             assert_eq!(a, b);
@@ -433,5 +615,6 @@ mod tests {
         check::<147>();
         check::<211>();
         check::<339>();
+        check::<611>();
     }
 }

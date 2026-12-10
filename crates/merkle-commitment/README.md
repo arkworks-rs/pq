@@ -60,15 +60,15 @@ index) into every vertex. The other libraries hash the children only.
 
 | Library | Arity | Commit, ms | Verify, µs |
 |---|---|---|---|
-| ark-mc, portable | 2 | 890 | 429 |
-| ark-mc, portable | 4 | 435 | 302 |
-| ark-mc, portable | 8 | 310 | 325 |
-| ark-mc, `hardware` | 2 | 84.2 | 45.5 |
-| ark-mc, `hardware` | 4 | 35.7 | 31.7 |
-| ark-mc, `hardware` | 8 | 26.6 | 31.8 |
-| Winterfell 0.13 | 2 | 76.4 | 43.8 |
-| Plonky3 0.8 (hashes each symbol first) | 2 | 122 | 117 |
-| arkworks 0.6 | 2 | 250 | – |
+| ark-mc, portable | 2 | 895 | 429 |
+| ark-mc, portable | 4 | 433 | 301 |
+| ark-mc, portable | 8 | 309 | 329 |
+| ark-mc, `hardware` | 2 | 61.0 | 38.1 |
+| ark-mc, `hardware` | 4 | 23.4 | 25.5 |
+| ark-mc, `hardware` | 8 | 15.9 | 24.3 |
+| Winterfell 0.13 | 2 | 76.5 | 43.8 |
+| Plonky3 0.8 (hashes each symbol first) | 2 | 115 | 113 |
+| arkworks 0.6 | 2 | 239 | – |
 
 ### BLAKE3, 2^20 symbols
 
@@ -77,14 +77,14 @@ ark-mc uses keyed BLAKE3 with 28-byte symbols and digests; the others use
 
 | Library | Arity | Commit, ms | Verify, µs |
 |---|---|---|---|
-| ark-mc, portable | 2 | 117 | 71.6 |
-| ark-mc, portable | 4 | 72.4 | 58.3 |
-| ark-mc, portable | 8 | 60.2 | 68.7 |
-| ark-mc, `hardware` | 2 | 17.0 | 26.4 |
-| ark-mc, `hardware` | 4 | 8.72 | 16.3 |
-| ark-mc, `hardware` | 8 | 6.61 | 15.2 |
-| Winterfell 0.13 | 2 | 62.0 | 46.1 |
-| Plonky3 0.8 (hashes each symbol first) | 2 | 78.9 | 84.3 |
+| ark-mc, portable | 2 | 117 | 70.6 |
+| ark-mc, portable | 4 | 72.1 | 57.9 |
+| ark-mc, portable | 8 | 59.9 | 68.1 |
+| ark-mc, `hardware` | 2 | 17.0 | 25.4 |
+| ark-mc, `hardware` | 4 | 8.81 | 15.8 |
+| ark-mc, `hardware` | 8 | 6.56 | 15.6 |
+| Winterfell 0.13 | 2 | 53.7 | 46.0 |
+| Plonky3 0.8 (hashes each symbol first) | 2 | 70.5 | 84.4 |
 
 ### SHA-256, 2^17 symbols of 528 bytes
 
@@ -92,28 +92,28 @@ Every library hashes each symbol to a leaf digest, then builds the tree.
 
 | Library | Arity | Commit, ms | Verify, µs |
 |---|---|---|---|
-| ark-mc, portable | 2 | 635 | 462 |
-| ark-mc, portable | 4 | 577 | 358 |
-| ark-mc, portable | 8 | 563 | 367 |
-| ark-mc, `hardware` | 2 | 87.0 | 48.2 |
-| ark-mc, `hardware` | 4 | 81.9 | 35.8 |
-| ark-mc, `hardware` | 8 | 81.1 | 35.2 |
-| Winterfell 0.13 | 2 | 55.0 | 46.6 |
-| Plonky3 0.8 | 2 | 52.3 | 127 |
-| arkworks 0.6 | 2 | 86.6 | 124 |
+| ark-mc, portable | 2 | 595 | 464 |
+| ark-mc, portable | 4 | 541 | 359 |
+| ark-mc, portable | 8 | 523 | 373 |
+| ark-mc, `hardware` | 2 | 32.9 | 38.6 |
+| ark-mc, `hardware` | 4 | 29.2 | 26.8 |
+| ark-mc, `hardware` | 8 | 28.1 | 25.4 |
+| Winterfell 0.13 | 2 | 54.0 | 47.0 |
+| Plonky3 0.8 | 2 | 52.1 | 123 |
+| arkworks 0.6 | 2 | 86.0 | 122 |
 
 ### BLAKE3, 2^17 symbols of 528 bytes
 
 | Library | Arity | Commit, ms | Verify, µs |
 |---|---|---|---|
-| ark-mc, portable | 2 | 167 | 86.7 |
-| ark-mc, portable | 4 | 162 | 74.4 |
-| ark-mc, portable | 8 | 161 | 83.1 |
-| ark-mc, `hardware` | 2 | 52.9 | 25.8 |
-| ark-mc, `hardware` | 4 | 51.5 | 17.3 |
-| ark-mc, `hardware` | 8 | 51.4 | 16.2 |
-| Winterfell 0.13 | 2 | 70.2 | 52.7 |
-| Plonky3 0.8 | 2 | 23.9 | 101 |
+| ark-mc, portable | 2 | 132 | 86.2 |
+| ark-mc, portable | 4 | 128 | 74.7 |
+| ark-mc, portable | 8 | 127 | 82.9 |
+| ark-mc, `hardware` | 2 | 16.0 | 25.1 |
+| ark-mc, `hardware` | 4 | 15.1 | 17.4 |
+| ark-mc, `hardware` | 8 | 14.6 | 16.5 |
+| Winterfell 0.13 | 2 | 70.0 | 51.8 |
+| Plonky3 0.8 | 2 | 24.0 | 101 |
 
 ## Formal verification
 

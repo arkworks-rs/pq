@@ -332,7 +332,7 @@ fn bench(c: &mut Criterion) {
             let config = Sha256HidingConfig::new(&pid, &sid, arity, depth(log, arity), 1, leaf);
             let tree = config.tree().unwrap();
             group.bench_function(format!("ark-mc/{BUILD}/{tag}/commit"), |b| {
-                b.iter(|| tree.commit_based::<_, Vec<Digest>>(black_box(&rows), &salts).unwrap())
+                b.iter(|| tree.commit_symbols::<Vec<Digest>>(black_box(&rows), &salts).unwrap())
             });
             let committed = tree.commit_based::<_, Vec<Digest>>(&rows, &salts).unwrap();
             let opening = tree.open_based(&queried, &committed.trapdoor, q).unwrap();
@@ -379,7 +379,7 @@ fn bench(c: &mut Criterion) {
                 Blake3HidingConfig::new(&pid, &sid, arity, depth(log, arity), 1, leaf, true);
             let tree = config.tree().unwrap();
             group.bench_function(format!("ark-mc/{BUILD}/{tag}/commit"), |b| {
-                b.iter(|| tree.commit_based::<_, Vec<Digest28>>(black_box(&rows), &salts).unwrap())
+                b.iter(|| tree.commit_symbols::<Vec<Digest28>>(black_box(&rows), &salts).unwrap())
             });
             let committed = tree.commit_based::<_, Vec<Digest28>>(&rows, &salts).unwrap();
             let opening = tree.open_based(&queried, &committed.trapdoor, q).unwrap();

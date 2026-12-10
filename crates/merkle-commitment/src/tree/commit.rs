@@ -179,6 +179,25 @@ impl<'a, const N: usize, B: LayerBackend<N>, A, H, P: PlacementOracle>
         Ok(())
     }
 
+    /// As `commit_based`, for a leaf hasher that reads the symbols in place:
+    /// no adapter runs and the message is not copied.
+    pub fn commit_symbols<Cap>(
+        &self,
+        symbols: &[H::Symbol],
+        salts: &[H::Salt],
+    ) -> Result<CommitOutput<Cap, H::Salt, B::Layer>, TreeError>
+    where
+        H: crate::LeafRangeHasher<N>,
+        H::Digest: Clone + Default,
+        H::Salt: Clone,
+        Vec<H::Digest>: Into<B::Layer>,
+        Cap: TryFrom<B::Layer>,
+    {
+        let mut leaves = alloc::vec![H::Digest::default(); symbols.len()];
+        self.hash_leaves_into(symbols.len(), 0, symbols, salts, &mut leaves)?;
+        self.commit_leaf_digests(leaves.into(), salts.to_vec())
+    }
+
     /// Commit to a leaf-digest layer the caller already computed, taking
     /// ownership of it and of the salts: neither is copied.
     ///
