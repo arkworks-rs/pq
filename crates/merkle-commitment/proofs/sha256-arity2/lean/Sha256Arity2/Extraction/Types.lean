@@ -23,7 +23,7 @@ set_option maxRecDepth 2048
 namespace ark_mc
 
 /-- [ark_mc::core#1::separator::Separator]
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 12:0-16:1
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 16:0-20:1
     Visibility: public -/
 structure core_1.separator.Separator (SEP_LEN_BYTES : Std.Usize) where
   buf : Array Std.U8 SEP_LEN_BYTES
@@ -31,13 +31,13 @@ structure core_1.separator.Separator (SEP_LEN_BYTES : Std.Usize) where
   first : Std.Usize
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 def hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure
   (ARITY : Std.Usize) (ENCODED : Std.Usize) :=
   Slice (Array Std.U8 32#usize) × core_1.separator.Separator 83#usize
 
 /-- [ark_mc::hashers::sha256_byte_layout::Sha256Node]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 86:0-86:64
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 94:0-94:64
     Visibility: public -/
 @[reducible]
 def hashers.sha256_byte_layout.Sha256Node (ARITY : Std.Usize) (ENCODED :
@@ -45,7 +45,7 @@ def hashers.sha256_byte_layout.Sha256Node (ARITY : Std.Usize) (ENCODED :
 Unit
 
 /-- [ark_mc::hashers::sha256_byte_layout::hash_all::closure]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 @[reducible]
 def hashers.sha256_byte_layout.hash_all.closure (T1 : Type) (ENCODED :
   Std.Usize) :=
@@ -82,7 +82,7 @@ structure tree.output.CommitOutput (Commitment : Type) (Salt : Type) (Layer :
   trapdoor : tree.output.Trapdoor Salt Layer
 
 /-- [ark_mc::tree::open::Opening]
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 8:0-12:1
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 10:0-14:1
     Visibility: public -/
 structure tree.open.Opening (Values : Type) (Salt : Type) (OutputLayer : Type)
   where

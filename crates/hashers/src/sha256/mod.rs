@@ -185,6 +185,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "kept in the form the Lean extraction models"
+    )]
     fn sanity_sha256_chain() {
         let input: [u8; 128] = core::array::from_fn(|index| index as u8);
         let mut state = INITIAL_HASH_VALUE;

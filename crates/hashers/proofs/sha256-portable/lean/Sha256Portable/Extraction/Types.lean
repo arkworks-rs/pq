@@ -34,19 +34,19 @@ structure batch_compression.BatchCompression (Self : Type) (INPUT_BYTES :
     Std.U8 OUTPUT_BYTES) → RustM (Slice (Array Std.U8 OUTPUT_BYTES))
 
 /-- [ark_hashers::sha256::Sha256]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 17:0-17:44
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 15:0-15:44
     Visibility: public -/
 @[reducible]
 def sha256.Sha256 (INPUT_BYTES : Std.Usize) := Unit
 
 /-- [ark_hashers::sha256::Sha256CompressionChain]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 45:0-45:60
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 48:0-48:60
     Visibility: public -/
 @[reducible]
 def sha256.Sha256CompressionChain (INPUT_BYTES : Std.Usize) := Unit
 
 /-- [ark_hashers::sha256::Sha256SharedPrefix]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 65:0-68:1
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 81:0-84:1
     Visibility: public -/
 structure sha256.Sha256SharedPrefix (INPUT_BYTES : Std.Usize) where
   «prefix» : Array Std.U8 64#usize
