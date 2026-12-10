@@ -161,65 +161,25 @@ The shipped portable hash functions:
 
 ## Guarantees and limits
 
-**Limits enforced at construction.** A tree must have fewer than 65 535
-levels and every arity must be between 1 and 255, because the separator
-writes the level in 2 bytes and the child count in 1 byte. A placement that
-breaks either limit is invalid: commit and open return
-`TreeError::InvalidPlacement` and verification returns `false`. The message
-length and vertex index are written in 8 bytes; a compile-time assertion
-requires `usize` to be at most 64 bits wide, so they always fit. The BLAKE3
-hashers write the vertex index in 7 bytes, so BLAKE3 trees refuse messages
-longer than 2^56 symbols (`Tree::with_max_message_len`) in the same way.
-
-**Verification and panics.** Verification is meant to reject any malformed
-input without panicking. The tests in `tests/vectors.rs` check this: one
-negative vector per verifier check, a flip of every bit of a cap, opened
-value, salt and coset digest, and 2 000 random openings with random claimed
-lengths and queries. A BLAKE3 case that used to panic (a claimed length
-above 2^56 on a deep tree) is now rejected; `docs/PANIC_INVENTORY.md` lists
-every remaining panic site and why each is unreachable. Some sites in `src/tree/open.rs` and
-`src/macros/collection.rs` are deferred until the extraction work lands.
-
-**Side channels.** The hash functions are not constant time. The tree hashes
-public data, except for salts in hiding trees; salt handling has not been
-reviewed for side channels.
-
-**`unsafe` code.** `ark-mc` and `ark-hashers` forbid `unsafe`. `ark-hardware`
-contains `unsafe` CPU intrinsics and is not covered by any proof. The portable
-path is the reference: the frozen vectors in `tests/vectors/` must match with
-and without the `hardware` feature, and they do.
-
-**What is proved, and under which assumption.** z-tech/z-lean PR 41 proves
-in Lean that the construction meets the vector commitment contract, with the
-statements and hypotheses listed in its `ARK_MC.md`. Taken together, the
-properties hold in the programmable random oracle model. Only equivocation
-needs the oracle to be programmable; without it, the rest hold in the
-ordinary random oracle model. Binding and completeness alone need only a
-collision-resistant hash.
+- **Limits.** Fewer than 65 535 levels, arities from 1 to 255, and for BLAKE3
+  at most 2^56 symbols. Outside them, commit and open return
+  `TreeError::InvalidPlacement` and verification returns `false`.
+- **No panics in verification.** Malformed input is rejected, not panicked on;
+  `tests/vectors.rs` checks this and `docs/PANIC_INVENTORY.md` lists the
+  remaining panic sites.
+- **Not constant time.** The tree hashes public data except salts, whose
+  handling has not been reviewed for side channels.
+- **`unsafe`.** Only in `ark-hardware`, which no proof covers. The portable
+  path is the reference, and the frozen vectors match with and without
+  `hardware`.
+- **Security proofs.** [z-lean](https://github.com/z-tech/z-lean/tree/main/VectorCommitment)
+  proves the construction meets the vector commitment contract, under these
+  assumptions:
 
 | Property | Needs | Why |
 |---|---|---|
-| Completeness | nothing | It holds for any hash function. |
-| Position binding | collision resistance | Two accepted openings that disagree contain a hash collision. That is an ordinary reduction, with no random oracle. The q(q−1)/2^(κ+1) bound is the same fact computed in the random oracle model. |
-| Extractability, multi-extractability | random oracle | The extractor rebuilds the message from the list of hash queries the adversary made. A collision-resistant hash gives it nothing to read, so this cannot follow from collision resistance. |
-| Hiding (salted trees) | random oracle | Each leaf is the hash of its symbol with a secret salt. Its digest looks uniformly random only if the hash behaves like a random function, which is more than collision resistance gives. |
-| Equivocation (salted trees) | programmable random oracle | The simulator must choose hash answers. Without that it is false (proved). |
-
-**What is proved about the Rust code.** The portable SHA-256 compression function is proved equal to fips-180-4-lean (see above). The proof
-that extracted Rust code equals the specification is in progress on branch
-`extract-sha256-arity2`; its unproved steps are not counted on this branch,
-where `proofs/SORRY_BUDGET` is 0 because no Lean proof of this crate is on
-`main` yet.
-
-**Running the tests.**
-
-```bash
-cargo test --workspace                                         # sha256 and blake3 (enabled for tests)
-cargo test --workspace --features sha256,blake3,hardware       # with CPU kernels
-cargo test --workspace --features sha256,blake3,parallel       # with rayon
-cargo test --workspace --features sha256,blake3,hardware,parallel
-cargo build -p ark-mc -p ark-hashers --target thumbv7em-none-eabihf   # no_std check
-```
-
-`tests/vectors.rs` holds the frozen vectors; never regenerate them to make a
-test pass.
+| Completeness | nothing | Holds for any hash function. |
+| Position binding | collision resistance | Two accepted openings that disagree contain a collision. |
+| Extractability | random oracle | The extractor reads the message from the adversary's hash queries. |
+| Hiding (salted) | random oracle | A salted leaf digest must look uniformly random. |
+| Equivocation (salted) | programmable random oracle | The simulator must choose hash answers; without that it is false (proved). |
