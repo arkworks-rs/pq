@@ -225,4 +225,70 @@ theorem coset_tree_spec (t : Sha256Tree) (d : Nat) (har : t.arities.val = List.r
     have := ov_complete.validQuery_parents htr (by simp [Nat.pow_succ])
     simpa [Nat.pow_succ] using this
 
+abbrev MHInst := core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle
+abbrev IntoInst := core.convert.Into.Blanket Layer.Insts.CoreConvertFromVecArrayU832
+abbrev DClone := core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone
+
+/-- `open_direct_at` on the SHA-256 tree of family F, for a message of `2^d`
+digests, a valid query and one value per query index: `Err(Trapdoor)` if the
+trapdoor is not shaped like a commitment's, else the opening with the given
+values, one salt per index and the specification's coset. -/
+theorem open_direct_at_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
+    (har : t.arities.val = List.replicate d 2#usize) (hca : t.carry_allowed.val.length = d)
+    (hcap : 1 ≤ t.cap_width.val) (hmax : t.max_message_len.val = Std.Usize.max)
+    (msg : alloc.vec.Vec Digest) (hmsg : msg.val.length = 2 ^ d) (values : alloc.vec.Vec Digest)
+    (trapdoor : tree.output.Trapdoor Unit Layer) (q : Slice Std.Usize)
+    (hq : ov_spec.validQuery (q.val.map (·.val)) (2 ^ d) = true)
+    (hvl : values.val.length = q.val.length) :
+    tree.open.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.open_direct_at
+      CInst DClone MHInst IntoInst t (.Digests msg) values trapdoor q ⦃ r =>
+      if ov_openloop.trapdoorOk trapdoor.layers.val d then
+        ∃ o, r = .Ok o ∧ o.values = values ∧ o.salts.val.length = q.val.length ∧
+          o.coset.val.map layerVal =
+            ov_spec.openCoset ((msg.val :: trapdoor.layers.val.map layerVal).take d)
+              (q.val.map (·.val))
+      else r = .Err .Trapdoor ⦄ := by
+  have hmaxd : 2 ^ d ≤ Std.Usize.max := hmsg ▸ msg.property
+  have hd64 := d_lt_64 d hmaxd
+  have harl : t.arities.val.length = d := by simp [har]
+  have harr : ∀ x ∈ t.arities.val, x.val = 2 := by
+    intro x hx; rw [har] at hx; rw [List.eq_of_mem_replicate hx]; rfl
+  have hlenm : (layerLen (.Digests msg)).val = 2 ^ d := by simp [layerLen, Slice.len, hmsg]
+  unfold tree.open.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.open_direct_at
+  have hll : CInst.layer_len t.layer_backend (.Digests msg) = ok (layerLen (.Digests msg)) :=
+    layer_len_spec t.layer_backend (.Digests msg)
+  rw [hll]
+  simp only [bind_tc_ok]
+  obtain ⟨o, hpo, flags, hof, hfl⟩ := exists_of_spec (placement_for_spec CInst t
+    (layerLen (.Digests msg)) harr (by omega) (by omega) hcap
+    (by rw [hlenm, harl]) (by rw [hlenm, hmax]; exact hmaxd))
+  subst hof
+  rw [hpo]
+  simp only [bind_tc_ok]
+  simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok]
+  rw [eq_ok_of_spec (ov_siblings.is_valid_query_spec q (layerLen (.Digests msg))
+    (by rw [hlenm]; exact hq))]
+  simp only [bind_tc_ok, if_true, alloc.vec.Vec.len, rust_primitives.sequence.seq_len,
+    core.slice.Slice.len, rust_primitives.slice.slice_length]
+  have hne : (Slice.len values != Slice.len q) = false := by
+    have : Slice.len values = Slice.len q := by
+      apply UScalar.eq_of_val_eq; simp [Slice.len, hvl]
+    simp [this]
+  simp only [hne, Bool.false_eq_true, if_false, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
+    alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice, bind_tc_ok]
+  have hfl' : flags.val = List.replicate d false := by rw [hfl, harl]
+  rw [eq_ok_of_spec (ov_openloop.check_trapdoor_spec t d har flags hfl'
+    (layerLen (.Digests msg)) hlenm trapdoor.layers)]
+  by_cases hok : ov_openloop.trapdoorOk trapdoor.layers.val d
+  · simp only [hok, if_true, bind_tc_ok]
+    step with coset_tree_spec t d har msg hmsg trapdoor.layers hok flags hfl' q hq as ⟨ cs, hcs ⟩
+    rw [from_elem_builtin_eq]
+    simp only [bind_tc_ok, WP.spec_ok]
+    exact ⟨_, rfl, rfl, by simp [Slice.len], hcs⟩
+  · simp only [hok, if_false, bind_tc_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultInfallibleE.from_residual,
+      core.convert.From.Blanket, WP.spec_ok]
+    rfl
+
 end ark_mc.ov_main
