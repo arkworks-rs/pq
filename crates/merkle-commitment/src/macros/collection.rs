@@ -149,7 +149,11 @@ macro_rules! __collection_impl {
                 let (siblings, carried, indices) = $crate::tree::open::select_siblings(
                     input, values, carry_input, tracked, arity, carry,
                 );
-                (siblings.into(), carried.map(Into::into), indices)
+                let carried = match carried {
+                    Some(layer) => Some(layer.into()),
+                    None => None,
+                };
+                (siblings.into(), carried, indices)
             })
         }
 

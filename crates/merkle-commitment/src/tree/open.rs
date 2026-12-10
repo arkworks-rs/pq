@@ -81,18 +81,7 @@ impl<'a, const N: usize, B: LayerBackend<N>, Leaf, P: PlacementOracle> Tree<'a, 
         message_len: usize,
     ) -> Result<(), TreeError> {
         let shape = self.shape(flags, message_len);
-        let d = shape.len();
-        if layers.len() != d {
-            return Err(TreeError::Trapdoor);
-        }
-        let mut j = 0;
-        while j < d {
-            if self.layer_backend.layer_len(&layers[d - 1 - j]) != shape[j].1 {
-                return Err(TreeError::Trapdoor);
-            }
-            j += 1;
-        }
-        Ok(())
+        check_layer_lengths(self.layer_backend, layers, &shape)
     }
 
     /// Walk the levels bottom-up, collecting the coset of the queried indices.
@@ -103,27 +92,7 @@ impl<'a, const N: usize, B: LayerBackend<N>, Leaf, P: PlacementOracle> Tree<'a, 
         flags: &[bool],
         q: &[usize],
     ) -> Vec<B::Layer> {
-        let d = self.floorplan.depth();
-        let mut coset = Vec::with_capacity(d);
-        let mut carried = None;
-        let mut tracked = q.to_vec();
-        for j in (0..d).rev() {
-            let arrivals = carried
-                .as_ref()
-                .or_else(|| layers[..d - 1 - j].last())
-                .unwrap_or(message);
-            let (siblings, next, indices) = self.layer_backend.select_siblings(
-                arrivals,
-                &layers[d - 1 - j],
-                &tracked,
-                self.arities[j],
-                flags[j],
-            );
-            coset.push(siblings);
-            carried = next;
-            tracked = indices;
-        }
-        coset
+        collect_coset(self.layer_backend, &self.arities, message, layers, flags, q)
     }
 }
 
@@ -142,7 +111,7 @@ where
         if !is_valid_query(q, message.len()) {
             return Err(TreeError::InvalidQuery);
         }
-        let values: Vec<T> = q.iter().map(|&i| message[i].clone()).collect();
+        let values = queried_values(&message, q);
         let message: B::Layer = message.into();
         self.open_direct_at(&message, values, trapdoor, q)
     }
@@ -218,6 +187,61 @@ where
             coset,
         })
     }
+}
+
+fn queried_values<T: Clone>(message: &[T], q: &[usize]) -> Vec<T> {
+    let mut values = Vec::with_capacity(q.len());
+    let mut j = 0;
+    while j < q.len() {
+        values.push(message[q[j]].clone());
+        j += 1;
+    }
+    values
+}
+
+fn check_layer_lengths<const N: usize, B: LayerBackend<N>>(
+    backend: &B,
+    layers: &[B::Layer],
+    shape: &[(usize, usize)],
+) -> Result<(), TreeError> {
+    let d = shape.len();
+    if layers.len() != d {
+        return Err(TreeError::Trapdoor);
+    }
+    let mut j = 0;
+    while j < d && backend.layer_len(&layers[d - 1 - j]) == shape[j].1 {
+        j += 1;
+    }
+    if j == d {
+        Ok(())
+    } else {
+        Err(TreeError::Trapdoor)
+    }
+}
+
+fn collect_coset<const N: usize, B: LayerBackend<N>>(
+    backend: &B,
+    arities: &[usize],
+    message: &B::Layer,
+    layers: &[B::Layer],
+    flags: &[bool],
+    q: &[usize],
+) -> Vec<B::Layer> {
+    let d = arities.len();
+    let mut coset = Vec::with_capacity(d);
+    let mut carried = None;
+    let mut tracked = q.to_vec();
+    let mut j = d;
+    while j > 0 {
+        j -= 1;
+        let arrivals = super::tree::arrivals_at(&carried, &layers[..d - 1 - j], message);
+        let (siblings, next, indices) =
+            backend.select_siblings(arrivals, &layers[d - 1 - j], &tracked, arities[j], flags[j]);
+        coset.push(siblings);
+        carried = next;
+        tracked = indices;
+    }
+    coset
 }
 
 #[cfg(test)]

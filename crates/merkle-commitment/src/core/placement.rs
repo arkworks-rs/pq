@@ -30,14 +30,18 @@ pub trait PlacementOracle {
     /// index 0 being the top level.
     fn resolve(&self, inputs: &PlacementInputs<'_>, message_len: usize) -> Vec<bool> {
         let _ = message_len;
-        let mut flags = Vec::with_capacity(inputs.arities.len());
-        let mut level = 0;
-        while level < inputs.arities.len() {
-            flags.push(self.place(level));
-            level += 1;
-        }
-        flags
+        placement_flags(self, inputs.arities.len())
     }
+}
+
+fn placement_flags<P: PlacementOracle + ?Sized>(oracle: &P, depth: usize) -> Vec<bool> {
+    let mut flags = Vec::with_capacity(depth);
+    let mut level = 0;
+    while level < depth {
+        flags.push(oracle.place(level));
+        level += 1;
+    }
+    flags
 }
 
 /// Close every partial group at its current level: the ordinary padded tree.
@@ -62,6 +66,11 @@ impl PlacementOracle for MinHashes {
     }
 
     fn resolve(&self, inputs: &PlacementInputs<'_>, message_len: usize) -> Vec<bool> {
+        // With no promotable remainder the all-close placement is the only
+        // choice (and is also the fallback if the cap is too small).
+        if only_close(inputs.arities, inputs.carry_allowed, message_len) {
+            return alloc::vec![false; inputs.arities.len()];
+        }
         match min_hashes(inputs, None, message_len) {
             Some((flags, _)) => flags,
             None => alloc::vec![false; inputs.arities.len()],
@@ -69,11 +78,34 @@ impl PlacementOracle for MinHashes {
     }
 }
 
+fn only_close(arities: &[usize], carry_allowed: &[bool], mut width: usize) -> bool {
+    let mut level = arities.len();
+    let mut forced = level == carry_allowed.len();
+    while level > 1 && forced {
+        level -= 1;
+        let arity = arities[level];
+        if arity == 0 {
+            forced = false;
+        } else {
+            let remainder = width % arity;
+            if remainder != 0 && carry_allowed[level] {
+                forced = false;
+            }
+            width = width / arity + usize::from(remainder != 0);
+        }
+    }
+    forced
+}
+
 /// One carry flag per level, with the top level at index zero.
 impl PlacementOracle for &[bool] {
     #[inline]
     fn place(&self, level: usize) -> bool {
         self[level]
+    }
+
+    fn resolve(&self, inputs: &PlacementInputs<'_>, _: usize) -> Vec<bool> {
+        self[..inputs.arities.len()].to_vec()
     }
 }
 
@@ -177,71 +209,47 @@ pub fn min_hashes(
             return None;
         }
     }
-    let mut level = 0;
-    while level < depth {
-        if inputs.arities[level] == 0 {
-            return None;
-        }
-        level += 1;
+    if inputs.arities.contains(&0) {
+        return None;
     }
-    let may_carry = |level: usize, width: usize| {
-        level > 0 && inputs.carry_allowed[level] && width % inputs.arities[level] > 0
-    };
+    min_hashes_valid(
+        inputs.arities,
+        inputs.carry_allowed,
+        inputs.cap_width,
+        weights,
+        message_len,
+    )
+}
 
-    // Forward pass, bottom level first: the sorted arrival widths reachable at each level.
-    let mut widths: Vec<Vec<usize>> = alloc::vec![Vec::new(); depth];
-    widths[depth - 1].push(message_len);
-    let mut level = depth - 1;
-    while level > 0 {
-        let arity = inputs.arities[level];
-        let mut next = Vec::new();
-        let mut t = 0;
-        while t < widths[level].len() {
-            let width = widths[level][t];
-            next.push(level_step(width, arity, false).1);
-            if may_carry(level, width) {
-                next.push(level_step(width, arity, true).1);
-            }
-            t += 1;
-        }
-        next.sort_unstable();
-        next.dedup();
-        widths[level - 1] = next;
-        level -= 1;
-    }
-
-    // Backward pass, top level first: the cheapest completion from each width.
-    let weight = |level: usize| match weights {
-        Some(weights) => weights[level],
-        None => 1,
-    };
+fn min_hashes_valid(
+    arities: &[usize],
+    carry_allowed: &[bool],
+    cap_width: usize,
+    weights: Option<&[u64]>,
+    message_len: usize,
+) -> Option<(Vec<bool>, u64)> {
+    let depth = arities.len();
+    let widths = reachable_widths(arities, carry_allowed, message_len);
+    // Backward pass: the cheapest completion from each reachable width.
     let mut best: Vec<Vec<Option<u64>>> = Vec::with_capacity(depth);
     let mut carry_choice: Vec<Vec<bool>> = Vec::with_capacity(depth);
     let mut level = 0;
     while level < depth {
-        let arity = inputs.arities[level];
+        let arity = arities[level];
+        let weight = match weights {
+            Some(w) => w[level],
+            None => 1,
+        };
         let mut costs = Vec::with_capacity(widths[level].len());
         let mut choices = Vec::with_capacity(widths[level].len());
         let mut t = 0;
         while t < widths[level].len() {
             let width = widths[level][t];
-            let completion = |carry: bool| -> Option<u64> {
-                let (vertices, next) = level_step(width, arity, carry);
-                let here = weight(level).checked_mul(vertices as u64)?;
-                if level == 0 {
-                    if vertices <= inputs.cap_width {
-                        Some(here)
-                    } else {
-                        None
-                    }
-                } else {
-                    let slot = widths[level - 1].binary_search(&next).ok()?;
-                    here.checked_add(best[level - 1][slot]?)
-                }
-            };
-            let close = completion(false);
-            let carry = if may_carry(level, width) {
-                completion(true)
+            let close = completion(
+                width, arity, false, weight, cap_width, level, &widths, &best,
+            );
+            let carry = if level > 0 && carry_allowed[level] && width % arity != 0 {
+                completion(width, arity, true, weight, cap_width, level, &widths, &best)
             } else {
                 None
             };
@@ -269,14 +277,70 @@ pub fn min_hashes(
         let slot = widths[level].binary_search(&width).ok()?;
         let carry = carry_choice[level][slot];
         flags[level] = carry;
-        width = level_step(width, inputs.arities[level], carry).1;
+        width = level_step(width, arities[level], carry).1;
     }
     Some((flags, total))
 }
 
+fn reachable_widths(
+    arities: &[usize],
+    carry_allowed: &[bool],
+    message_len: usize,
+) -> Vec<Vec<usize>> {
+    let depth = arities.len();
+    // Forward pass, bottom level first: the sorted arrival widths reachable at each level.
+    let mut widths: Vec<Vec<usize>> = alloc::vec![Vec::new(); depth];
+    widths[depth - 1].push(message_len);
+    let mut level = depth - 1;
+    while level > 0 {
+        let arity = arities[level];
+        let mut next = Vec::new();
+        let mut t = 0;
+        while t < widths[level].len() {
+            let width = widths[level][t];
+            next.push(level_step(width, arity, false).1);
+            if carry_allowed[level] && width % arity != 0 {
+                next.push(level_step(width, arity, true).1);
+            }
+            t += 1;
+        }
+        next.sort_unstable();
+        next.dedup();
+        widths[level - 1] = next;
+        level -= 1;
+    }
+
+    widths
+}
+
+#[inline]
+fn completion(
+    width: usize,
+    arity: usize,
+    carry: bool,
+    weight: u64,
+    cap_width: usize,
+    level: usize,
+    widths: &[Vec<usize>],
+    best: &[Vec<Option<u64>>],
+) -> Option<u64> {
+    let (vertices, next) = level_step(width, arity, carry);
+    let here = weight.checked_mul(vertices as u64)?;
+    if level == 0 {
+        if vertices <= cap_width {
+            Some(here)
+        } else {
+            None
+        }
+    } else {
+        let slot = widths[level - 1].binary_search(&next).ok()?;
+        here.checked_add(best[level - 1][slot]?)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{hash_cost, min_hashes, PlacementInputs};
+    use super::{hash_cost, min_hashes, MinHashes, PlacementInputs, PlacementOracle};
     use alloc::vec::Vec;
 
     /// Cheapest cost over every one of the `2^depth` flag vectors.
@@ -311,6 +375,11 @@ mod tests {
                 expected,
                 "arities {arities:?} cap {cap_width} n {message_len}"
             );
+            if weights.is_none() {
+                let flags = found.as_ref().map(|(flags, _)| flags.clone())
+                    .unwrap_or_else(|| alloc::vec![false; arities.len()]);
+                assert_eq!(MinHashes.resolve(&inputs, message_len), flags);
+            }
             if let Some((flags, cost)) = found {
                 assert_eq!(hash_cost(&inputs, weights, &flags, message_len), Some(cost));
                 assert!(!flags[0]);

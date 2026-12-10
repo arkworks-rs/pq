@@ -1,0 +1,22 @@
+name = "Sha256Direct"
+version = "0.1.0"
+defaultTargets = ["Sha256Direct"]
+
+[[lean_lib]]
+name = "Sha256Direct"
+
+[[require]]
+name = "aeneas"
+git = "https://github.com/cryspen/aeneas"
+rev = "nightly-2026.09.03-6852e64"
+subDir = "backends/lean"
+
+[[require]]
+name = "hax"
+git = "https://github.com/cryspen/hax-lean"
+rev = "v0.3.17"
+# The portable SHA-256 that ark-mc calls (`ark_hashers::sha256`), extracted by
+# the `sha256-portable` scenario of crates/hashers/hax.toml.
+[[require]]
+name = "Sha256Portable"
+path = "../../../../hashers/proofs/sha256-portable/lean"

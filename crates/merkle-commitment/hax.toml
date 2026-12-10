@@ -20,3 +20,8 @@ include = [
     "ark_mc::extraction::sha256_arity2::open",
     "ark_mc::extraction::sha256_arity2::verify",
 ]
+
+[scenario.sha256-direct]
+backend = "lean"
+features = ["sha256"]
+include = ["ark_mc::extraction::direct"]
