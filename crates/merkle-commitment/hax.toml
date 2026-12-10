@@ -1,7 +1,22 @@
 [tools]
-aeneas = { path = "proofs/lean/.tools/aeneas" }
+aeneas = "nightly-2026.09.03-6852e64"
 charon = "nightly-2026.09.02"
 
 [versions]
 lean = "leanprover/lean4:v4.31.0"
 hax-lean-lib = "v0.3.17"
+
+# Commit, open and verify of `Sha256Config::arity2(pid, sid, depth, 1)` on
+# messages of exactly 2^depth 32-byte symbols, through the monomorphic entry
+# module `ark_mc::extraction::sha256_arity2` (feature `sha256` only: no
+# `hardware`, no `parallel`, no BLAKE3).
+[scenario.sha256-arity2]
+backend = "lean"
+features = ["sha256"]
+include = [
+    "ark_mc::extraction::sha256_arity2::separator_prefix",
+    "ark_mc::extraction::sha256_arity2::hash_level",
+    "ark_mc::extraction::sha256_arity2::commit",
+    "ark_mc::extraction::sha256_arity2::open",
+    "ark_mc::extraction::sha256_arity2::verify",
+]

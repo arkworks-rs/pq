@@ -12,6 +12,7 @@ pub const fn separator_len_bytes(lambda_bytes: usize) -> usize {
 /// Hashers report the position of each output node. `indices`, when present,
 /// maps those positions onto the global indices the nodes were committed
 /// under; verification reconstructs a subset, committing walks whole layers.
+#[derive(Clone, Copy)]
 pub struct Separator<'a, const SEP_LEN_BYTES: usize> {
     buf: [u8; SEP_LEN_BYTES],
     indices: Option<&'a [usize]>,
@@ -87,7 +88,9 @@ impl<'a, const SEP_LEN_BYTES: usize> Separator<'a, SEP_LEN_BYTES> {
     /// The vertex index within its layer of the vertex at `position`.
     #[inline]
     pub fn index(&self, position: usize) -> usize {
-        match self.indices {
+        // Copied out before matching: Aeneas cannot match on the borrowed field.
+        let indices = self.indices;
+        match indices {
             Some(indices) => indices[self.first + position],
             None => self.first + position,
         }
@@ -103,7 +106,11 @@ impl<'a, const SEP_LEN_BYTES: usize> Separator<'a, SEP_LEN_BYTES> {
         let mut buf = self.buf;
         let p = SEP_LEN_BYTES - 9;
         buf[p..p + 8].copy_from_slice(&(index as u64).to_le_bytes());
-        buf[p + 8] = u8::try_from(count).expect("validated arity");
+        // `Option::expect`, not `Result::expect`: the Lean extraction has no
+        // model of `Debug` for `TryFromIntError`.
+        #[allow(clippy::ok_expect)]
+        let count = u8::try_from(count).ok().expect("validated arity");
+        buf[p + 8] = count;
         buf
     }
 }

@@ -84,7 +84,7 @@ fn hash_serial<const E: usize, const D: usize>(
     key: &KeyedBlake3,
     first: usize,
     out: &mut [[u8; D]],
-    encode: &impl Fn(usize, &mut [u8; E]),
+    encode: &impl Fn(usize) -> [u8; E],
 ) {
     #[cfg(feature = "hardware")]
     super::staging::hash_staged(
@@ -102,7 +102,7 @@ fn hash_all<const E: usize, const D: usize>(
     key: &KeyedBlake3,
     out: &mut [[u8; D]],
     parallel: bool,
-    encode: impl Fn(usize, &mut [u8; E]) + Sync,
+    encode: impl Fn(usize) -> [u8; E] + Sync,
 ) {
     #[cfg(feature = "parallel")]
     if parallel && out.len() >= 2 * TASK {
@@ -137,13 +137,14 @@ impl<const ARITY: usize, const D: usize, const ENCODED: usize> Blake3Node<ARITY,
         }
         assert_eq!(out.len(), children.len().div_ceil(ARITY));
         let key = layer_key(separator);
-        hash_all(&key, out, parallel, |vertex, buf: &mut [u8; ENCODED]| {
+        hash_all(&key, out, parallel, |vertex| {
             let start = vertex * ARITY;
             let own = &children[start..children.len().min(start + ARITY)];
             let used = own.len() * D;
+            let mut buf = [0u8; ENCODED];
             buf[..used].copy_from_slice(own.as_flattened());
-            buf[used..].fill(0);
-            write_tag(buf, separator.index(vertex), own.len());
+            write_tag(&mut buf, separator.index(vertex), own.len());
+            buf
         });
     }
 }
@@ -210,11 +211,12 @@ impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usiz
         }
         assert!(symbols.len() == out.len() && salts.len() == out.len());
         let key = layer_key(separator);
-        hash_all(&key, out, parallel, |leaf, buf: &mut [u8; ENCODED]| {
+        hash_all(&key, out, parallel, |leaf| {
+            let mut buf = [0u8; ENCODED];
             buf[..SYMBOL].copy_from_slice(&symbols[leaf]);
             buf[SYMBOL..SYMBOL + SALT].copy_from_slice(&salts[leaf]);
-            buf[SYMBOL + SALT..].fill(0);
-            write_tag(buf, separator.index(leaf), 1);
+            write_tag(&mut buf, separator.index(leaf), 1);
+            buf
         });
     }
 }

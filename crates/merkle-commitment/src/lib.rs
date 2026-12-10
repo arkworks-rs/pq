@@ -5,6 +5,9 @@ extern crate alloc;
 /// Backend contract connecting tree algorithms to generated collections.
 /// Tree configuration and application-supplied components.
 pub mod core;
+#[cfg(feature = "sha256")]
+#[doc(hidden)]
+pub mod extraction;
 pub mod hashers;
 mod macros; // not pub bc already using "macro_export"
 #[cfg(test)]

@@ -17,8 +17,9 @@ pub trait BatchCompression<const INPUT_BYTES: usize, const OUTPUT_BYTES: usize> 
     /// use; an implementation with a batched kernel overrides it.
     fn compress_many(&self, inputs: &[[u8; INPUT_BYTES]], outputs: &mut [[u8; OUTPUT_BYTES]]) {
         assert_eq!(inputs.len(), outputs.len());
-        for (input, slot) in inputs.iter().zip(outputs) {
-            *slot = self.compress(input);
+        // indexed rather than `zip`, which the Lean extraction lacks a model for
+        for index in 0..inputs.len() {
+            outputs[index] = self.compress(&inputs[index]);
         }
     }
 }

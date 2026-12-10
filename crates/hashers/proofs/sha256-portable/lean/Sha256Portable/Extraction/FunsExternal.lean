@@ -1,0 +1,1 @@
+import Sha256Portable.Assumptions.FunsExternal

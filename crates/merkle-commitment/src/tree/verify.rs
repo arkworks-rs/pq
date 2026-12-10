@@ -33,11 +33,21 @@ pub fn reconstruct_parents<T: Clone, U: Clone>(
     let mut ci = 0;
     let mut ti = 0;
     let mut t = 0;
-    while t < indices.len() {
+    // Missing proof data clears `valid` and ends both loops; nothing is
+    // hashed and `None` is returned. (Aeneas does not translate an early
+    // return from inside a loop.)
+    let mut valid = true;
+    while t < indices.len() && valid {
         let index = indices[t];
         if carry && index >= width - remainder {
-            let value = carried_items?.get(ti)?.clone();
-            carried_out.push(value);
+            let value = match carried_items {
+                Some(carried_items) => carried_items.get(ti),
+                None => None,
+            };
+            match value {
+                Some(value) => carried_out.push(value.clone()),
+                None => valid = false,
+            }
             ti += 1;
             next_indices.push(vertices + (index - (width - remainder)));
             t += 1;
@@ -50,22 +60,32 @@ pub fn reconstruct_parents<T: Clone, U: Clone>(
                 end += 1;
             }
             let mut path = t;
-            for node in 0..count {
+            let mut node = 0;
+            while node < count && valid {
                 if path < end && indices[path] == start + node {
                     path += 1;
-                    windows.push(items.get(ti)?.clone());
+                    if ti < items.len() {
+                        windows.push(items[ti].clone());
+                    } else {
+                        valid = false;
+                    }
                     ti += 1;
                 } else {
-                    windows.push(proof.get(ci)?.clone());
+                    if ci < proof.len() {
+                        windows.push(proof[ci].clone());
+                    } else {
+                        valid = false;
+                    }
                     ci += 1;
                 }
+                node += 1;
             }
             parents.push(parent);
             next_indices.push(parent);
             t = end;
         }
     }
-    if ci != proof.len() || ti != items.len() {
+    if !valid || ci != proof.len() || ti != items.len() {
         return None;
     }
     // Indices increase, so every hashed parent precedes every carried item.

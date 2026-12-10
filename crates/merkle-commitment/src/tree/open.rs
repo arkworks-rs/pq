@@ -27,7 +27,9 @@ pub fn select_siblings<T: Clone, U: Clone>(
     assert!(is_valid_query(tracked, width));
     let remainder = width % arity;
     let vertices = width / arity + usize::from(remainder > 0 && !carry);
-    assert_eq!(digests.len(), vertices, "trapdoor/placement mismatch");
+    // `assert!` rather than `assert_eq!`: the Lean extraction has no model of
+    // the formatted panic message.
+    assert!(digests.len() == vertices, "trapdoor/placement mismatch");
     let mut siblings = Vec::new();
     let mut indices = Vec::with_capacity(tracked.len());
     let mut t = 0;
@@ -51,7 +53,13 @@ pub fn select_siblings<T: Clone, U: Clone>(
             t = path;
         }
     }
-    let selected = siblings.iter().map(|&i| input[i].clone()).collect();
+    // A loop rather than an iterator chain, which Aeneas does not translate.
+    let mut selected = Vec::with_capacity(siblings.len());
+    let mut s = 0;
+    while s < siblings.len() {
+        selected.push(input[siblings[s]].clone());
+        s += 1;
+    }
     let carried = if carry && remainder > 0 {
         let input = carry_input.expect("validated carry preserves the alphabet");
         let mut next = digests.to_vec();

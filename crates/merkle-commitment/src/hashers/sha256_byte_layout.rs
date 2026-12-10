@@ -42,7 +42,7 @@ pub const DIGEST_LEN: usize = 32;
 /// A SHA-256 digest.
 pub type Digest = [u8; DIGEST_LEN];
 
-/// `out[i] = SHA-256(encoding_i)`, where `encode(i, buffer)` writes
+/// `out[i] = SHA-256(encoding_i)`, where `encode(i)` returns
 /// `encoding_i` and every encoding begins with the separator's first 64 bytes
 /// (`pid ‖ sid`). That block is absorbed once, so a binary vertex costs two
 /// compressions instead of three.
@@ -54,9 +54,12 @@ pub type Digest = [u8; DIGEST_LEN];
 fn hash_all<const ENCODED: usize>(
     separator: &Separator<'_, SEPARATOR_LEN>,
     out: &mut [Digest],
-    encode: impl Fn(usize, &mut [u8; ENCODED]),
+    encode: impl Fn(usize) -> [u8; ENCODED],
 ) {
-    let prefix: [u8; 64] = core::array::from_fn(|i| separator.layer_bytes()[i]);
+    // The closure borrows the bytes, not the separator: Aeneas does not
+    // translate closures that capture a reference to a borrowing struct.
+    let layer_bytes = separator.layer_bytes();
+    let prefix: [u8; 64] = core::array::from_fn(|i| layer_bytes[i]);
     #[cfg(feature = "hardware")]
     if let Some(hasher) =
         ark_hardware::ark_hashers::sha256::Sha256SharedPrefix::<ENCODED>::new(&prefix)
@@ -69,6 +72,18 @@ fn hash_all<const ENCODED: usize>(
         out,
         &encode,
     );
+}
+
+/// `slot[83 + 32 i .. 83 + 32 (i + 1)] = children[i]`: the children laid end
+/// to end after the separator. Child by child rather than `as_flattened`,
+/// and outside the closure, for the Lean extraction (which has no model of
+/// `as_flattened` and does not translate loops inside closures).
+#[allow(clippy::needless_range_loop)]
+fn write_children<const ENCODED: usize>(slot: &mut [u8; ENCODED], children: &[Digest]) {
+    for child in 0..children.len() {
+        let at = SEPARATOR_LEN + child * DIGEST_LEN;
+        slot[at..at + DIGEST_LEN].copy_from_slice(&children[child]);
+    }
 }
 
 /// An internal hasher of the given arity over 32-byte children.
@@ -103,18 +118,17 @@ impl<const ARITY: usize, const ENCODED: usize> InternalLayerHasher<SEPARATOR_LEN
             assert!(ENCODED == SEPARATOR_LEN + ARITY * DIGEST_LEN);
         }
         let mut digests = vec![[0u8; DIGEST_LEN]; input.len().div_ceil(ARITY)];
-        hash_all(
-            separator,
-            &mut digests,
-            |vertex, slot: &mut [u8; ENCODED]| {
-                let start = vertex * ARITY;
-                let children = &input[start..input.len().min(start + ARITY)];
-                let own = SEPARATOR_LEN + children.len() * DIGEST_LEN;
-                slot[..SEPARATOR_LEN].copy_from_slice(&separator.for_node(vertex, children.len()));
-                slot[SEPARATOR_LEN..own].copy_from_slice(children.as_flattened());
-                slot[own..].fill(0);
-            },
-        );
+        // The closure owns a copy of the separator (see `hash_all`).
+        let separator = *separator;
+        hash_all(&separator, &mut digests, move |vertex| {
+            let start = vertex * ARITY;
+            let children = &input[start..core::cmp::min(input.len(), start + ARITY)];
+            // zero past the genuine children
+            let mut slot = [0u8; ENCODED];
+            slot[..SEPARATOR_LEN].copy_from_slice(&separator.for_node(vertex, children.len()));
+            write_children(&mut slot, children);
+            slot
+        });
         digests
     }
 }
@@ -169,9 +183,11 @@ impl<const SYMBOL: usize, const ENCODED: usize> crate::LeafRangeHasher<SEPARATOR
         const {
             assert!(ENCODED == SEPARATOR_LEN + SYMBOL);
         }
-        hash_all(separator, out, |leaf, slot: &mut [u8; ENCODED]| {
+        hash_all(separator, out, |leaf| {
+            let mut slot = [0u8; ENCODED];
             slot[..SEPARATOR_LEN].copy_from_slice(&separator.for_node(leaf, 1));
             slot[SEPARATOR_LEN..].copy_from_slice(&symbols[leaf]);
+            slot
         });
     }
 }
@@ -224,10 +240,12 @@ impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
         out: &mut [Digest],
     ) {
         assert!(symbols.len() == out.len() && salts.len() == out.len());
-        hash_all(separator, out, |leaf, slot: &mut [u8; ENCODED]| {
+        hash_all(separator, out, |leaf| {
+            let mut slot = [0u8; ENCODED];
             slot[..SEPARATOR_LEN].copy_from_slice(&separator.for_node(leaf, 1));
             slot[SEPARATOR_LEN..SEPARATOR_LEN + SALT].copy_from_slice(&salts[leaf]);
             slot[SEPARATOR_LEN + SALT..].copy_from_slice(&symbols[leaf]);
+            slot
         });
     }
 }
