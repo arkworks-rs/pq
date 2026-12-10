@@ -94,6 +94,10 @@ impl<'a, const SEP_LEN_BYTES: usize> Separator<'a, SEP_LEN_BYTES> {
     }
 
     #[inline]
+    #[allow(
+        clippy::expect_used,
+        reason = "placement validation rejects arities above 255, and a vertex has at most its arity's children"
+    )]
     pub fn for_node(&self, position: usize, count: usize) -> [u8; SEP_LEN_BYTES] {
         let index = self.index(position);
         let mut buf = self.buf;

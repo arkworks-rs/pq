@@ -1,4 +1,5 @@
 //! Authentication paths selected using native slices and vectors.
+#![allow(clippy::expect_used, reason = "deferred: see docs/PANIC_INVENTORY.md")]
 use crate::core::layer_backend::LayerBackend;
 use crate::tree::verify::is_valid_query;
 use crate::{LayerAdapter, LeafLayerHasher, PlacementOracle, Trapdoor};

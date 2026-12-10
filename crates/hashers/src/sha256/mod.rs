@@ -20,6 +20,7 @@ impl<const INPUT_BYTES: usize>
     for Sha256<INPUT_BYTES>
 {
     const PRIMITIVE_CALLS: usize = INPUT_BYTES / MESSAGE_BLOCK_BYTES + 1;
+    #[allow(clippy::unwrap_used, reason = "a chunks_exact(64) item always converts to [u8; 64]")]
     #[allow(clippy::chunks_exact_to_as_chunks, reason = "kept in the form the Lean extraction models")]
     fn compress(&self, input: &[u8; INPUT_BYTES]) -> [u8; DIGEST_BYTES] {
         // final block must be <= 55 bytes of data in order to
@@ -57,6 +58,7 @@ impl<const INPUT_BYTES: usize>
     for Sha256CompressionChain<INPUT_BYTES>
 {
     const PRIMITIVE_CALLS: usize = INPUT_BYTES / MESSAGE_BLOCK_BYTES;
+    #[allow(clippy::unwrap_used, reason = "a chunks_exact(64) item always converts to [u8; 64]")]
     #[allow(clippy::chunks_exact_to_as_chunks, clippy::manual_is_multiple_of, reason = "kept in the form the Lean extraction models")]
     fn compress(&self, input: &[u8; INPUT_BYTES]) -> [u8; DIGEST_BYTES] {
         // only positive multiples of 64 allowed
@@ -96,6 +98,7 @@ impl<const INPUT_BYTES: usize> BatchCompression<INPUT_BYTES, DIGEST_BYTES>
     for Sha256SharedPrefix<INPUT_BYTES>
 {
     const PRIMITIVE_CALLS: usize = INPUT_BYTES / MESSAGE_BLOCK_BYTES;
+    #[allow(clippy::unwrap_used, reason = "a chunks_exact(64) item always converts to [u8; 64]")]
     #[allow(clippy::chunks_exact_to_as_chunks, reason = "kept in the form the Lean extraction models")]
     fn compress(&self, input: &[u8; INPUT_BYTES]) -> [u8; DIGEST_BYTES] {
         // as for `Sha256`, plus room for the prefix block

@@ -1,4 +1,5 @@
 //! Commit-only measurements. See benches/README.md for timing boundaries.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "test and benchmark code")]
 use ark_hashers::{BatchCompression, Sha256};
 use ark_mc::{
     CommitOutput, Floorplan, InternalLayerHasher, LayerAdapter, LeafLayerHasher, Separator,

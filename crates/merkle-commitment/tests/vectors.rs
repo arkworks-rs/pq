@@ -4,6 +4,7 @@
 //! The `.hex` files under `tests/vectors/` were generated once by the ignored
 //! test `regenerate_vectors` and committed. They must never be regenerated to
 //! make a test pass: a mismatch means the hashed bytes changed.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "test and benchmark code")]
 
 use ark_hashers::{BatchCompression, Sha256};
 use ark_mc::hashers::blake3_byte_layout::{
