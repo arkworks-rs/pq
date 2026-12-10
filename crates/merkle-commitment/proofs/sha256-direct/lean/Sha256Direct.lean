@@ -10,3 +10,5 @@ import Sha256Direct.Verification.Models
 import Sha256Direct.Verification.OpenVerifySpec
 import Sha256Direct.Verification.OpenVerifyComplete
 import Sha256Direct.Verification.OpenVerify
+import Sha256Direct.Verification.HashClosure
+import Sha256Direct.Verification.OpenLoop
