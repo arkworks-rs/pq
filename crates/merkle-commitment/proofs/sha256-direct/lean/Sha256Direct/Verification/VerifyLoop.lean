@@ -164,7 +164,7 @@ theorem verify_levels_spec_inv {B Cap AK HK L : Type} {N : Std.Usize}
     simp [hd, full]
 
 /-- `verify_levels` with the backend hypotheses stated for all arguments: the
-shape of `CommitLoop.hash_levels_spec`. These universal hypotheses hold for a
+shape of `Commit.lean`'s `hash_levels_spec_bounded`. These universal hypotheses hold for a
 backend whose `reconstruct_parents` and `verify_cap` never fail (the Rust
 functions return `None`/`false` rather than panic); when the backend's Lean
 model can fail on extreme inputs, use `verify_levels_spec_inv` instead. -/

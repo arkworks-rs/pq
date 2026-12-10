@@ -21,10 +21,9 @@ width at least 1. Main theorem: `commit_proof.commit_spec`.
 2. `adapt_binary_eq`, `layer_len_spec`: the concrete backend on a whole layer
    is the pure `hashRange` (from `hash_layer_hashes_vertices`, `H = sha256Bytes`).
 3. `tree_commit_direct_spec`: discharges the hypotheses of
-   `commit_direct_spec_bounded`, a copy of `CommitLoop.commit_direct_spec`
-   whose `hhash`/`hout` are required only for widths `≤ len message` (the
-   unguarded ones are false for this backend: it overflows on layers of
-   length near `usize::MAX`).
+   `commit_direct_spec_bounded`, whose `hhash`/`hout` are required only for
+   widths `≤ len message` (unguarded ones would be false for this backend: it
+   overflows on layers of length near `usize::MAX`).
 4. `commit_spec.*`: the pure spec copied from the sha256-arity2 project;
    `production_layout_nodeInput`, `vertexInput_eq_nodeInput`,
    `hashDigests_eq_level`, `hashLevelsFrom_eq_up`: agreement with it.
@@ -283,11 +282,11 @@ theorem config_tree_spec (config : hashers.sha256_byte_layout.Sha256Config) (d :
 
 open ark_mc.commitloop
 
-/-- `CommitLoop.hash_levels_spec` with `hhash` and `hout` required only for
+/-- `hash_levels` with no carries: `hhash` and `hout` are required only for
 widths `w ≤ message_len` (the widths the loop reaches, since every arity is at
 least 1). The concrete SHA-256 backend panics on layers of length close to
 `usize::MAX` (`v·ARITY + ARITY` overflows), so the unguarded hypotheses are
-false for it. Proof copied from `CommitLoop.lean` with that invariant added. -/
+false for it. -/
 theorem hash_levels_spec_bounded {B AK HK L : Type} {N : Std.Usize}
     (inst : core_1.layer_backend.LayerBackend B AK HK L N) (backend : B)
     (levels : Slice (AK × HK)) (arities : Slice Std.Usize) (pfx : Array Std.U8 N)
@@ -422,7 +421,7 @@ theorem hash_levels_spec_bounded {B AK HK L : Type} {N : Std.Usize}
   · refine ⟨rfl, ?_, le_rfl, ?_, ?_, ?_⟩ <;> simp [hlayers, hlv0, Slice.len, hmsg, full,
       spec.hashLevels]
 
-/-- `CommitLoop.commit_direct_spec` with `hhash`, `hout` guarded by
+/-- `commit_direct` with no lower layers; `hhash`, `hout` guarded by
 `w ≤ len message` (see `hash_levels_spec_bounded`). `commit_direct` (through
 `commit_above` with no lower layers) in the no-carry case: the trapdoor layers are `spec.hashLevels` over the message,
 bottom first, and the commitment is the `TryFrom` image of the last (top) layer.
