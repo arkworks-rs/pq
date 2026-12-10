@@ -1,6 +1,9 @@
 import Sha256Direct.Verification.OpenVerifyComplete
 import Sha256Direct.Verification.OpenLoop
 import Sha256Direct.Verification.Siblings
+import Sha256Direct.Verification.Query
+import Sha256Direct.Verification.Cap
+import Sha256Direct.Verification.VerifyLoop
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
 open RustM ControlFlow Error
@@ -290,5 +293,78 @@ theorem open_direct_at_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResultInfallibleE.from_residual,
       core.convert.From.Blanket, WP.spec_ok]
     rfl
+
+/-- What `open` returns on the SHA-256 tree of family F, for a message of
+`2^d` digests, any trapdoor and any query: `Err(InvalidQuery)` for an invalid
+query, else `Err(Trapdoor)` for a trapdoor not shaped like a commitment's, else
+the specification's opening (`ov_spec.open`) with one salt per index. -/
+def OpenResult (d : Nat) (msg : alloc.vec.Vec Digest) (trapdoor : tree.output.Trapdoor Unit Layer)
+    (q : Slice Std.Usize)
+    (r : core.result.Result (tree.open.Opening (alloc.vec.Vec Digest) Unit Layer) tree.tree.TreeError) :
+    Prop :=
+  if ov_spec.validQuery (q.val.map (·.val)) (2 ^ d) = true then
+    if ov_openloop.trapdoorOk trapdoor.layers.val d then
+      ∃ o, r = .Ok o ∧
+        o.values.val = (ov_spec.open (trapdoor.layers.val.map layerVal) msg.val (q.val.map (·.val))).1 ∧
+        o.salts.val.length = q.val.length ∧
+        o.coset.val.map layerVal =
+          (ov_spec.open (trapdoor.layers.val.map layerVal) msg.val (q.val.map (·.val))).2
+    else r = .Err .Trapdoor
+  else r = .Err .InvalidQuery
+
+theorem open_direct_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
+    (har : t.arities.val = List.replicate d 2#usize) (hca : t.carry_allowed.val.length = d)
+    (hcap : 1 ≤ t.cap_width.val) (hmax : t.max_message_len.val = Std.Usize.max)
+    (msg : alloc.vec.Vec Digest) (hmsg : msg.val.length = 2 ^ d)
+    (trapdoor : tree.output.Trapdoor Unit Layer) (q : Slice Std.Usize) :
+    tree.open.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.open_direct
+      CInst DClone MHInst IntoInst t msg trapdoor q ⦃ r => OpenResult d msg trapdoor q r ⦄ := by
+  unfold tree.open.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.open_direct
+  simp only [alloc.vec.Vec.len, rust_primitives.sequence.seq_len, bind_tc_ok]
+  have hlen : (Slice.len msg).val = 2 ^ d := by simp [Slice.len, hmsg]
+  rw [eq_ok_of_spec (ov_query.is_valid_query_spec q (Slice.len msg))]
+  simp only [bind_tc_ok, hlen]
+  unfold OpenResult
+  by_cases hq : ov_spec.validQuery (q.val.map (·.val)) (2 ^ d) = true
+  · simp only [hq, if_true, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+      rust_primitives.sequence.seq_to_slice, bind_tc_ok]
+    have hin : ∀ i ∈ q.val, i.val < (msg : Slice Digest).val.length := by
+      intro i hi
+      have := ov_complete.validQuery_mem_lt hq i.val (List.mem_map_of_mem hi)
+      simpa [hmsg] using this
+    step with ov_query.queried_values_spec msg q hin as ⟨ values, hv ⟩
+    simp only [IntoInst, core.convert.Into.Blanket, core.convert.Into.Blanket.into,
+      Layer.Insts.CoreConvertFromVecArrayU832.from, bind_tc_ok]
+    apply WP.spec_mono (open_direct_at_spec t d hd har hca hcap hmax msg hmsg values trapdoor q hq
+      (by rw [hv]; simp))
+    intro r hr
+    have hL : ov_openloop.trapdoorOk trapdoor.layers.val d → (trapdoor.layers.val.map layerVal).length = d :=
+      fun h => by simpa using h.1
+    split
+    · rename_i hok
+      rw [if_pos hok] at hr
+      obtain ⟨o, h1, h2, h3, h4⟩ := hr
+      refine ⟨o, h1, ?_, h3, ?_⟩
+      · rw [h2, hv]; simp [ov_spec.open]
+      · rw [h4]; simp only [ov_spec.open, hL hok]
+    · rename_i hok
+      rw [if_neg hok] at hr; exact hr
+  · simp only [Bool.not_eq_true] at hq
+    simp only [hq, Bool.false_eq_true, if_false, WP.spec_ok]
+
+/-- **`open`.** `extraction::direct::open` on a config of family F (as in
+`commit_proof.commit_spec`), a message of `2^d` digests, any trapdoor and any
+query returns what `OpenResult` says. -/
+theorem open_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat) (hd : 1 ≤ d)
+    (hfp : config.floorplan.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary))
+    (hcap : 1 ≤ config.cap_width.val)
+    (msg : alloc.vec.Vec Digest) (hmsg : msg.val.length = 2 ^ d)
+    (trapdoor : tree.output.Trapdoor Unit Layer) (query : Slice Std.Usize) :
+    extraction.direct.open config msg trapdoor query ⦃ r => OpenResult d msg trapdoor query r ⦄ := by
+  unfold extraction.direct.open
+  step with config_tree_spec config d hd hfp as ⟨ t, r, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
+  simp only [hr, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok]
+  exact open_direct_spec t d hd har hca (hcw ▸ hcap) htmax msg hmsg trapdoor query
 
 end ark_mc.ov_main
