@@ -416,4 +416,23 @@ theorem verifyFold_eq (H : List Std.U8 → Digest) (ids : List Std.U8) (n : Nat)
       rw [ih a b c' (by rw [h2]; simp at hw ⊢; rw [hw, Nat.pow_succ]; simp), h2]
       cases a; rfl
 
+/-- Layers with the lengths `commit` produces pass the trapdoor check. -/
+theorem trapdoorOk_of_commit (H : List Std.U8 → Digest) (ids : List Std.U8) (d : Nat)
+    (msg : List Digest) (hmsg : msg.length = 2 ^ d) (Ls : List Layer)
+    (hL : Ls.map layerVal = (commit_spec.commit H ids d msg).1) :
+    ov_openloop.trapdoorOk Ls d := by
+  have hlen : Ls.length = d := by
+    have := congrArg List.length hL
+    rw [List.length_map, ov_complete.commit_layers_length] at this; exact this
+  refine ⟨hlen, fun j hj => ?_⟩
+  have hk : d - 1 - j < Ls.length := by omega
+  rw [List.getElem?_eq_getElem hk]
+  simp only [Option.map_some, Option.some.injEq]
+  have hk' : d - 1 - j < (commit_spec.commit H ids d msg).1.length := by
+    rw [ov_complete.commit_layers_length]; omega
+  have := ov_complete.commit_layer_length H ids d msg hmsg (d - 1 - j) hk'
+  have hx : layerVal Ls[d - 1 - j] = (commit_spec.commit H ids d msg).1[d - 1 - j] := by
+    simp only [← hL, List.getElem_map]
+  rw [hx, this]; congr 1; omega
+
 end ark_mc.ov_main
