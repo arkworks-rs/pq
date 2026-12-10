@@ -1,3 +1,7 @@
+// The message length and vertex index are written as `as u64` below; that is
+// lossless only while `usize` is at most 64 bits wide.
+const _: () = assert!(usize::BITS <= 64);
+
 // Note: if λ = 128 bits == 16 bytes, then 2λ bytes = 32 bytes etc.
 /// The byte length of a separator for a security parameter measured in bytes.
 pub const fn separator_len_bytes(lambda_bytes: usize) -> usize {
