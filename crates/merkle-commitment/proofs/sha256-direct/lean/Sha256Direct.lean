@@ -3,3 +3,4 @@ import Sha256Direct.Verification.ProofObligations
 import Sha256Direct.Verification.Placement
 import Sha256Direct.Verification.CommitLoop
 import Sha256Direct.Verification.Shape
+import Sha256Direct.Verification.Separator
