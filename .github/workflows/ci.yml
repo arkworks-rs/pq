@@ -53,8 +53,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # x86-64 and aarch64, so both hardware kernels run.
-        os: [ubuntu-latest, macos-latest]
+        # Every feature set on x86-64 with both toolchains.
+        os: [ubuntu-latest]
         toolchain: ["1.89", stable]
         features:
           - ""
@@ -64,6 +64,15 @@ jobs:
           - sha256,blake3,hardware
           - sha256,blake3,parallel
           - sha256,blake3,hardware,parallel
+        # Two jobs on aarch64, so the ARM hardware kernels run: macOS runners
+        # are scarce, and a larger macOS matrix was left queued and cancelled.
+        include:
+          - os: macos-latest
+            toolchain: stable
+            features: ""
+          - os: macos-latest
+            toolchain: stable
+            features: sha256,blake3,hardware,parallel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
