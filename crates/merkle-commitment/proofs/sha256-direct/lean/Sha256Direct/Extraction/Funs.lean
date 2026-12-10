@@ -868,7 +868,7 @@ def core_1.separator.Separator.index
     Slice.index_usize indices i
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::for_node]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 96:4-107:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 96:4-110:5
     Visibility: public -/
 def core_1.separator.Separator.for_node
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -889,7 +889,7 @@ def core_1.separator.Separator.for_node
   let s2 ← core.slice.Slice.copy_from_slice core.U8.Insts.CoreMarkerCopy s s1
   let r ← core.U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from count
   let o ← core.result.Result.ok r
-  let count1 ← core.option.Option.expect o (toStr "validated arity")
+  let count1 ← core.option.Option.unwrap o
   let buf := index_mut_back s2
   Array.update buf i count1
 
@@ -1976,7 +1976,7 @@ def
 }
 
 /-- [ark_mc::hashers::sha256_byte_layout::collection::{impl ark_mc::core#1::layer_backend::LayerBackend<ark_mc::hashers::sha256_byte_layout::collection::AdapterKey, ark_mc::hashers::sha256_byte_layout::collection::HasherKey, ark_mc::hashers::sha256_byte_layout::collection::Layer, 83usize> for ark_mc::hashers::sha256_byte_layout::collection::Collection}::adapt_and_hash_range]:
-    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 281:12-287:13
+    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 285:12-291:13
     Visibility: public -/
 def
   hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.adapt_and_hash_range
@@ -1998,9 +1998,7 @@ def
         2#usize 147#usize)
         SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput
         self adapter self.binary input separator
-    let v ←
-      core.option.Option.expect o (toStr
-        "well-formed layer reaches its adapter and hasher")
+    let v ← core.option.Option.unwrap o
     core.convert.Into.Blanket.into
       hashers.sha256_byte_layout.collection.Layer.Insts.CoreConvertFromVecArrayU832
       v
@@ -2011,9 +2009,7 @@ def
         4#usize 211#usize)
         SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput
         self adapter self.quaternary input separator
-    let v ←
-      core.option.Option.expect o (toStr
-        "well-formed layer reaches its adapter and hasher")
+    let v ← core.option.Option.unwrap o
     core.convert.Into.Blanket.into
       hashers.sha256_byte_layout.collection.Layer.Insts.CoreConvertFromVecArrayU832
       v
@@ -2024,9 +2020,7 @@ def
         8#usize 339#usize)
         SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput
         self adapter self.octal input separator
-    let v ←
-      core.option.Option.expect o (toStr
-        "well-formed layer reaches its adapter and hasher")
+    let v ← core.option.Option.unwrap o
     core.convert.Into.Blanket.into
       hashers.sha256_byte_layout.collection.Layer.Insts.CoreConvertFromVecArrayU832
       v
@@ -3207,7 +3201,7 @@ def tree.open.select_siblings_loop1
     (selected, s)
 
 /-- [ark_mc::tree::open::select_siblings]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 16:0-70:1
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 16:0-74:1
     Visibility: public -/
 def tree.open.select_siblings
   {T : Type} {U : Type} (corecloneCloneInst : core.clone.Clone T)
@@ -3244,9 +3238,7 @@ def tree.open.select_siblings
   then
     if remainder > 0#usize
     then
-      let input1 ←
-        core.option.Option.expect carry_input (toStr
-          "validated carry preserves the alphabet")
+      let input1 ← core.option.Option.unwrap carry_input
       let next ← alloc.slice.Slice.to_vec corecloneCloneInst1 digests
       let i5 ← width - remainder
       let s ←
@@ -3606,7 +3598,7 @@ def hashers.sha256_byte_layout.collection.HasherKey.Insts.CoreMarkerCopy :
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::collection::{impl ark_mc::core#1::layer_backend::LayerBackend<ark_mc::hashers::sha256_byte_layout::collection::AdapterKey, ark_mc::hashers::sha256_byte_layout::collection::HasherKey, ark_mc::hashers::sha256_byte_layout::collection::Layer, 83usize> for ark_mc::hashers::sha256_byte_layout::collection::Collection}]
-    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 244:8-288:9 -/
+    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 244:8-292:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
@@ -3862,7 +3854,7 @@ def extraction.direct.commit
       tree.tree.TreeError) residual
 
 /-- [ark_mc::tree::open::queried_values]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 195:4-198:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 199:4-202:5 -/
 @[rust_loop_body]
 def tree.open.queried_values_loop.body
   {T : Type} (corecloneCloneInst : core.clone.Clone T) (message : Slice T)
@@ -3881,7 +3873,7 @@ def tree.open.queried_values_loop.body
   else ok (done values)
 
 /-- [ark_mc::tree::open::queried_values]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 195:4-198:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 199:4-202:5 -/
 @[rust_loop]
 def tree.open.queried_values_loop
   {T : Type} (corecloneCloneInst : core.clone.Clone T) (message : Slice T)
@@ -3894,7 +3886,7 @@ def tree.open.queried_values_loop
     (values, j)
 
 /-- [ark_mc::tree::open::queried_values]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 192:0-200:1 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 196:0-204:1 -/
 def tree.open.queried_values
   {T : Type} (corecloneCloneInst : core.clone.Clone T) (message : Slice T)
   (q : Slice Std.Usize) :
@@ -3905,7 +3897,7 @@ def tree.open.queried_values
   tree.open.queried_values_loop corecloneCloneInst message q values 0#usize
 
 /-- [ark_mc::tree::open::collect_coset]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 235:4-243:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 239:4-247:5 -/
 @[rust_loop_body]
 def tree.open.collect_coset_loop.body
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3943,7 +3935,7 @@ def tree.open.collect_coset_loop.body
   else ok (done coset)
 
 /-- [ark_mc::tree::open::collect_coset]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 235:4-243:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 239:4-247:5 -/
 @[rust_loop]
 def tree.open.collect_coset_loop
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3963,7 +3955,7 @@ def tree.open.collect_coset_loop
     (coset, carried, tracked, j)
 
 /-- [ark_mc::tree::open::collect_coset]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 222:0-245:1 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 226:0-249:1 -/
 def tree.open.collect_coset
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -3980,7 +3972,7 @@ def tree.open.collect_coset
     arities message layers flags d coset core.option.Option.None tracked d
 
 /-- [ark_mc::tree::open::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::coset]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 88:4-96:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 92:4-100:5 -/
 def tree.open.Tree.coset
   {B : Type} {Leaf : Type} {P : Type} {Clause0_AdapterKey : Type}
   {Clause0_HasherKey : Type} {Clause0_Layer : Type} {N : Std.Usize}
@@ -3997,7 +3989,7 @@ def tree.open.Tree.coset
     self.layer_backend s message layers flags q
 
 /-- [ark_mc::tree::open::check_layer_lengths]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 212:4-214:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 216:4-218:5 -/
 @[rust_loop_body]
 def tree.open.check_layer_lengths_loop.body
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -4021,7 +4013,7 @@ def tree.open.check_layer_lengths_loop.body
   else ok (done j)
 
 /-- [ark_mc::tree::open::check_layer_lengths]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 212:4-214:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 216:4-218:5 -/
 @[rust_loop]
 def tree.open.check_layer_lengths_loop
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -4037,7 +4029,7 @@ def tree.open.check_layer_lengths_loop
     j
 
 /-- [ark_mc::tree::open::check_layer_lengths]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 202:0-220:1 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 206:0-224:1 -/
 def tree.open.check_layer_lengths
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -4059,7 +4051,7 @@ def tree.open.check_layer_lengths
     else ok (core.result.Result.Err tree.tree.TreeError.Trapdoor)
 
 /-- [ark_mc::tree::open::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::check_trapdoor]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 77:4-85:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 81:4-89:5 -/
 def tree.open.Tree.check_trapdoor
   {B : Type} {Leaf : Type} {P : Type} {Clause0_AdapterKey : Type}
   {Clause0_HasherKey : Type} {Clause0_Layer : Type} {N : Std.Usize}
@@ -4079,7 +4071,7 @@ def tree.open.Tree.check_trapdoor
     self.layer_backend layers s
 
 /-- [ark_mc::tree::open::{ark_mc::tree::tree::Tree<'a, B, ark_mc::core#1::leaf_layer::DirectLeafLayer<alloc::vec::Vec<T>>, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::open_direct_at]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 122:4-146:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 126:4-150:5
     Visibility: public -/
 def
   tree.open.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.open_direct_at
@@ -4139,7 +4131,7 @@ def
       (core.convert.From.Blanket tree.tree.TreeError) residual
 
 /-- [ark_mc::tree::open::{ark_mc::tree::tree::Tree<'a, B, ark_mc::core#1::leaf_layer::DirectLeafLayer<alloc::vec::Vec<T>>, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::open_direct]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 105:4-117:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 109:4-121:5
     Visibility: public -/
 def
   tree.open.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.open_direct

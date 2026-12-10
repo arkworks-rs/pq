@@ -619,7 +619,7 @@ theorem adapt_binary_eq (c : Collection) (a : AdapterKey) (x : Layer) (w : Std.U
     show (sep.buf.val.take 74 ++ spec.le 8 _ ++ spec.le 1 _).take 64 = _
     rw [List.append_assoc, List.take_append_of_le_length (by simp [hb]), List.take_take]
     rfl
-  simp only [core.option.Option.expect, core.convert.Into.Blanket.into,
+  simp only [core.option.Option.unwrap, core.convert.Into.Blanket.into,
     Layer.Insts.CoreConvertFromVecArrayU832.from, bind_tc_ok, WP.spec_ok]
   simp only [hashRange, layerVal]
   congr 1

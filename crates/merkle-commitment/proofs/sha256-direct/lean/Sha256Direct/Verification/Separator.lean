@@ -369,7 +369,7 @@ theorem prefix_spec (S : Std.Usize) {T : Std.Usize} (pid sid : Array Std.U8 T)
 
 /-- `Separator::for_node`: the vertex index (8 bytes, little endian) and the child count
 (1 byte) written at `p = SEP_LEN_BYTES - 9`, the last nine bytes. Needs `SEP_LEN_BYTES ≥ 9`,
-`Separator::index` to succeed, and `count < 256` (otherwise `expect` panics). -/
+`Separator::index` to succeed, and `count < 256` (otherwise `unwrap` panics). -/
 theorem for_node_spec {S : Std.Usize} (sep : core_1.separator.Separator S)
     (position count : Std.Usize) (hS : 9 ≤ S.val) (hidx : indexPre sep position.val)
     (hc : count.val < 256) :
@@ -388,7 +388,7 @@ theorem for_node_spec {S : Std.Usize} (sep : core_1.separator.Separator S)
   step with copy_from_slice_u8_spec as ⟨ s2, hs2 ⟩
   obtain ⟨b, hb, htry⟩ := u8_try_from_usize_ok count hc
   rw [htry]
-  simp only [bind_tc_ok, CoreModels.core.result.Result.ok, CoreModels.core.option.Option.expect]
+  simp only [bind_tc_ok, CoreModels.core.result.Result.ok, CoreModels.core.option.Option.unwrap]
   have hb2 : (back s2).val =
       sep.buf.val.take p.val ++ le 8 (indexVal sep position.val) ++ sep.buf.val.drop i.val := by
     rw [hback _ (by simp [hs2, hs1, Array.to_slice, ha, le_length]; omega)]

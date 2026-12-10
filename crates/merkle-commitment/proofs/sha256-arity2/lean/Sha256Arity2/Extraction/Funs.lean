@@ -142,7 +142,7 @@ def core_1.separator.Separator.index
     Slice.index_usize indices i
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::for_node]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 96:4-107:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 96:4-110:5
     Visibility: public -/
 def core_1.separator.Separator.for_node
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -163,7 +163,7 @@ def core_1.separator.Separator.for_node
   let s2 ← core.slice.Slice.copy_from_slice core.U8.Insts.CoreMarkerCopy s s1
   let r ← core.U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from count
   let o ← core.result.Result.ok r
-  let count1 ← core.option.Option.expect o (toStr "validated arity")
+  let count1 ← core.option.Option.unwrap o
   let buf := index_mut_back s2
   Array.update buf i count1
 
@@ -1078,7 +1078,7 @@ def tree.open.select_siblings_loop1
     (selected, s)
 
 /-- [ark_mc::tree::open::select_siblings]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 16:0-70:1
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 16:0-74:1
     Visibility: public -/
 def tree.open.select_siblings
   {T : Type} {U : Type} (corecloneCloneInst : core.clone.Clone T)
@@ -1115,9 +1115,7 @@ def tree.open.select_siblings
   then
     if remainder > 0#usize
     then
-      let input1 ←
-        core.option.Option.expect carry_input (toStr
-          "validated carry preserves the alphabet")
+      let input1 ← core.option.Option.unwrap carry_input
       let next ← alloc.slice.Slice.to_vec corecloneCloneInst1 digests
       let i5 ← width - remainder
       let s ←

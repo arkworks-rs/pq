@@ -59,7 +59,11 @@ pub fn select_siblings<T: Clone, U: Clone>(
         s += 1;
     }
     let carried = if carry && remainder > 0 {
-        let input = carry_input.expect("validated carry preserves the alphabet");
+        // A validated carry preserves the alphabet. `unwrap` rather than
+        // `expect`: a message string becomes Aeneas's `toStr`, whose length
+        // proof uses `native_decide`.
+        #[allow(clippy::unwrap_used, reason = "validated carry preserves the alphabet")]
+        let input = carry_input.unwrap();
         let mut next = digests.to_vec();
         next.extend_from_slice(&input[width - remainder..]);
         Some(next)
