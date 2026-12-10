@@ -204,8 +204,8 @@ collision-resistant hash.
 | Extractability, multi-extractability | random oracle | The extractor rebuilds the message from the list of hash queries the adversary made. A collision-resistant hash gives it nothing to read, so this cannot follow from collision resistance. |
 | Hiding (salted trees) | random oracle | Each leaf is the hash of its symbol with a secret salt. Its digest looks uniformly random only if the hash behaves like a random function, which is more than collision resistance gives. |
 | Equivocation (salted trees) | programmable random oracle | The simulator must choose hash answers. Without that it is false (proved). |
- On the Rust side, the portable SHA-256
-compression function is proved equal to fips-180-4-lean (see above). The proof
+
+**What is proved about the Rust code.** The portable SHA-256 compression function is proved equal to fips-180-4-lean (see above). The proof
 that extracted Rust code equals the specification is in progress on branch
 `extract-sha256-arity2`; its unproved steps are not counted on this branch,
 where `proofs/SORRY_BUDGET` is 0 because no Lean proof of this crate is on
