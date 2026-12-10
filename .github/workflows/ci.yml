@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # `cargo fmt --check` is not run: the tree is not rustfmt-formatted at the
+  # time this workflow was added, and reformatting it would conflict with
+  # open work.
+
+  clippy:
+    name: clippy (${{ matrix.package }}, ${{ matrix.features || 'no features' }})
+    runs-on: ubuntu-latest
+    # ark-mc has two `manual_is_multiple_of` warnings in src/core/placement.rs,
+    # which is being rewritten on another branch; until that lands its clippy
+    # jobs may fail without failing the workflow.
+    continue-on-error: ${{ matrix.package == 'ark-mc' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [ark-mc]
+        features:
+          - ""
+          - sha256
+          - blake3
+          - sha256,blake3
+          - sha256,blake3,hardware
+          - sha256,blake3,parallel
+          - sha256,blake3,hardware,parallel
+        include:
+          - package: ark-hashers
+            features: ""
+          - package: ark-hardware
+            features: sha256,blake3,std
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo clippy --locked --all-targets -p ${{ matrix.package }} ${{ matrix.features && format('--features {0}', matrix.features) || '' }} -- -D warnings
+
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.toolchain }}, ${{ matrix.features || 'no features' }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # x86-64 and aarch64, so both hardware kernels run.
+        os: [ubuntu-latest, macos-latest]
+        toolchain: ["1.89", stable]
+        features:
+          - ""
+          - sha256
+          - blake3
+          - sha256,blake3
+          - sha256,blake3,hardware
+          - sha256,blake3,parallel
+          - sha256,blake3,hardware,parallel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+      - run: cargo test --locked --no-fail-fast --workspace ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
+
+  no_std:
+    name: no_std (${{ matrix.features || 'no features' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features: ["", "sha256,blake3"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabihf
+      - run: cargo build --locked -p ark-mc -p ark-hashers --target thumbv7em-none-eabihf ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo doc --locked --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  sorry-budget:
+    name: Lean sorry budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The number of `sorry`s in Lean proofs may only go down
+        run: |
+          budget=$(cat crates/merkle-commitment/proofs/SORRY_BUDGET)
+          count=$(grep -rnw sorry --include='*.lean' crates/*/proofs | grep -v '/.lake/' | wc -l)
+          echo "sorry count: $count (budget $budget)"
+          test "$count" -le "$budget"

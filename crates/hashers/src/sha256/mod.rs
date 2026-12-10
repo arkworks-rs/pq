@@ -20,6 +20,7 @@ impl<const INPUT_BYTES: usize>
     for Sha256<INPUT_BYTES>
 {
     const PRIMITIVE_CALLS: usize = INPUT_BYTES / MESSAGE_BLOCK_BYTES + 1;
+    #[allow(clippy::chunks_exact_to_as_chunks, reason = "kept in the form the Lean extraction models")]
     fn compress(&self, input: &[u8; INPUT_BYTES]) -> [u8; DIGEST_BYTES] {
         // final block must be <= 55 bytes of data in order to
         // fit marker 0x80 (FIPS 180-4 §5.1.1) and 8 bytes indicating len
@@ -56,6 +57,7 @@ impl<const INPUT_BYTES: usize>
     for Sha256CompressionChain<INPUT_BYTES>
 {
     const PRIMITIVE_CALLS: usize = INPUT_BYTES / MESSAGE_BLOCK_BYTES;
+    #[allow(clippy::chunks_exact_to_as_chunks, clippy::manual_is_multiple_of, reason = "kept in the form the Lean extraction models")]
     fn compress(&self, input: &[u8; INPUT_BYTES]) -> [u8; DIGEST_BYTES] {
         // only positive multiples of 64 allowed
         const { assert!(INPUT_BYTES != 0 && INPUT_BYTES % MESSAGE_BLOCK_BYTES == 0) };
@@ -94,6 +96,7 @@ impl<const INPUT_BYTES: usize> BatchCompression<INPUT_BYTES, DIGEST_BYTES>
     for Sha256SharedPrefix<INPUT_BYTES>
 {
     const PRIMITIVE_CALLS: usize = INPUT_BYTES / MESSAGE_BLOCK_BYTES;
+    #[allow(clippy::chunks_exact_to_as_chunks, reason = "kept in the form the Lean extraction models")]
     fn compress(&self, input: &[u8; INPUT_BYTES]) -> [u8; DIGEST_BYTES] {
         // as for `Sha256`, plus room for the prefix block
         const {
@@ -159,6 +162,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::chunks_exact_to_as_chunks, reason = "kept in the form the Lean extraction models")]
     fn sanity_sha256_chain() {
         let input: [u8; 128] = core::array::from_fn(|index| index as u8);
         let mut state = INITIAL_HASH_VALUE;

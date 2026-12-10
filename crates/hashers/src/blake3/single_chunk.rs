@@ -80,6 +80,7 @@ pub(crate) fn compress(cv: &[u32; 8], block: &[u8; 64], block_len: u32, flags: u
 
 /// The root chaining value of the single chunk `input` under `key`, in the
 /// mode `mode_flags` selects.
+#[allow(clippy::manual_memcpy, reason = "kept in the form the Lean extraction models")]
 pub(crate) fn chunk(key: &[u32; 8], mode_flags: u32, input: &[u8]) -> [u32; 8] {
     assert!(input.len() <= MAX_INPUT, "input exceeds one chunk");
     // An empty input is one empty block.

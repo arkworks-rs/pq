@@ -94,6 +94,7 @@ pub(crate) fn final_block(
     block
 }
 
+#[allow(clippy::chunks_exact_to_as_chunks, reason = "kept in the form the Lean extraction models")]
 pub(crate) fn digest_bytes_from_hash_value(
     hash_value: [u32; 8],
 ) -> [u8; DIGEST_BYTES] {
