@@ -9,6 +9,9 @@ pub mod core;
 mod tests;
 mod macros; // not pub bc already using "macro_export"
 pub mod hashers;
+#[cfg(feature = "sha256")]
+#[doc(hidden)]
+pub mod extraction;
 pub mod tree;
 
 pub use self::core::layer_backend::{CapVerifier, LayerBackend};

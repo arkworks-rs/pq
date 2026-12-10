@@ -27,18 +27,10 @@ impl<const INPUT_BYTES: usize>
         // setup
         let mut state = INITIAL_HASH_VALUE;
         // compress the full blocks
-        let mut full_blocks = input.chunks_exact(
-            MESSAGE_BLOCK_BYTES
-        );
-        for block in &mut full_blocks {
-            fips_180_4::compress_block(
-                &mut state,
-                block.try_into().unwrap()
-            );
-        }
+        fips_180_4::compress_whole_blocks(&mut state, input, 0);
         // do the FIPS 180-4 final block stuff
         let final_block = fips_180_4::final_block(
-            full_blocks.remainder(), 
+            fips_180_4::after_whole_blocks(input),
             INPUT_BYTES,
         );
         // compress one last time
@@ -60,14 +52,7 @@ impl<const INPUT_BYTES: usize>
         // only positive multiples of 64 allowed
         const { assert!(INPUT_BYTES != 0 && INPUT_BYTES % MESSAGE_BLOCK_BYTES == 0) };
         let mut state = INITIAL_HASH_VALUE;
-        for block in input.chunks_exact(
-            MESSAGE_BLOCK_BYTES
-        ) {
-            fips_180_4::compress_block(
-                &mut state,
-                block.try_into().unwrap()
-            );
-        }
+        fips_180_4::compress_whole_blocks(&mut state, input, 0);
         fips_180_4::digest_bytes_from_hash_value(state)
     }
 }
@@ -101,11 +86,9 @@ impl<const INPUT_BYTES: usize> BatchCompression<INPUT_BYTES, DIGEST_BYTES>
         };
         assert!(input[..MESSAGE_BLOCK_BYTES] == self.prefix, "input does not begin with the prefix");
         let mut state = self.state;
-        let mut full_blocks = input[MESSAGE_BLOCK_BYTES..].chunks_exact(MESSAGE_BLOCK_BYTES);
-        for block in &mut full_blocks {
-            fips_180_4::compress_block(&mut state, block.try_into().unwrap());
-        }
-        let final_block = fips_180_4::final_block(full_blocks.remainder(), INPUT_BYTES);
+        // the prefix block is already in `state`
+        fips_180_4::compress_whole_blocks(&mut state, input, 1);
+        let final_block = fips_180_4::final_block(fips_180_4::after_whole_blocks(input), INPUT_BYTES);
         fips_180_4::compress_block(&mut state, &final_block);
         fips_180_4::digest_bytes_from_hash_value(state)
     }

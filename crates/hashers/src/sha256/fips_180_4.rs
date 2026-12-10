@@ -77,6 +77,28 @@ pub(crate) fn compress_block(
     }
 }
 
+// Compress the whole 64-byte blocks `first, first + 1, ...` of `input` into
+// `state`, in order. Indexed rather than `chunks_exact` + `try_into`, whose
+// Lean models the hax/Aeneas extraction lacks.
+pub(crate) fn compress_whole_blocks(
+    state: &mut [u32; 8],
+    input: &[u8],
+    first: usize,
+) {
+    let mut block = [0u8; MESSAGE_BLOCK_BYTES];
+    for index in first..input.len() / MESSAGE_BLOCK_BYTES {
+        block.copy_from_slice(
+            &input[index * MESSAGE_BLOCK_BYTES..(index + 1) * MESSAGE_BLOCK_BYTES],
+        );
+        compress_block(state, &block);
+    }
+}
+
+// the bytes of `input` after its last whole 64-byte block
+pub(crate) fn after_whole_blocks(input: &[u8]) -> &[u8] {
+    &input[input.len() / MESSAGE_BLOCK_BYTES * MESSAGE_BLOCK_BYTES..]
+}
+
 // the padded last block: message tail, the 0x80 bit, then the length in bits
 pub(crate) fn final_block(
     message_tail: &[u8],
@@ -98,8 +120,8 @@ pub(crate) fn digest_bytes_from_hash_value(
     hash_value: [u32; 8],
 ) -> [u8; DIGEST_BYTES] {
     let mut digest = [0; DIGEST_BYTES];
-    for (word, output) in hash_value.into_iter().zip(digest.chunks_exact_mut(4)) {
-        output.copy_from_slice(&word.to_be_bytes());
+    for index in 0..8 {
+        digest[4 * index..4 * index + 4].copy_from_slice(&hash_value[index].to_be_bytes());
     }
     digest
 }

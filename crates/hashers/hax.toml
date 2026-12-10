@@ -16,3 +16,13 @@ include = ["ark_hashers::sha256::fips_180_4::compress_block"]
 [scenario.blake3-single-chunk]
 backend = "lean"
 include = ["ark_hashers::blake3::single_chunk::compress", "ark_hashers::blake3::single_chunk::chunk"]
+
+# The portable SHA-256 constructions (`Sha256`, `Sha256CompressionChain`,
+# `Sha256SharedPrefix`) and the FIPS 180-4 block function they call. ark-mc's
+# `sha256-arity2` scenario imports this package: Charon only sees optimized
+# MIR for dependencies, which Aeneas does not translate, so ark-mc keeps these
+# items opaque and its Lean project links them to this extraction.
+[scenario.sha256-portable]
+backend = "lean"
+include = ["ark_hashers::sha256"]
+charon-args = ["--exclude", "ark_hashers::sha256::{impl core::fmt::Debug for _}"]
