@@ -424,13 +424,15 @@ fn random_openings_do_not_panic() {
 /// BLAKE3 writes the vertex index in 7 bytes and asserts it fits. A claimed
 /// length above 2^56 passes placement validation on a deep enough tree, so a
 /// verifier must reject such an opening, not panic. Found by this plan's
-/// package B; the shapes below reach the assert.
+/// package B; before the fix the shapes below reached the assert.
 #[test]
 fn blake3_verify_does_not_panic_on_indices_above_2_pow_56() {
     let config = Blake3HidingConfig::arity2(&PID, &SID, 60, 1, B3Leaf::default());
     let tree = config.tree().unwrap();
     let len = 1usize << 57;
-    assert!(tree.is_valid_placement(len));
+    // The shape alone admits this length; the tree's 2^56 limit refuses it.
+    assert!(ark_mc::tree::valid_placement(1, &[2; 60], &[false; 60], len));
+    assert!(!tree.is_valid_placement(len));
     let o = ark_mc::Opening::<Vec<Digest28>, [u8; 8], collection28::Layer> {
         values: vec![[0; 28]],
         salts: vec![[0; 8]],
@@ -447,4 +449,18 @@ fn blake3_verify_does_not_panic_on_indices_above_2_pow_56() {
         coset: (0..62).map(|_| collection28::Layer::Digests(vec![[0; 28]])).collect(),
     };
     assert!(!tree.verify_direct(&vec![[0u8; 28]], len, &[1usize << 57], &o));
+}
+
+/// The BLAKE3 limit is exactly 2^56 symbols: a length of 2^56 still passes
+/// placement (its largest index, 2^56 - 1, fits in 7 bytes); 2^56 + 1 does not.
+#[test]
+fn blake3_trees_accept_up_to_2_pow_56_symbols() {
+    let config = Blake3Config::arity2(&PID, &SID, 60, 1);
+    let tree = config.tree().unwrap();
+    assert_eq!(tree.max_message_len() as u64, 1u64 << 56);
+    assert!(tree.is_valid_placement(1 << 56));
+    assert!(!tree.is_valid_placement((1 << 56) + 1));
+    // SHA-256 trees write the index in 8 bytes and keep no extra limit.
+    let config = Sha256Config::arity2(&PID, &SID, 60, 1);
+    assert_eq!(config.tree().unwrap().max_message_len(), usize::MAX);
 }

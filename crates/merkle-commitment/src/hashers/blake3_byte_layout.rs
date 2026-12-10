@@ -42,6 +42,14 @@ pub const SEPARATOR_LEN: usize = crate::separator_len_bytes(16);
 /// The context string of the layer-key derivation.
 pub const CONTEXT: &str = "ark-mc 2026-12-09 layer key";
 
+/// The longest message a BLAKE3 tree accepts: the vertex index is written in
+/// 7 bytes, and every index is below the message length.
+pub const MAX_MESSAGE_LEN: u64 = 1 << 56;
+
+fn max_message_len() -> usize {
+    usize::try_from(MAX_MESSAGE_LEN).unwrap_or(usize::MAX)
+}
+
 const BLOCK: usize = 64;
 const TAG: usize = 8;
 
@@ -57,6 +65,8 @@ pub fn layer_key(separator: &Separator<'_, SEPARATOR_LEN>) -> KeyedBlake3 {
 
 #[inline]
 fn write_tag(buf: &mut [u8], index: usize, count: usize) {
+    // Unreachable through a tree: the configs below refuse messages longer
+    // than `MAX_MESSAGE_LEN`, and every index is below the message length.
     let index = index as u64;
     assert!(index < 1 << 56, "vertex index exceeds 56 bits");
     let end = buf.len();
@@ -333,7 +343,8 @@ impl Blake3Config {
     pub fn tree(&self) -> Result<Blake3Tree<'_>, TreeError> {
         let prefix = Separator::prefix(&self.protocol_id, &self.session_id)
             .ok_or(TreeError::SeparatorLength)?;
-        Tree::direct(self.cap_width, &self.collection, &self.floorplan, MinHashes, prefix)
+        Ok(Tree::direct(self.cap_width, &self.collection, &self.floorplan, MinHashes, prefix)?
+            .with_max_message_len(max_message_len()))
     }
 }
 
@@ -423,7 +434,7 @@ where
     pub fn tree(&self) -> Result<Blake3HidingTree<'_, L, SYMBOL>, TreeError> {
         let prefix = Separator::prefix(&self.protocol_id, &self.session_id)
             .ok_or(TreeError::SeparatorLength)?;
-        Tree::based(
+        Ok(Tree::based(
             &self.adapter,
             self.cap_width,
             &self.collection,
@@ -431,7 +442,8 @@ where
             &self.leaf,
             MinHashes,
             prefix,
-        )
+        )?
+        .with_max_message_len(max_message_len()))
     }
 }
 

@@ -29,7 +29,7 @@ Verdicts:
 
 | File | Line | Kind | Verdict |
 |---|---|---|---|
-| `merkle-commitment/src/hashers/blake3_byte_layout.rs` | 61 | `assert!(index < 1 << 56)` | **reachable**: a tree deep enough to admit a claimed length above 2^56 (arity 2 and depth ≥ 57 with salted leaves, ≥ 58 without) passes placement validation, and `verify` then hashes a vertex whose index does not fit in 7 bytes. Reproduced by `tests/vectors.rs::blake3_verify_does_not_panic_on_indices_above_2_pow_56`. Not fixed: see below. |
+| `merkle-commitment/src/hashers/blake3_byte_layout.rs` | 61 | `assert!(index < 1 << 56)` | **was reachable, now unreachable**: a tree deep enough to admit a claimed length above 2^56 passed placement validation, and `verify` then hashed a vertex whose index did not fit in 7 bytes. Fixed at verification: `Tree::with_max_message_len`, which the BLAKE3 configs set to 2^56, makes placement refuse longer messages, so commit and open return `InvalidPlacement` and `verify` returns `false`. Tests: `blake3_verify_does_not_panic_on_indices_above_2_pow_56`, `blake3_trees_accept_up_to_2_pow_56_symbols`. |
 | `merkle-commitment/src/core/separator.rs` | 102 | `expect` | unreachable: placement validation rejects arities above 255 and a vertex has at most its arity's children. Annotated. |
 | `hashers/src/sha256/mod.rs` | 37, 70, 109 | `unwrap` | unreachable: an item of `chunks_exact(64)` always converts to `[u8; 64]`. Annotated. |
 | `hashers/src/sha256/mod.rs` | 105 | `assert!` (prefix) | caller bug: `Sha256SharedPrefix` is built from the same separator bytes ark-mc stages. |
@@ -72,19 +72,11 @@ pass without a panic.
 | `crates/merkle-commitment/src/tree/tree.rs` | indexing | 9 |
 | `crates/merkle-commitment/src/tree/verify.rs` | indexing | 13 |
 
-## Why the reachable site is not fixed
+## The fix chosen for the reachable site
 
-The hashers have no error channel, so the fix belongs where the claimed
-length is validated. Two options, both a decision for the maintainer:
-
-1. **Reject at configuration.** `Blake3Config::tree` and
-   `Blake3HidingConfig::tree` return `Err(TreeError::InvalidPlacement)` when
-   the tree's capacity exceeds 2^56. Any valid placement has length at most
-   the capacity, so no index can overflow. This edits only
-   `blake3_byte_layout.rs`, but it rejects deep configurations that work today
-   for small messages, and the reproducing test (which builds such a tree)
-   would then fail on `tree().unwrap()` instead and need rewriting.
-2. **Reject at verification.** Let placement validation take a per-hasher
-   maximum length, so `verify` returns `false` for lengths at or above 2^56
-   under BLAKE3. This keeps every configuration and the test as written, but
-   edits `src/tree/tree.rs`, which the extraction branch is rewriting.
+Of the two options (reject at configuration, reject at verification), the
+second was chosen: `Tree` carries a maximum message length (default
+`usize::MAX`), `placement_for` refuses longer messages, and
+`Blake3Config::tree` and `Blake3HidingConfig::tree` set it to 2^56. Every
+configuration that worked before still builds; only messages longer than 2^56
+symbols are refused, and the hashed bytes are unchanged.

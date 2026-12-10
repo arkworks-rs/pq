@@ -168,20 +168,16 @@ breaks either limit is invalid: commit and open return
 `TreeError::InvalidPlacement` and verification returns `false`. The message
 length and vertex index are written in 8 bytes; a compile-time assertion
 requires `usize` to be at most 64 bits wide, so they always fit. The BLAKE3
-hashers write the vertex index in 7 bytes and are not yet protected by a
-check: see the next paragraph.
+hashers write the vertex index in 7 bytes, so BLAKE3 trees refuse messages
+longer than 2^56 symbols (`Tree::with_max_message_len`) in the same way.
 
 **Verification and panics.** Verification is meant to reject any malformed
 input without panicking. The tests in `tests/vectors.rs` check this: one
 negative vector per verifier check, a flip of every bit of a cap, opened
 value, salt and coset digest, and 2 000 random openings with random claimed
-lengths and queries. One case is known to panic: under BLAKE3, on a tree deep
-enough that a claimed length above 2^56 passes placement validation (for
-example arity 2 and depth 57 or more), verifying an opening at an index of
-2^56 or more panics instead of returning `false`. The test
-`blake3_verify_does_not_panic_on_indices_above_2_pow_56` reproduces it and
-fails until it is fixed; `docs/PANIC_INVENTORY.md` lists every remaining
-panic site and the two possible fixes. Some sites in `src/tree/open.rs` and
+lengths and queries. A BLAKE3 case that used to panic (a claimed length
+above 2^56 on a deep tree) is now rejected; `docs/PANIC_INVENTORY.md` lists
+every remaining panic site and why each is unreachable. Some sites in `src/tree/open.rs` and
 `src/macros/collection.rs` are deferred until the extraction work lands.
 
 **Side channels.** The hash functions are not constant time. The tree hashes
