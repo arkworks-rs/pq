@@ -73,8 +73,8 @@ pub(crate) mod tests {
         BinaryField128, BinaryField128ToBytesAdapter, BytesToBinaryField128Adapter,
     };
     use crate::core::hasher::tests::{TestILHasherArity2, TestILHasherArity3};
-    use crate::core::separator::{separator_len_bytes, Separator};
     use crate::core::layer_backend::LayerBackend;
+    use crate::core::separator::{separator_len_bytes, Separator};
     use crate::tree::output::CommitOutput;
     use crate::tree::TreeError;
     use crate::Tree;
@@ -183,19 +183,15 @@ pub(crate) mod tests {
         // A message need not fill the floorplan: 5 leaves fold to width 1 after
         // three levels, and the remaining levels hash a single child apiece.
         let msg = alloc::vec![[1u8; 32]; 5];
-        let tree = Tree::<
-            SEP_LEN_BYTES,
-            _,
-            crate::DirectLeafLayer<alloc::vec::Vec<[u8; 32]>>,
-            _,
-        >::direct(
-            1,
-            &collections,
-            &floorplan,
-            crate::NeverCarry,
-            separator_prefix(),
-        )
-        .expect("test floorplan is well formed");
+        let tree =
+            Tree::<SEP_LEN_BYTES, _, crate::DirectLeafLayer<alloc::vec::Vec<[u8; 32]>>, _>::direct(
+                1,
+                &collections,
+                &floorplan,
+                crate::NeverCarry,
+                separator_prefix(),
+            )
+            .expect("test floorplan is well formed");
         let CommitOutput {
             commitment: root,
             trapdoor: td,
@@ -322,13 +318,15 @@ pub(crate) mod tests {
             (AdapterKey::Identity, HasherKey::arity3),
             (AdapterKey::Identity, HasherKey::arity3),
         ]);
-        let _tree = Tree::<
-            SEP_LEN_BYTES,
-            _,
-            crate::DirectLeafLayer<alloc::vec::Vec<[u8; 32]>>,
-            _,
-        >::direct(1, &c, &floorplan, crate::NeverCarry, separator_prefix())
-        .expect("test floorplan is well formed");
+        let _tree =
+            Tree::<SEP_LEN_BYTES, _, crate::DirectLeafLayer<alloc::vec::Vec<[u8; 32]>>, _>::direct(
+                1,
+                &c,
+                &floorplan,
+                crate::NeverCarry,
+                separator_prefix(),
+            )
+            .expect("test floorplan is well formed");
         let _carrying = Tree::<
             SEP_LEN_BYTES,
             _,
@@ -379,8 +377,8 @@ pub(crate) mod tests {
     mod two_families {
         use super::RequiresBytes16;
         use crate::core::hasher::tests::{TestILHasherArity2, TestILHasherArity3};
-        use crate::core::separator::separator_len_bytes;
         use crate::core::layer_backend::LayerBackend;
+        use crate::core::separator::separator_len_bytes;
 
         const SEP_LEN_BYTES: usize = separator_len_bytes(16);
 

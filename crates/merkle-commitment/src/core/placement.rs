@@ -5,6 +5,11 @@
 //! configuration. Commit, open and verify each recompute it, so it never
 //! travels with a proof. Position binding holds for every placement; the
 //! choice only affects cost.
+
+#![allow(
+    clippy::manual_is_multiple_of,
+    reason = "kept in the form the Lean extraction translates"
+)]
 use alloc::vec::Vec;
 
 /// What a placement may depend on, besides the message length.

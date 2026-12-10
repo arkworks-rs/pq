@@ -78,7 +78,9 @@ mod tests {
     use alloc::vec;
 
     fn input(len: usize, seed: u8) -> alloc::vec::Vec<u8> {
-        (0..len).map(|b| (b as u8).wrapping_mul(11) ^ seed).collect()
+        (0..len)
+            .map(|b| (b as u8).wrapping_mul(11) ^ seed)
+            .collect()
     }
 
     /// Every input length up to one chunk, against the reference crate.
@@ -88,7 +90,11 @@ mod tests {
         let ours = KeyedBlake3::new(&key);
         for len in 0..=KeyedBlake3::MAX_INPUT {
             let data = input(len, len as u8);
-            assert_eq!(ours.hash(&data), *blake3::keyed_hash(&key, &data).as_bytes(), "len {len}");
+            assert_eq!(
+                ours.hash(&data),
+                *blake3::keyed_hash(&key, &data).as_bytes(),
+                "len {len}"
+            );
         }
     }
 
@@ -104,10 +110,18 @@ mod tests {
 
     #[test]
     fn derive_key_matches_reference() {
-        for (context, len) in [("ark-hashers test context", 0), ("c", 1), ("a longer context string, still one block", 74), ("x", 1024)] {
+        for (context, len) in [
+            ("ark-hashers test context", 0),
+            ("c", 1),
+            ("a longer context string, still one block", 74),
+            ("x", 1024),
+        ] {
             let material = input(len, 3);
             let expect = blake3::derive_key(context, &material);
-            assert_eq!(KeyedBlake3::derive(context, &material), KeyedBlake3::new(&expect));
+            assert_eq!(
+                KeyedBlake3::derive(context, &material),
+                KeyedBlake3::new(&expect)
+            );
         }
         // A context longer than one block.
         let context = "0123456789".repeat(20);
@@ -128,6 +142,9 @@ mod tests {
         for (input, digest) in inputs.iter().zip(&out) {
             assert_eq!(digest[..], blake3::keyed_hash(&key, input).as_bytes()[..28]);
         }
-        assert_eq!(<KeyedBlake3 as BatchCompression<128, 28>>::PRIMITIVE_CALLS, 2);
+        assert_eq!(
+            <KeyedBlake3 as BatchCompression<128, 28>>::PRIMITIVE_CALLS,
+            2
+        );
     }
 }

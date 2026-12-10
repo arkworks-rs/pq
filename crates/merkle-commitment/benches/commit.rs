@@ -1,4 +1,10 @@
 //! Commit-only measurements. See benches/README.md for timing boundaries.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test and benchmark code"
+)]
 use ark_hashers::{BatchCompression, Sha256};
 use ark_mc::{
     CommitOutput, Floorplan, InternalLayerHasher, LayerAdapter, LeafLayerHasher, Separator,
@@ -142,7 +148,9 @@ fn commit(c: &mut Criterion) {
                 {
                     let output: CommitOutput<Vec<[u8; 32]>, (), _> =
                         tree.commit_direct(&(message.clone()).into()).unwrap();
-                    let opening = tree.open_direct(message.clone(), &output.trapdoor, &query).unwrap();
+                    let opening = tree
+                        .open_direct(message.clone(), &output.trapdoor, &query)
+                        .unwrap();
                     assert!(tree.verify_direct(&output.commitment, n, &query, &opening));
                 }
                 group.bench_with_input(BenchmarkId::new("direct", n), &message, |b, message| {
@@ -150,7 +158,8 @@ fn commit(c: &mut Criterion) {
                         || message.clone(),
                         |input| {
                             black_box(
-                                tree.commit_direct::<Vec<[u8; 32]>>(&(black_box(input)).into()).unwrap(),
+                                tree.commit_direct::<Vec<[u8; 32]>>(&(black_box(input)).into())
+                                    .unwrap(),
                             )
                         },
                         BatchSize::PerIteration,
@@ -182,10 +191,13 @@ fn commit(c: &mut Criterion) {
                     b.iter_batched(
                         || (),
                         |_| {
-                            black_box(tree.commit_based::<_, Vec<[u8; 32]>>(
-                                black_box(&message),
-                                black_box(&salts),
-                            ).unwrap())
+                            black_box(
+                                tree.commit_based::<_, Vec<[u8; 32]>>(
+                                    black_box(&message),
+                                    black_box(&salts),
+                                )
+                                .unwrap(),
+                            )
                         },
                         BatchSize::PerIteration,
                     );

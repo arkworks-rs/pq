@@ -56,8 +56,7 @@ impl<'a, const N: usize, B: LayerBackend<N>, Leaf, P: PlacementOracle> Tree<'a, 
                 .or_else(|| trapdoor.layers.last())
                 .unwrap_or(message);
             let (adapter, hasher) = self.floorplan.levels()[level];
-            let separator =
-                Separator::for_layer(&self.separator_prefix, message_len, level as u16);
+            let separator = Separator::for_layer(&self.separator_prefix, message_len, level as u16);
             let arity = self.arities[level];
             let carry = flags[level];
             let remainder = layer_len % arity;
@@ -454,7 +453,9 @@ mod tests {
                 separator_prefix(),
             )
             .unwrap();
-            let output = tree.commit_direct::<family::Layer>(&(message).into()).unwrap();
+            let output = tree
+                .commit_direct::<family::Layer>(&(message).into())
+                .unwrap();
             assert_eq!(
                 copies.get(),
                 1,
