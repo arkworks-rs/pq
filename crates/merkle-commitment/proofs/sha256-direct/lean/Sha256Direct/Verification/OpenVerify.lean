@@ -513,4 +513,228 @@ theorem recon_level (c : Collection) (pre : Array Std.U8 83#usize) (n j : Nat)
     unfold ov_spec.verifyLevel
     rw [if_neg hcond]
 
+/-! ## `verify` -/
+
+abbrev CapInst := Collection.Insts.Ark_mcCore_1Layer_backendCapVerifierCapLayer
+  LayerRef.Insts.CoreConvertFromSharedAVecArrayU832
+
+/-- The backend's `reconstruct_parents` at level `j` (arity 2, no carry,
+separator `for_layer(pre, n, j)`), as a pure function: its result where the
+call succeeds (`recon_level` shows it does on every state the loop reaches). -/
+def reconF (c : Collection) (pre : Array Std.U8 83#usize) (n j : Nat) (items proof : Layer)
+    (idx : alloc.vec.Vec Std.Usize) (w : Std.Usize) :
+    core.option.Option (Layer × alloc.vec.Vec Std.Usize × Std.Usize) :=
+  match CInst.reconstruct_parents c .Identity .binary items proof idx w false (sepAt pre n j) with
+  | ok r => r
+  | _ => .None
+
+theorem reconF_level (c : Collection) (pre : Array Std.U8 83#usize) (n j : Nat)
+    (xs pf : alloc.vec.Vec Digest) (idx : alloc.vec.Vec Std.Usize) (w : Std.Usize)
+    (hw : w.val = 2 ^ (j + 1)) (hv : ov_spec.validQuery (idx.val.map (·.val)) w.val = true) :
+    CInst.reconstruct_parents c .Identity .binary (.Digests xs) (.Digests pf) idx w false
+        (sepAt pre n j) = ok (reconF c pre n j (.Digests xs) (.Digests pf) idx w) ∧
+      match reconF c pre n j (.Digests xs) (.Digests pf) idx w with
+      | .None => ov_spec.verifyLevel sha256Bytes (pre.val.take 64) n j w.val
+          (idx.val.map (·.val)) xs.val pf.val = none
+      | .Some (a, b, c) => ov_spec.verifyLevel sha256Bytes (pre.val.take 64) n j w.val
+          (idx.val.map (·.val)) xs.val pf.val = some (layerVal a, b.val.map (·.val)) ∧
+          c.val = w.val / 2 := by
+  obtain ⟨r, hr, hm⟩ := recon_level c pre n j xs pf idx w hw hv
+  have : reconF c pre n j (.Digests xs) (.Digests pf) idx w = r := by unfold reconF; rw [hr]
+  rw [this]; exact ⟨hr, hm⟩
+
+/-- `verify_direct` on the SHA-256 tree of family F, for a claimed length
+`len = 2^d` and **every** cap, query and opening: the specification's verdict. -/
+theorem verify_direct_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
+    (har : t.arities.val = List.replicate d 2#usize) (hca : t.carry_allowed.val.length = d)
+    (hcap : 1 ≤ t.cap_width.val) (hmax : t.max_message_len.val = Std.Usize.max)
+    (hfp : t.floorplan.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary))
+    (cap : alloc.vec.Vec Digest) (len : Std.Usize) (hlen : len.val = 2 ^ d) (q : Slice Std.Usize)
+    (opening : tree.open.Opening (alloc.vec.Vec Digest) Unit Layer) :
+    tree.verify.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.verify_direct
+      CInst DClone MHInst IntoInst CapInst t cap len q opening =
+      ok (ov_spec.verify sha256Bytes (t.separator_prefix.val.take 64) d cap.val len.val
+        (q.val.map (·.val)) opening.values.val opening.salts.val.length
+        (opening.coset.val.map layerVal)) := by
+  have hmaxd : 2 ^ d ≤ Std.Usize.max := by rw [← hlen]; scalar_tac
+  have hd64 := d_lt_64 d hmaxd
+  have harl : t.arities.val.length = d := by simp [har]
+  have hfpl : t.floorplan.levels.val.length = d := by simp [hfp]
+  have harr : ∀ x ∈ t.arities.val, x.val = 2 := by
+    intro x hx; rw [har] at hx; rw [List.eq_of_mem_replicate hx]; rfl
+  unfold tree.verify.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.verify_direct
+  simp only [core_1.floorplan.Floorplan.depth, alloc.vec.Vec.len, rust_primitives.sequence.seq_len,
+    bind_tc_ok]
+  rw [eq_ok_of_spec (ov_query.is_valid_query_spec q len)]
+  simp only [bind_tc_ok]
+  unfold ov_spec.verify
+  by_cases hq : ov_spec.validQuery (q.val.map (·.val)) len.val = true
+  swap
+  · simp only [Bool.not_eq_true] at hq; simp [hq]
+  simp only [hq, if_true, Bool.true_and, core.slice.Slice.len, rust_primitives.slice.slice_length,
+    bind_tc_ok]
+  by_cases hs : opening.salts.val.length = q.val.length
+  swap
+  · have : (Slice.len opening.salts != Slice.len q) = true := by
+      simp only [bne_iff_ne, ne_eq]; intro h; apply hs
+      have := congrArg UScalar.val h; simpa [Slice.len] using this
+    simp [this, hs]
+  have hs' : (Slice.len opening.salts != Slice.len q) = false := by
+    have : Slice.len opening.salts = Slice.len q := by
+      apply UScalar.eq_of_val_eq; simp [Slice.len, hs]
+    simp [this]
+  simp only [hs', Bool.false_eq_true, if_false, hs, beq_self_eq_true, Bool.true_and]
+  by_cases hc : opening.coset.val.length = d
+  swap
+  · have : (Slice.len opening.coset != Slice.len t.floorplan.levels) = true := by
+      simp only [bne_iff_ne, ne_eq]; intro h; apply hc
+      have := congrArg UScalar.val h; simp [Slice.len] at this; rw [this, hfpl]
+    simp [this, hc]
+  have hc' : (Slice.len opening.coset != Slice.len t.floorplan.levels) = false := by
+    have : Slice.len opening.coset = Slice.len t.floorplan.levels := by
+      apply UScalar.eq_of_val_eq; simp [Slice.len, hc, hfpl]
+    simp [this]
+  simp only [hc', Bool.false_eq_true, if_false, List.length_map, hc, beq_self_eq_true,
+    Bool.true_and]
+  obtain ⟨o, hpo, flags, hof, hfl⟩ := exists_of_spec (placement_for_spec CInst t len harr
+    (by omega) (by omega) hcap (by rw [hlen, harl]) (by rw [hmax]; scalar_tac))
+  subst hof
+  rw [hpo]
+  simp only [bind_tc_ok, core_1.floorplan.Floorplan.impl.levels,
+    alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+    rust_primitives.sequence.seq_to_slice, vec_digest_clone_eq, IntoInst,
+    core.convert.Into.Blanket, core.convert.Into.Blanket.into,
+    Layer.Insts.CoreConvertFromVecArrayU832.from]
+  have hfl' : flags.val = List.replicate d false := by rw [hfl, harl]
+  have hlev : ∀ j (hj : j < t.floorplan.levels.val.length),
+      t.floorplan.levels.val[j] = (AdapterKey.Identity, HasherKey.binary) := by
+    intro j hj; simp only [hfp, List.getElem_replicate]
+  have hflj : ∀ j (hj : j < flags.val.length), flags.val[j] = false := by
+    intro j hj; simp only [hfl', List.getElem_replicate]
+  have hpar : ∀ (j : Nat) (w : Std.Usize) (idx : alloc.vec.Vec Std.Usize) (xs pf : List Digest)
+      (ys : List Digest) (ps : List Nat),
+      ov_spec.verifyLevel sha256Bytes (t.separator_prefix.val.take 64) len.val j w.val
+        (idx.val.map (·.val)) xs pf = some (ys, ps) → ps = ov_spec.parents (idx.val.map (·.val)) := by
+    intro j w idx xs pf ys ps h
+    unfold ov_spec.verifyLevel at h
+    split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h; exact h.2.symm
+    · cases h
+  rw [ov_verifyloop.verify_levels_spec_inv CInst CapInst t.layer_backend t.floorplan.levels
+    t.separator_prefix flags cap len q (.Digests opening.values) opening.coset
+    (fun j => sepAt t.separator_prefix len.val j) (reconF t.layer_backend t.separator_prefix len.val)
+    (fun items idx w => ov_spec.capCheck cap.val (layerVal items) (idx.val.map (·.val)) w.val)
+    (fun k _ idx w => w.val = 2 ^ k ∧ ov_spec.validQuery (idx.val.map (·.val)) w.val = true)
+    (by rw [hc, hfpl]) (by rw [hfl', hfpl]; simp)
+    (fun l hl => for_layer_eq _ _ _ (by omega))
+    ⟨by rw [hfpl, hlen], by simpa [ov_verifyloop.toVec] using hq⟩ ?hrec ?hpres ?hcv]
+  · congr 1
+    rw [verifyFold_eq sha256Bytes (t.separator_prefix.val.take 64) len.val
+      (reconF t.layer_backend t.separator_prefix len.val)
+      (fun items idx w => ov_spec.capCheck cap.val (layerVal items) (idx.val.map (·.val)) w.val)
+      ?hR (ov_spec.capCheck cap.val) (fun _ _ _ => rfl) opening.coset.val (.Digests opening.values)
+      (ov_verifyloop.toVec q) len (by rw [hc, hlen]) (by simpa [ov_verifyloop.toVec] using hq)]
+    · simp only [ov_verifyloop.toVec, layerVal, hc, List.length_map]
+      rfl
+    case hR =>
+      intro j xs pf idx w hw hv
+      exact (reconF_level t.layer_backend t.separator_prefix len.val j xs pf idx w hw hv).2
+  case hrec =>
+    intro j hj items idx w hP
+    rw [hlev j hj, hflj j (by rw [hfl']; simp; omega)]
+    cases items with | Digests xs =>
+    generalize opening.coset.val[t.floorplan.levels.val.length - 1 - j]'(by omega) = cj
+    cases cj with | Digests pf =>
+    exact (reconF_level t.layer_backend t.separator_prefix len.val j xs pf idx w hP.1 hP.2).1
+  case hpres =>
+    intro j hj items idx w next ni nw hP hrec
+    cases items with | Digests xs =>
+    revert hrec
+    generalize opening.coset.val[t.floorplan.levels.val.length - 1 - j]'(by omega) = cj
+    cases cj with | Digests pf =>
+    intro hrec
+    have h := (reconF_level t.layer_backend t.separator_prefix len.val j xs pf idx w hP.1 hP.2).2
+    rw [hrec] at h
+    obtain ⟨h1, h2⟩ := h
+    have hni := hpar j w idx _ _ _ _ h1
+    have hw2 : w.val % 2 = 0 := by rw [hP.1, Nat.pow_succ]; simp
+    refine ⟨by rw [h2, hP.1, Nat.pow_succ]; simp, ?_⟩
+    rw [hni, h2]
+    exact ov_complete.validQuery_parents hP.2 hw2
+  case hcv =>
+    intro items idx w _
+    cases items with | Digests v =>
+    exact eq_ok_of_spec (ov_cap.collection_verify_cap_spec t.layer_backend cap v idx w)
+
+/-- `pid ‖ sid`: the first 64 bytes of the separator prefix `Sha256Config::tree` builds. -/
+theorem ids_eq (config : hashers.sha256_byte_layout.Sha256Config) (t : Sha256Tree)
+    (hpre : t.separator_prefix.val =
+      config.protocol_id.val ++ config.session_id.val ++ List.replicate 19 0#u8) :
+    t.separator_prefix.val.take 64 = config.protocol_id.val ++ config.session_id.val := by
+  have h1 : config.protocol_id.val.length = 32 := by simp
+  have h2 : config.session_id.val.length = 32 := by simp
+  rw [hpre, List.take_append_of_le_length (by simp [h1, h2])]
+  exact List.take_of_length_le (by simp [h1, h2])
+
+/-- **`verify`.** `extraction::direct::verify` on a config of family F, for the
+claimed length `len = 2^d` and **every** cap, query and opening, malformed
+ones included, returns `Ok` of the specification's verdict `ov_spec.verify`
+(with `H = sha256Bytes`, `ids = pid ‖ sid`). The Rust verifier accepts
+exactly what the specification accepts. -/
+theorem verify_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat) (hd : 1 ≤ d)
+    (hfp : config.floorplan.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary))
+    (hcap : 1 ≤ config.cap_width.val)
+    (cap : alloc.vec.Vec Digest) (len : Std.Usize) (hlen : len.val = 2 ^ d)
+    (query : Slice Std.Usize) (opening : tree.open.Opening (alloc.vec.Vec Digest) Unit Layer) :
+    extraction.direct.verify config cap len query opening ⦃ r =>
+      r = .Ok (ov_spec.verify sha256Bytes (config.protocol_id.val ++ config.session_id.val) d
+        cap.val len.val (query.val.map (·.val)) opening.values.val opening.salts.val.length
+        (opening.coset.val.map layerVal)) ⦄ := by
+  unfold extraction.direct.verify
+  step with config_tree_spec config d hd hfp as ⟨ t, r, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
+  simp only [hr, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok]
+  have hv := verify_direct_spec t d hd har hca (hcw ▸ hcap) htmax (hfpt ▸ hfp) cap len hlen query
+    opening
+  rw [ids_eq config t hpre] at hv
+  rw [show tree.verify.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.verify_direct
+      CInst DClone MHInst IntoInst CapInst t cap len query opening = _ from hv]
+  simp only [bind_tc_ok, WP.spec_ok]
+
+/-- **Round trip.** On a config of family F and a message of `2^d` digests,
+`commit` succeeds; `open` at any valid query, with the trapdoor `commit`
+returned, succeeds; and `verify` of that opening against the commitment, at the
+message length, returns `Ok(true)`. -/
+theorem commit_open_verify_complete (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat)
+    (hd : 1 ≤ d)
+    (hfp : config.floorplan.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary))
+    (hcap : 1 ≤ config.cap_width.val)
+    (msg : alloc.vec.Vec Digest) (hmsg : msg.val.length = 2 ^ d) (query : Slice Std.Usize)
+    (hq : ov_spec.validQuery (query.val.map (·.val)) (2 ^ d) = true) (len : Std.Usize)
+    (hlen : len.val = 2 ^ d) :
+    ∃ out, extraction.direct.commit config (.Digests msg) = ok (.Ok out) ∧
+      ∃ opening, extraction.direct.open config msg out.trapdoor query = ok (.Ok opening) ∧
+        extraction.direct.verify config out.commitment len query opening = ok (.Ok true) := by
+  set ids := config.protocol_id.val ++ config.session_id.val
+  obtain ⟨c, hc, out, rfl, hcm, hlay⟩ := exists_of_spec (commit_proof.commit_spec config d hd hfp hcap msg hmsg)
+  refine ⟨out, hc, ?_⟩
+  have hok := trapdoorOk_of_commit sha256Bytes ids d msg.val hmsg out.trapdoor.layers.val hlay
+  obtain ⟨o, ho, hor⟩ := exists_of_spec (open_spec config d hd hfp hcap msg hmsg out.trapdoor query)
+  unfold OpenResult at hor
+  rw [if_pos hq, if_pos hok] at hor
+  obtain ⟨opening, rfl, hv, hs, hcs⟩ := hor
+  refine ⟨opening, ho, ?_⟩
+  obtain ⟨r, hr, hrv⟩ := exists_of_spec (verify_spec config d hd hfp hcap out.commitment len hlen query opening)
+  rw [hr, hrv, hv, hs, hcs, hcm, hlay, hlen]
+  congr 2
+  have := ov_complete.complete sha256Bytes ids d msg.val hmsg (query.val.map (·.val)) hq
+  simpa using this
+
+/-- The query and length hypotheses of the main theorems can be met (with the
+config and message of `commit_proof.commit_spec`'s example, `d = 1`): query
+`[0]` and length `2`. -/
+example : ∃ (query : Slice Std.Usize) (len : Std.Usize),
+    ov_spec.validQuery (query.val.map (·.val)) (2 ^ 1) = true ∧ len.val = 2 ^ 1 :=
+  ⟨⟨[0#usize], by simp; scalar_tac⟩, 2#usize, by decide, by simp⟩
+
 end ark_mc.ov_main
