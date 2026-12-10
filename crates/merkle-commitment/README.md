@@ -123,8 +123,7 @@ matches the specification in
 [z-lean](https://github.com/z-tech/z-lean/tree/main/VectorCommitment) needs
 concrete code to extract, so each of those choices has to be fixed first.
 
-We work through one such choice, `Sha256Config::arity2` in the portable
-build (TODO: not finished):
+We have done this for `Sha256Config::arity2` in the portable build:
 
 - SHA-256 at every level, arity 2;
 - a single root (cap width 1);
@@ -132,9 +131,11 @@ build (TODO: not finished):
   tree with no padding and no promoted items;
 - non-hiding (no salts).
 
-The same steps apply to any other configuration: extract it with
-[hax](https://github.com/cryspen/hax), then prove the extracted commit, open
-and check equal to the specification's.
+[`proofs/sha256-direct/lean`](proofs/sha256-direct/lean) proves, from its
+[hax](https://github.com/cryspen/hax) extraction, that commit, open and verify
+equal a pure Lean specification (verify on every input, malformed ones
+included) and that an honest commit, open, verify returns `true`. Other
+configurations follow the same steps.
 
 The contract is three algorithms, commit, open and check, with these
 properties:
@@ -149,11 +150,9 @@ properties:
 
 The shipped portable hash functions:
 
-- **SHA-256.** The portable compression function is proved equal to
-  `SHS.SHA256.compress` of
-  [fips-180-4-lean](https://github.com/remix7531/fips-180-4-lean), a Lean
-  formalisation of FIPS 180-4. Padding and the chaining of compressions are
-  not yet covered (TODO).
+- **SHA-256.** The extracted hash of the 147-byte node input is proved equal
+  to FIPS 180-4 SHA-256, as transcribed by hand into Lean and checked on the
+  standard's test vectors. The general-length hash is not covered.
 - **BLAKE3.** Not formalised: we have not identified a machine-checked
   specification to prove it against (TODO). The portable implementation already
   extracts to Lean and type-checks, so the proof can start once a target
