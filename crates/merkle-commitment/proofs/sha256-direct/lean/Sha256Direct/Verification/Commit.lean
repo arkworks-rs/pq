@@ -253,7 +253,8 @@ theorem config_tree_spec (config : hashers.sha256_byte_layout.Sha256Config) (d :
       t.cap_width = config.cap_width ∧ t.floorplan = config.floorplan ∧
       t.layer_backend = config.collection ∧
       t.separator_prefix.val =
-        config.protocol_id.val ++ config.session_id.val ++ List.replicate 19 0#u8 ⦄ := by
+        config.protocol_id.val ++ config.session_id.val ++ List.replicate 19 0#u8 ∧
+      t.max_message_len.val = Std.Usize.max ⦄ := by
   unfold hashers.sha256_byte_layout.Sha256Config.tree
   step with prefix_spec 83#usize config.protocol_id config.session_id (by scalar_tac) as ⟨ o, ho ⟩
   rcases o with _ | b
@@ -278,7 +279,7 @@ theorem config_tree_spec (config : hashers.sha256_byte_layout.Sha256Config) (d :
   simp only [hr]
   step with direct_levels_spec _ _ d hfp as ⟨ ar, ca, har, hca ⟩
   simp only [core_1.leaf_layer.DirectLeafLayer.new, bind_tc_ok, WP.spec_ok]
-  exact ⟨_, rfl, har, hca, rfl, rfl, rfl, hb⟩
+  exact ⟨_, rfl, har, hca, rfl, rfl, rfl, hb, by simp [core.num.Usize.MAX]⟩
 
 open ark_mc.commitloop
 
@@ -771,7 +772,8 @@ theorem tree_commit_direct_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
     (har : t.arities.val = List.replicate d 2#usize) (hca : t.carry_allowed.val.length = d)
     (hcap : 1 ≤ t.cap_width.val)
     (hfp : t.floorplan.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary))
-    (msg : alloc.vec.Vec Digest) (hmsg : msg.val.length = 2 ^ d) :
+    (msg : alloc.vec.Vec Digest) (hmsg : msg.val.length = 2 ^ d)
+    (hmaxlen : 2 ^ d ≤ t.max_message_len.val) :
     tree.commit.Tree.commit_direct
       Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
       core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle
@@ -789,7 +791,7 @@ theorem tree_commit_direct_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
     intro x hx; rw [har] at hx; rw [List.eq_of_mem_replicate hx]; rfl
   obtain ⟨o, hpo, flags, hof, hfl⟩ := exists_of_spec
     (placement_for_spec Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
-      t (layerLen (.Digests msg)) harr (by omega) (by omega) hcap (by rw [hlenm, harl]))
+      t (layerLen (.Digests msg)) harr (by omega) (by omega) hcap (by rw [hlenm, harl]) (by rw [hlenm]; exact hmaxlen))
   subst hof
   have hshape : tree.tree.Tree.shape
       Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
@@ -985,7 +987,7 @@ theorem commit_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat)
       out.trapdoor.layers.val.map layerVal = (commit_spec.commit sha256Bytes
         (config.protocol_id.val ++ config.session_id.val) d msg.val).1 ⦄ := by
   unfold extraction.direct.commit
-  step with config_tree_spec config d hd hfp as ⟨ t, r, hr, har, hca, hcw, hfpt, hlb, hpre ⟩
+  step with config_tree_spec config d hd hfp as ⟨ t, r, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
   simp only [hr, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok]
   have hids : t.separator_prefix.val.take 64 = config.protocol_id.val ++ config.session_id.val := by
@@ -994,7 +996,8 @@ theorem commit_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat)
     rw [hpre, List.take_append_of_le_length (by simp [h1, h2])]
     exact List.take_of_length_le (by simp [h1, h2])
   obtain ⟨hl, ht⟩ := treeLayers_spec t d hd har (hfpt ▸ hfp) msg hmsg _ hids
-  apply WP.spec_mono (tree_commit_direct_spec t d hd har hca (hcw ▸ hcap) (hfpt ▸ hfp) msg hmsg)
+  apply WP.spec_mono (tree_commit_direct_spec t d hd har hca (hcw ▸ hcap) (hfpt ▸ hfp) msg hmsg
+    (by rw [htmax, ← hmsg]; exact msg.property))
   rintro r ⟨out, h1, h2, h3⟩
   refine ⟨out, h1, ?_, by rw [h2, hl]⟩
   rw [h3, layerVec_val]

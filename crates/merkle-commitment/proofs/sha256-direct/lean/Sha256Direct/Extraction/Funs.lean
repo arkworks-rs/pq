@@ -94,7 +94,7 @@ def core_1.leaf_layer.DirectLeafLayer.new
   ok ()
 
 /-- [ark_mc::core#1::placement::placement_flags]: loop body 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 40:4-43:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 45:4-48:5 -/
 @[rust_loop_body]
 def core_1.placement.placement_flags_loop.body
   {P : Type} (PlacementOracleInst : core_1.placement.PlacementOracle P)
@@ -111,7 +111,7 @@ def core_1.placement.placement_flags_loop.body
   else ok (done flags)
 
 /-- [ark_mc::core#1::placement::placement_flags]: loop 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 40:4-43:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 45:4-48:5 -/
 @[rust_loop]
 def core_1.placement.placement_flags_loop
   {P : Type} (PlacementOracleInst : core_1.placement.PlacementOracle P)
@@ -125,7 +125,7 @@ def core_1.placement.placement_flags_loop
     (flags, level)
 
 /-- [ark_mc::core#1::placement::placement_flags]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 37:0-45:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 42:0-50:1 -/
 def core_1.placement.placement_flags
   {P : Type} (PlacementOracleInst : core_1.placement.PlacementOracle P)
   (oracle : P) (depth : Std.Usize) :
@@ -136,7 +136,7 @@ def core_1.placement.placement_flags
     0#usize
 
 /-- [ark_mc::core#1::placement::PlacementOracle::resolve]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 31:4-34:5
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 36:4-39:5
     Visibility: public -/
 @[trait_default]
 def core_1.placement.PlacementOracle.resolve.default
@@ -149,7 +149,7 @@ def core_1.placement.PlacementOracle.resolve.default
   core_1.placement.placement_flags PlacementOracleInst self i
 
 /-- [ark_mc::core#1::placement::level_step]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 123:0-132:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 128:0-137:1 -/
 def core_1.placement.level_step
   (width : Std.Usize) (arity : Std.Usize) (carry : Bool) :
   RustM (Std.Usize × Std.Usize)
@@ -165,7 +165,7 @@ def core_1.placement.level_step
     ok (vertices, vertices)
 
 /-- [ark_mc::core#1::placement::completion]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 317:0-339:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 326:0-348:1 -/
 def core_1.placement.completion
   (width : Std.Usize) (arity : Std.Usize) (carry : Bool) (weight : Std.U64)
   (cap_width : Std.Usize) (level : Std.Usize)
@@ -214,7 +214,7 @@ def core_1.placement.completion
       Std.U64 residual
 
 /-- [ark_mc::core#1::placement::reachable_widths]: loop body 1:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 299:8-306:9 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 304:8-311:9 -/
 @[rust_loop_body]
 def core_1.placement.reachable_widths_loop0_loop0.body
   (carry_allowed : Slice Bool)
@@ -252,7 +252,7 @@ def core_1.placement.reachable_widths_loop0_loop0.body
   else ok (done next)
 
 /-- [ark_mc::core#1::placement::reachable_widths]: loop 1:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 299:8-306:9 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 304:8-311:9 -/
 @[rust_loop]
 def core_1.placement.reachable_widths_loop0_loop0
   (carry_allowed : Slice Bool)
@@ -266,7 +266,7 @@ def core_1.placement.reachable_widths_loop0_loop0
     (next, t)
 
 /-- [ark_mc::core#1::placement::reachable_widths]: loop body 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 295:4-311:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 300:4-316:5 -/
 @[rust_loop_body]
 def core_1.placement.reachable_widths_loop0.body
   (v : alloc.vec.Vec Std.Usize) (arities : Slice Std.Usize)
@@ -297,7 +297,7 @@ def core_1.placement.reachable_widths_loop0.body
   else ok (done widths)
 
 /-- [ark_mc::core#1::placement::reachable_widths]: loop 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 295:4-311:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 300:4-316:5 -/
 @[rust_loop]
 def core_1.placement.reachable_widths_loop0
   (v : alloc.vec.Vec Std.Usize) (arities : Slice Std.Usize)
@@ -311,7 +311,7 @@ def core_1.placement.reachable_widths_loop0
     (widths, level)
 
 /-- [ark_mc::core#1::placement::reachable_widths]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 285:0-314:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 290:0-319:1 -/
 def core_1.placement.reachable_widths
   (arities : Slice Std.Usize) (carry_allowed : Slice Bool)
   (message_len : Std.Usize) :
@@ -332,7 +332,7 @@ def core_1.placement.reachable_widths
   core_1.placement.reachable_widths_loop0 v arities carry_allowed widths1 i
 
 /-- [ark_mc::core#1::placement::min_hashes_valid]: loop body 1:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 246:8-264:9 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 251:8-269:9 -/
 @[rust_loop_body]
 def core_1.placement.min_hashes_valid_loop0_loop0.body
   (carry_allowed : Slice Bool) (cap_width : Std.Usize)
@@ -400,7 +400,7 @@ def core_1.placement.min_hashes_valid_loop0_loop0.body
   else ok (done (costs, choices))
 
 /-- [ark_mc::core#1::placement::min_hashes_valid]: loop 1:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 246:8-264:9 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 251:8-269:9 -/
 @[rust_loop]
 def core_1.placement.min_hashes_valid_loop0_loop0
   (carry_allowed : Slice Bool) (cap_width : Std.Usize)
@@ -418,7 +418,7 @@ def core_1.placement.min_hashes_valid_loop0_loop0
     (costs, choices, t)
 
 /-- [ark_mc::core#1::placement::min_hashes_valid]: loop body 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 237:4-268:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 242:4-273:5 -/
 @[rust_loop_body]
 def core_1.placement.min_hashes_valid_loop0.body
   (arities : Slice Std.Usize) (carry_allowed : Slice Bool)
@@ -456,7 +456,7 @@ def core_1.placement.min_hashes_valid_loop0.body
   else ok (done (best, carry_choice))
 
 /-- [ark_mc::core#1::placement::min_hashes_valid]: loop 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 237:4-268:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 242:4-273:5 -/
 @[rust_loop]
 def core_1.placement.min_hashes_valid_loop0
   (arities : Slice Std.Usize) (carry_allowed : Slice Bool)
@@ -474,7 +474,7 @@ def core_1.placement.min_hashes_valid_loop0
     (best, carry_choice, level)
 
 /-- [ark_mc::core#1::placement::min_hashes_valid]: loop body 2:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 275:4-283:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 280:4-288:1 -/
 @[rust_loop_body]
 def core_1.placement.min_hashes_valid_loop1.body
   (arities : Slice Std.Usize)
@@ -520,7 +520,7 @@ def core_1.placement.min_hashes_valid_loop1.body
   else ok (done (core.option.Option.Some (flags, total)))
 
 /-- [ark_mc::core#1::placement::min_hashes_valid]: loop 2:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 275:4-283:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 280:4-288:1 -/
 @[rust_loop]
 def core_1.placement.min_hashes_valid_loop1
   (arities : Slice Std.Usize)
@@ -536,7 +536,7 @@ def core_1.placement.min_hashes_valid_loop1
     (flags, width, level)
 
 /-- [ark_mc::core#1::placement::min_hashes_valid]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 224:0-283:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 229:0-288:1 -/
 def core_1.placement.min_hashes_valid
   (arities : Slice Std.Usize) (carry_allowed : Slice Bool)
   (cap_width : Std.Usize) (weights : core.option.Option (Slice Std.U64))
@@ -574,7 +574,7 @@ def core_1.placement.min_hashes_valid
       ((alloc.vec.Vec Bool) × Std.U64) residual
 
 /-- [ark_mc::core#1::placement::min_hashes]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 198:0-222:1
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 203:0-227:1
     Visibility: public -/
 def core_1.placement.min_hashes
   (inputs : core_1.placement.PlacementInputs)
@@ -618,7 +618,7 @@ def core_1.placement.min_hashes
                 inputs.carry_allowed inputs.cap_width weights message_len
 
 /-- [ark_mc::core#1::placement::only_close]: loop body 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 84:4-96:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 89:4-101:5 -/
 @[rust_loop_body]
 def core_1.placement.only_close_loop.body
   (arities : Slice Std.Usize) (carry_allowed : Slice Bool) (width : Std.Usize)
@@ -653,7 +653,7 @@ def core_1.placement.only_close_loop.body
   else ok (done forced)
 
 /-- [ark_mc::core#1::placement::only_close]: loop 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 84:4-96:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 89:4-101:5 -/
 @[rust_loop]
 def core_1.placement.only_close_loop
   (arities : Slice Std.Usize) (carry_allowed : Slice Bool) (width : Std.Usize)
@@ -666,7 +666,7 @@ def core_1.placement.only_close_loop
     (width, level, forced)
 
 /-- [ark_mc::core#1::placement::only_close]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 81:0-98:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 86:0-103:1 -/
 def core_1.placement.only_close
   (arities : Slice Std.Usize) (carry_allowed : Slice Bool) (width : Std.Usize)
   :
@@ -678,7 +678,7 @@ def core_1.placement.only_close
     i)
 
 /-- [ark_mc::core#1::placement::{impl ark_mc::core#1::placement::PlacementOracle for ark_mc::core#1::placement::MinHashes}::resolve]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 68:4-78:5
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 73:4-83:5
     Visibility: public -/
 def
   core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle.resolve
@@ -703,14 +703,14 @@ def
                                    ok flags
 
 /-- [ark_mc::core#1::placement::{impl ark_mc::core#1::placement::PlacementOracle for ark_mc::core#1::placement::MinHashes}::place]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 64:4-66:5
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 69:4-71:5
     Visibility: public -/
 def core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle.place
   (self : core_1.placement.MinHashes) (i : Std.Usize) : RustM Bool := do
   ok false
 
 /-- Trait implementation: [ark_mc::core#1::placement::{impl ark_mc::core#1::placement::PlacementOracle for ark_mc::core#1::placement::MinHashes}]
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 62:0-79:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 67:0-84:1 -/
 @[reducible]
 def core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle :
   core_1.placement.PlacementOracle core_1.placement.MinHashes := {
@@ -721,7 +721,7 @@ def core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle :
 }
 
 /-- [ark_mc::core#1::placement::{impl ark_mc::core#1::placement::PlacementOracle for &'_0 [bool]}::resolve]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 107:4-109:5
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 112:4-114:5
     Visibility: public -/
 def Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.resolve
   (self : Slice Bool) (inputs : core_1.placement.PlacementInputs)
@@ -736,14 +736,14 @@ def Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.resolve
   alloc.slice.Slice.to_vec core.Bool.Insts.CoreCloneClone s
 
 /-- [ark_mc::core#1::placement::{impl ark_mc::core#1::placement::PlacementOracle for &'_0 [bool]}::place]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 103:4-105:5
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 108:4-110:5
     Visibility: public -/
 def Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.place
   (self : Slice Bool) (level : Std.Usize) : RustM Bool := do
   Slice.index_usize self level
 
 /-- Trait implementation: [ark_mc::core#1::placement::{impl ark_mc::core#1::placement::PlacementOracle for &'_0 [bool]}]
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 101:0-110:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 106:0-115:1 -/
 @[reducible]
 def Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle :
   core_1.placement.PlacementOracle (Slice Bool) := {
@@ -753,7 +753,7 @@ def Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle :
 }
 
 /-- [ark_mc::core#1::separator::separator_len_bytes]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 3:0-5:1
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 7:0-9:1
     Visibility: public -/
 def core_1.separator.separator_len_bytes
   (lambda_bytes : Std.Usize) : RustM Std.Usize := do
@@ -761,7 +761,7 @@ def core_1.separator.separator_len_bytes
   i + 19#usize
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::prefix]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 23:4-34:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 27:4-38:5
     Visibility: public -/
 def core_1.separator.Separator.prefix
   (SEP_LEN_BYTES : Std.Usize) {TWO_LAMBDA_BYTES : Std.Usize}
@@ -796,7 +796,7 @@ def core_1.separator.Separator.prefix
     ok (core.option.Option.Some buf2)
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::for_layer]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 40:4-50:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 44:4-54:5
     Visibility: public -/
 def core_1.separator.Separator.for_layer
   {SEP_LEN_BYTES : Std.Usize} («prefix» : Array Std.U8 SEP_LEN_BYTES)
@@ -829,7 +829,7 @@ def core_1.separator.Separator.for_layer
   ok { buf := prefix2, indices := core.option.Option.None, first := 0#usize }
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::for_queried]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 54:4-60:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 58:4-64:5
     Visibility: public -/
 def core_1.separator.Separator.for_queried
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -841,7 +841,7 @@ def core_1.separator.Separator.for_queried
     }
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::layer_bytes]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 80:4-82:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 84:4-86:5
     Visibility: public -/
 def core_1.separator.Separator.layer_bytes
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -854,7 +854,7 @@ def core_1.separator.Separator.layer_bytes
     Std.U8)) self.buf { «end» := i }
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::index]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 86:4-93:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 90:4-97:5
     Visibility: public -/
 def core_1.separator.Separator.index
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -868,7 +868,7 @@ def core_1.separator.Separator.index
     Slice.index_usize indices i
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::for_node]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 96:4-110:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 104:4-121:5
     Visibility: public -/
 def core_1.separator.Separator.for_node
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -894,7 +894,7 @@ def core_1.separator.Separator.for_node
   Array.update buf i count1
 
 /-- [ark_mc::tree::tree::layer_shape]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 147:4-154:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 165:4-172:5 -/
 @[rust_loop_body]
 def tree.tree.layer_shape_loop.body
   (arities : Slice Std.Usize) (flags : Slice Bool)
@@ -934,7 +934,7 @@ def tree.tree.layer_shape_loop.body
   else ok (done shape)
 
 /-- [ark_mc::tree::tree::layer_shape]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 147:4-154:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 165:4-172:5 -/
 @[rust_loop]
 def tree.tree.layer_shape_loop
   (arities : Slice Std.Usize) (flags : Slice Bool)
@@ -948,7 +948,7 @@ def tree.tree.layer_shape_loop
     (shape, width, j)
 
 /-- [ark_mc::tree::tree::layer_shape]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 142:0-156:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 160:0-174:1 -/
 def tree.tree.layer_shape
   (arities : Slice Std.Usize) (flags : Slice Bool) (message_len : Std.Usize) :
   RustM (alloc.vec.Vec (Std.Usize × Std.Usize))
@@ -960,7 +960,7 @@ def tree.tree.layer_shape
   tree.tree.layer_shape_loop arities flags shape message_len d
 
 /-- [ark_mc::tree::tree::{ark_mc::tree::tree::Tree<'a, B, LeafLayer, Placement, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::shape]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 137:4-139:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 155:4-157:5 -/
 def tree.tree.Tree.shape
   {B : Type} {LeafLayer : Type} {Placement : Type} {Clause0_AdapterKey : Type}
   {Clause0_HasherKey : Type} {Clause0_Layer : Type} {N : Std.Usize}
@@ -1063,7 +1063,7 @@ def tree.tree.valid_placement
               else ok false
 
 /-- [ark_mc::tree::tree::{ark_mc::tree::tree::Tree<'a, B, LeafLayer, Placement, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::placement_for]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 115:4-129:5
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 118:4-135:5
     Visibility: public -/
 def tree.tree.Tree.placement_for
   {B : Type} {LeafLayer : Type} {Placement : Type} {Clause0_AdapterKey : Type}
@@ -1076,21 +1076,24 @@ def tree.tree.Tree.placement_for
   Clause0_HasherKey Clause0_Layer N) (message_len : Std.Usize) :
   RustM (core.option.Option (alloc.vec.Vec Bool))
   := do
-  let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref self.arities
-  let s1 ←
-    alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref self.carry_allowed
-  let flags ←
-    core_1placementPlacementOracleInst.resolve self.placement
-      { arities := s, carry_allowed := s1, cap_width := self.cap_width }
-      message_len
-  let s2 ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref flags
-  let b ← tree.tree.valid_placement self.cap_width s s2 message_len
-  if b
-  then ok (core.option.Option.Some flags)
-  else ok core.option.Option.None
+  if message_len > self.max_message_len
+  then ok core.option.Option.None
+  else
+    let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref self.arities
+    let s1 ←
+      alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref self.carry_allowed
+    let flags ←
+      core_1placementPlacementOracleInst.resolve self.placement
+        { arities := s, carry_allowed := s1, cap_width := self.cap_width }
+        message_len
+    let s2 ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref flags
+    let b ← tree.tree.valid_placement self.cap_width s s2 message_len
+    if b
+    then ok (core.option.Option.Some flags)
+    else ok core.option.Option.None
 
 /-- [ark_mc::tree::tree::arrivals_at]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 263:0-275:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 283:0-295:1 -/
 def tree.tree.arrivals_at
   {L : Type} (carried : core.option.Option L) (completed : Slice L)
   (message : L) :
@@ -1105,7 +1108,7 @@ def tree.tree.arrivals_at
   | core.option.Option.Some layer => ok layer
 
 /-- [ark_mc::tree::commit::hash_levels]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 260:4-289:1 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 264:4-293:1 -/
 @[rust_loop_body]
 def tree.commit.hash_levels_loop.body
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -1175,7 +1178,7 @@ def tree.commit.hash_levels_loop.body
   else ok (done (core.result.Result.Ok layers))
 
 /-- [ark_mc::tree::commit::hash_levels]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 260:4-289:1 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 264:4-293:1 -/
 @[rust_loop]
 def tree.commit.hash_levels_loop
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -1197,7 +1200,7 @@ def tree.commit.hash_levels_loop
     (layer_len, layers, carried, level)
 
 /-- [ark_mc::tree::commit::hash_levels]:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 247:0-289:1 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 251:0-293:1 -/
 def tree.commit.hash_levels
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -1520,20 +1523,20 @@ def SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput :
 }
 
 /-- [ark_mc::hashers::sha256_byte_layout::DIGEST_LEN]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 40:0-40:33
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 41:0-41:33
     Visibility: public -/
 @[global_simps, irreducible]
 def hashers.sha256_byte_layout.DIGEST_LEN : Std.Usize := 32#usize
 
 /-- [ark_mc::hashers::sha256_byte_layout::SEPARATOR_LEN]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 38:0-38:64
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 39:0-39:64
     Visibility: public -/
 @[global_simps, irreducible]
 def hashers.sha256_byte_layout.SEPARATOR_LEN : RustM Std.Usize :=
   core_1.separator.separator_len_bytes 16#usize
 
 /-- [ark_mc::hashers::sha256_byte_layout::write_children]: loop body 0:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 75:4-78:5 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 83:4-86:5 -/
 @[rust_loop_body]
 def hashers.sha256_byte_layout.write_children_loop.body
   {ENCODED : Std.Usize} (children : Slice (Array Std.U8 32#usize))
@@ -1564,7 +1567,7 @@ def hashers.sha256_byte_layout.write_children_loop.body
     ok (cont (iter1, slot1))
 
 /-- [ark_mc::hashers::sha256_byte_layout::write_children]: loop 0:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 75:4-78:5 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 83:4-86:5 -/
 @[rust_loop]
 def hashers.sha256_byte_layout.write_children_loop
   {ENCODED : Std.Usize} (iter : core.ops.range.Range Std.Usize)
@@ -1577,7 +1580,7 @@ def hashers.sha256_byte_layout.write_children_loop
     (iter, slot)
 
 /-- [ark_mc::hashers::sha256_byte_layout::write_children]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 74:0-79:1 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 82:0-87:1 -/
 def hashers.sha256_byte_layout.write_children
   {ENCODED : Std.Usize} (slot : Array Std.U8 ENCODED)
   (children : Slice (Array Std.U8 32#usize)) :
@@ -1588,7 +1591,7 @@ def hashers.sha256_byte_layout.write_children
     { start := 0#usize, «end» := i } slot children
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::Fn<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}::call]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnTupleUsizeArrayU8ENCODED.call
   {ARITY : Std.Usize} {ENCODED : Std.Usize}
@@ -1622,7 +1625,7 @@ def
   hashers.sha256_byte_layout.write_children slot1 children
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnMut<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}::call_mut]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnMutTupleUsizeArrayU8ENCODED.call_mut
   {ARITY : Std.Usize} {ENCODED : Std.Usize}
@@ -1639,7 +1642,7 @@ def
   ok (a, state)
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnOnce<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}::call_once]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeArrayU8ENCODED.call_once
   {ARITY : Std.Usize} {ENCODED : Std.Usize}
@@ -1654,7 +1657,7 @@ def
   ok a
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnOnce<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeArrayU8ENCODED
@@ -1666,7 +1669,7 @@ def
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnMut<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnMutTupleUsizeArrayU8ENCODED
@@ -1681,7 +1684,7 @@ def
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::Fn<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnTupleUsizeArrayU8ENCODED
@@ -1836,7 +1839,7 @@ def hashers.staging.hash_staged
       coreopsfunctionFnT3TupleUsizeArrayU8EInst hasher first out encode
 
 /-- [ark_mc::hashers::sha256_byte_layout::hash_all::{impl core::ops::function::FnMut<(usize,), u8> for ark_mc::hashers::sha256_byte_layout::hash_all::closure<'_0, T1, ENCODED>}::call_mut]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 def
   hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8.call_mut
   {T1 : Type} {ENCODED : Std.Usize}
@@ -1850,7 +1853,7 @@ def
   ok (i, c)
 
 /-- [ark_mc::hashers::sha256_byte_layout::hash_all::{impl core::ops::function::FnOnce<(usize,), u8> for ark_mc::hashers::sha256_byte_layout::hash_all::closure<'_0, T1, ENCODED>}::call_once]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 def
   hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU8.call_once
   {T1 : Type} {ENCODED : Std.Usize}
@@ -1866,7 +1869,7 @@ def
   ok i1
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::hash_all::{impl core::ops::function::FnOnce<(usize,), u8> for ark_mc::hashers::sha256_byte_layout::hash_all::closure<'_0, T1, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU8
@@ -1881,7 +1884,7 @@ def
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::hash_all::{impl core::ops::function::FnMut<(usize,), u8> for ark_mc::hashers::sha256_byte_layout::hash_all::closure<'_0, T1, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8
@@ -1899,7 +1902,7 @@ def
 }
 
 /-- [ark_mc::hashers::sha256_byte_layout::hash_all]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 53:0-67:1 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 54:0-75:1 -/
 def hashers.sha256_byte_layout.hash_all
   {T1 : Type} {ENCODED : Std.Usize}
   (coreopsfunctionFnT1TupleUsizeArrayU8ENCODEDInst : core.ops.function.Fn T1
@@ -1920,7 +1923,7 @@ def hashers.sha256_byte_layout.hash_all
     encode
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 103:4-125:5
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 111:4-133:5
     Visibility: public -/
 def
   hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.hash_layer
@@ -1951,7 +1954,7 @@ def
   ok (deref_mut_back s1)
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::arity]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 99:4-101:5
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 107:4-109:5
     Visibility: public -/
 def
   hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.arity
@@ -1962,7 +1965,7 @@ def
   ok ARITY
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 93:0-126:1 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 101:0-134:1 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283
@@ -3005,7 +3008,7 @@ def
     self adapter hasher items proof indices width carry separator
 
 /-- [ark_mc::tree::open::select_siblings]: loop body 1:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 43:12-49:13
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 45:12-51:13
     Visibility: public -/
 @[rust_loop_body]
 def tree.open.select_siblings_loop0_loop0.body
@@ -3035,7 +3038,7 @@ def tree.open.select_siblings_loop0_loop0.body
       ok (cont (iter1, siblings1, path))
 
 /-- [ark_mc::tree::open::select_siblings]: loop 1:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 43:12-49:13
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 45:12-51:13
     Visibility: public -/
 @[rust_loop]
 def tree.open.select_siblings_loop0_loop0
@@ -3049,7 +3052,7 @@ def tree.open.select_siblings_loop0_loop0
     (iter, siblings, path)
 
 /-- [ark_mc::tree::open::select_siblings]: loop body 2:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 43:12-49:13
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 45:12-51:13
     Visibility: public -/
 @[rust_loop_body]
 def tree.open.select_siblings_loop0_loop1.body
@@ -3079,7 +3082,7 @@ def tree.open.select_siblings_loop0_loop1.body
       ok (cont (iter1, siblings1, path))
 
 /-- [ark_mc::tree::open::select_siblings]: loop 2:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 43:12-49:13
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 45:12-51:13
     Visibility: public -/
 @[rust_loop]
 def tree.open.select_siblings_loop0_loop1
@@ -3093,7 +3096,7 @@ def tree.open.select_siblings_loop0_loop1
     (iter, siblings, path)
 
 /-- [ark_mc::tree::open::select_siblings]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 34:4-53:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 36:4-55:5
     Visibility: public -/
 @[rust_loop_body]
 def tree.open.select_siblings_loop0.body
@@ -3146,7 +3149,7 @@ def tree.open.select_siblings_loop0.body
   else ok (done (carry, siblings, indices))
 
 /-- [ark_mc::tree::open::select_siblings]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 34:4-53:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 36:4-55:5
     Visibility: public -/
 @[rust_loop]
 def tree.open.select_siblings_loop0
@@ -3163,7 +3166,7 @@ def tree.open.select_siblings_loop0
     (carry, siblings, indices, t)
 
 /-- [ark_mc::tree::open::select_siblings]: loop body 3:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 57:4-60:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 59:4-62:5
     Visibility: public -/
 @[rust_loop_body]
 def tree.open.select_siblings_loop1.body
@@ -3186,7 +3189,7 @@ def tree.open.select_siblings_loop1.body
   else ok (done selected)
 
 /-- [ark_mc::tree::open::select_siblings]: loop 3:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 57:4-60:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 59:4-62:5
     Visibility: public -/
 @[rust_loop]
 def tree.open.select_siblings_loop1
@@ -3201,7 +3204,7 @@ def tree.open.select_siblings_loop1
     (selected, s)
 
 /-- [ark_mc::tree::open::select_siblings]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 16:0-74:1
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 18:0-76:1
     Visibility: public -/
 def tree.open.select_siblings
   {T : Type} {U : Type} (corecloneCloneInst : core.clone.Clone T)
@@ -3638,7 +3641,7 @@ def
 }
 
 /-- [ark_mc::tree::tree::direct_levels]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 243:10-247:48 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 263:10-267:48 -/
 @[rust_loop_body]
 def tree.tree.direct_levels_loop.body
   {B : Type} {M : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3687,7 +3690,7 @@ def tree.tree.direct_levels_loop.body
   else ok (done (arities, carry_allowed))
 
 /-- [ark_mc::tree::tree::direct_levels]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 243:10-247:48 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 263:10-267:48 -/
 @[rust_loop]
 def tree.tree.direct_levels_loop
   {B : Type} {M : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3708,7 +3711,7 @@ def tree.tree.direct_levels_loop
     (arities, carry_allowed, level)
 
 /-- [ark_mc::tree::tree::direct_levels]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 235:0-259:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 255:0-279:1 -/
 def tree.tree.direct_levels
   {B : Type} {M : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -3727,7 +3730,7 @@ def tree.tree.direct_levels
     arities carry_allowed 0#usize
 
 /-- [ark_mc::tree::tree::{ark_mc::tree::tree::Tree<'a, B, ark_mc::core#1::leaf_layer::DirectLeafLayer<MessageLayer>, Placement, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::direct]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 165:4-192:5
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 183:4-211:5
     Visibility: public -/
 def
   tree.tree.TreeABDirectLeafLayerPlacementClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.direct
@@ -3769,13 +3772,14 @@ def
           placement,
           separator_prefix,
           arities,
-          carry_allowed
+          carry_allowed,
+          max_message_len := core.num.Usize.MAX
         })
     | core.result.Result.Err level =>
       ok (core.result.Result.Err (tree.tree.TreeError.IllFormed level))
 
 /-- [ark_mc::hashers::sha256_byte_layout::{ark_mc::hashers::sha256_byte_layout::Sha256Config}::tree]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 317:4-327:5
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 337:4-347:5
     Visibility: public -/
 def hashers.sha256_byte_layout.Sha256Config.tree
   (self : hashers.sha256_byte_layout.Sha256Config) :
@@ -3810,7 +3814,7 @@ def hashers.sha256_byte_layout.Sha256Config.tree
       (core.convert.From.Blanket tree.tree.TreeError) residual
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl core::convert::From<ark_mc::hashers::sha256_byte_layout::collection::Layer> for alloc::vec::Vec<[u8; 32usize]>}::from]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 243:4-246:5
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 263:4-266:5
     Visibility: public -/
 def alloc.vec.VecArrayU832.Insts.CoreConvertFromLayer.from
   (layer : hashers.sha256_byte_layout.collection.Layer) :
@@ -3820,7 +3824,7 @@ def alloc.vec.VecArrayU832.Insts.CoreConvertFromLayer.from
   ok values
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl core::convert::From<ark_mc::hashers::sha256_byte_layout::collection::Layer> for alloc::vec::Vec<[u8; 32usize]>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 242:0-247:1 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 262:0-267:1 -/
 @[reducible]
 def alloc.vec.VecArrayU832.Insts.CoreConvertFromLayer : core.convert.From
   (alloc.vec.Vec (Array Std.U8 32#usize))
@@ -3854,7 +3858,7 @@ def extraction.direct.commit
       tree.tree.TreeError) residual
 
 /-- [ark_mc::tree::open::queried_values]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 199:4-202:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 201:4-204:5 -/
 @[rust_loop_body]
 def tree.open.queried_values_loop.body
   {T : Type} (corecloneCloneInst : core.clone.Clone T) (message : Slice T)
@@ -3873,7 +3877,7 @@ def tree.open.queried_values_loop.body
   else ok (done values)
 
 /-- [ark_mc::tree::open::queried_values]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 199:4-202:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 201:4-204:5 -/
 @[rust_loop]
 def tree.open.queried_values_loop
   {T : Type} (corecloneCloneInst : core.clone.Clone T) (message : Slice T)
@@ -3886,7 +3890,7 @@ def tree.open.queried_values_loop
     (values, j)
 
 /-- [ark_mc::tree::open::queried_values]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 196:0-204:1 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 198:0-206:1 -/
 def tree.open.queried_values
   {T : Type} (corecloneCloneInst : core.clone.Clone T) (message : Slice T)
   (q : Slice Std.Usize) :
@@ -3897,7 +3901,7 @@ def tree.open.queried_values
   tree.open.queried_values_loop corecloneCloneInst message q values 0#usize
 
 /-- [ark_mc::tree::open::collect_coset]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 239:4-247:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 241:4-249:5 -/
 @[rust_loop_body]
 def tree.open.collect_coset_loop.body
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3935,7 +3939,7 @@ def tree.open.collect_coset_loop.body
   else ok (done coset)
 
 /-- [ark_mc::tree::open::collect_coset]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 239:4-247:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 241:4-249:5 -/
 @[rust_loop]
 def tree.open.collect_coset_loop
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3955,7 +3959,7 @@ def tree.open.collect_coset_loop
     (coset, carried, tracked, j)
 
 /-- [ark_mc::tree::open::collect_coset]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 226:0-249:1 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 228:0-251:1 -/
 def tree.open.collect_coset
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -3972,7 +3976,7 @@ def tree.open.collect_coset
     arities message layers flags d coset core.option.Option.None tracked d
 
 /-- [ark_mc::tree::open::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::coset]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 92:4-100:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 94:4-102:5 -/
 def tree.open.Tree.coset
   {B : Type} {Leaf : Type} {P : Type} {Clause0_AdapterKey : Type}
   {Clause0_HasherKey : Type} {Clause0_Layer : Type} {N : Std.Usize}
@@ -3989,7 +3993,7 @@ def tree.open.Tree.coset
     self.layer_backend s message layers flags q
 
 /-- [ark_mc::tree::open::check_layer_lengths]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 216:4-218:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 218:4-220:5 -/
 @[rust_loop_body]
 def tree.open.check_layer_lengths_loop.body
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -4013,7 +4017,7 @@ def tree.open.check_layer_lengths_loop.body
   else ok (done j)
 
 /-- [ark_mc::tree::open::check_layer_lengths]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 216:4-218:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 218:4-220:5 -/
 @[rust_loop]
 def tree.open.check_layer_lengths_loop
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -4029,7 +4033,7 @@ def tree.open.check_layer_lengths_loop
     j
 
 /-- [ark_mc::tree::open::check_layer_lengths]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 206:0-224:1 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 208:0-226:1 -/
 def tree.open.check_layer_lengths
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -4051,7 +4055,7 @@ def tree.open.check_layer_lengths
     else ok (core.result.Result.Err tree.tree.TreeError.Trapdoor)
 
 /-- [ark_mc::tree::open::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::check_trapdoor]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 81:4-89:5 -/
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 83:4-91:5 -/
 def tree.open.Tree.check_trapdoor
   {B : Type} {Leaf : Type} {P : Type} {Clause0_AdapterKey : Type}
   {Clause0_HasherKey : Type} {Clause0_Layer : Type} {N : Std.Usize}
@@ -4071,7 +4075,7 @@ def tree.open.Tree.check_trapdoor
     self.layer_backend layers s
 
 /-- [ark_mc::tree::open::{ark_mc::tree::tree::Tree<'a, B, ark_mc::core#1::leaf_layer::DirectLeafLayer<alloc::vec::Vec<T>>, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::open_direct_at]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 126:4-150:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 128:4-152:5
     Visibility: public -/
 def
   tree.open.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.open_direct_at
@@ -4131,7 +4135,7 @@ def
       (core.convert.From.Blanket tree.tree.TreeError) residual
 
 /-- [ark_mc::tree::open::{ark_mc::tree::tree::Tree<'a, B, ark_mc::core#1::leaf_layer::DirectLeafLayer<alloc::vec::Vec<T>>, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::open_direct]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 109:4-121:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 111:4-123:5
     Visibility: public -/
 def
   tree.open.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.open_direct
@@ -4192,7 +4196,7 @@ def extraction.direct.open
       tree.tree.TreeError) residual
 
 /-- [ark_mc::tree::verify::verify_levels]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 262:4-283:1 -/
+    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 266:4-287:1 -/
 @[rust_loop_body]
 def tree.verify.verify_levels_loop.body
   {B : Type} {Cap : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey :
@@ -4237,7 +4241,7 @@ def tree.verify.verify_levels_loop.body
     ok (done b)
 
 /-- [ark_mc::tree::verify::verify_levels]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 262:4-283:1 -/
+    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 266:4-287:1 -/
 @[rust_loop]
 def tree.verify.verify_levels_loop
   {B : Type} {Cap : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey :
@@ -4261,7 +4265,7 @@ def tree.verify.verify_levels_loop
     (items, width, indices, j)
 
 /-- [ark_mc::tree::verify::verify_levels]:
-    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 246:0-283:1 -/
+    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 250:0-287:1 -/
 def tree.verify.verify_levels
   {B : Type} {Cap : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey :
   Type} {Clause0_Layer : Type} {N : Std.Usize}

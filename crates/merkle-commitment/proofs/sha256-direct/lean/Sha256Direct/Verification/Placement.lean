@@ -207,7 +207,8 @@ theorem valid_placement_spec (cap_width : Std.Usize) (arities : Slice Std.Usize)
   scalar_tac
 
 /-- `Tree::placement_for` with the `MinHashes` oracle returns
-`Some vec![false; d]` in family F, for every layer backend. -/
+`Some vec![false; d]` in family F, for every layer backend, when the
+message is within the tree's `max_message_len`. -/
 theorem placement_for_spec {B LeafLayer AdapterKey HasherKey Layer : Type} {N : Std.Usize}
     (backendInst : core_1.layer_backend.LayerBackend B AdapterKey HasherKey Layer N)
     (self : tree.tree.Tree B LeafLayer core_1.placement.MinHashes AdapterKey HasherKey Layer N)
@@ -216,12 +217,15 @@ theorem placement_for_spec {B LeafLayer AdapterKey HasherKey Layer : Type} {N : 
     (hd : 1 ≤ self.arities.val.length ∧ self.arities.val.length < 65535)
     (hcarry : self.carry_allowed.val.length = self.arities.val.length)
     (hcap : 1 ≤ self.cap_width.val)
-    (hlen : message_len.val = 2 ^ self.arities.val.length) :
+    (hlen : message_len.val = 2 ^ self.arities.val.length)
+    (hmax : message_len.val ≤ self.max_message_len.val) :
     tree.tree.Tree.placement_for backendInst
         core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle self message_len
       ⦃ r => ∃ flags : alloc.vec.Vec Bool, r = core.option.Option.Some flags ∧
         flags.val = List.replicate self.arities.val.length false ⦄ := by
   unfold tree.tree.Tree.placement_for
+  have hnot : ¬ (message_len > self.max_message_len) := by scalar_tac
+  rw [if_neg hnot]
   simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
     rust_primitives.sequence.seq_to_slice, bind_tc_ok]
   step with min_hashes_resolve_spec self.placement

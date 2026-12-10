@@ -42,6 +42,14 @@ pub const SEPARATOR_LEN: usize = crate::separator_len_bytes(16);
 /// The context string of the layer-key derivation.
 pub const CONTEXT: &str = "ark-mc 2026-12-09 layer key";
 
+/// The longest message a BLAKE3 tree accepts: the vertex index is written in
+/// 7 bytes, and every index is below the message length.
+pub const MAX_MESSAGE_LEN: u64 = 1 << 56;
+
+fn max_message_len() -> usize {
+    usize::try_from(MAX_MESSAGE_LEN).unwrap_or(usize::MAX)
+}
+
 const BLOCK: usize = 64;
 const TAG: usize = 8;
 
@@ -57,6 +65,8 @@ pub fn layer_key(separator: &Separator<'_, SEPARATOR_LEN>) -> KeyedBlake3 {
 
 #[inline]
 fn write_tag(buf: &mut [u8], index: usize, count: usize) {
+    // Unreachable through a tree: the configs below refuse messages longer
+    // than `MAX_MESSAGE_LEN`, and every index is below the message length.
     let index = index as u64;
     assert!(index < 1 << 56, "vertex index exceeds 56 bits");
     let end = buf.len();
@@ -77,7 +87,12 @@ fn hash_serial<const E: usize, const D: usize>(
     encode: &impl Fn(usize) -> [u8; E],
 ) {
     #[cfg(feature = "hardware")]
-    super::staging::hash_staged(&ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key), first, out, encode);
+    super::staging::hash_staged(
+        &ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key),
+        first,
+        out,
+        encode,
+    );
     #[cfg(not(feature = "hardware"))]
     super::staging::hash_staged(key, first, out, encode);
 }
@@ -174,7 +189,8 @@ impl<const ARITY: usize, const D: usize, const ENCODED: usize> InternalLayerHash
 /// Leaves of `SYMBOL` bytes with `SALT`-byte salts and `D`-byte digests;
 /// `ENCODED = encoded_len(SYMBOL + SALT)`.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Blake3Leaf<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usize> {
+pub struct Blake3Leaf<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usize>
+{
     /// Hash whole layers on the calling thread even with the `parallel` feature.
     pub serial: bool,
 }
@@ -237,7 +253,13 @@ impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usiz
     ) -> Vec<[u8; D]> {
         let len = input.len().min(salts.len());
         let mut out = vec![[0u8; D]; len];
-        self.leaves(separator, &input[..len], &salts[..len], &mut out, !self.serial);
+        self.leaves(
+            separator,
+            &input[..len],
+            &salts[..len],
+            &mut out,
+            !self.serial,
+        );
         out
     }
 }
@@ -335,7 +357,14 @@ impl Blake3Config {
     pub fn tree(&self) -> Result<Blake3Tree<'_>, TreeError> {
         let prefix = Separator::prefix(&self.protocol_id, &self.session_id)
             .ok_or(TreeError::SeparatorLength)?;
-        Tree::direct(self.cap_width, &self.collection, &self.floorplan, MinHashes, prefix)
+        Ok(Tree::direct(
+            self.cap_width,
+            &self.collection,
+            &self.floorplan,
+            MinHashes,
+            prefix,
+        )?
+        .with_max_message_len(max_message_len()))
     }
 }
 
@@ -402,7 +431,15 @@ where
         cap_width: usize,
         leaf: L,
     ) -> Self {
-        Self::new(protocol_id, session_id, Arity::Two, depth, cap_width, leaf, false)
+        Self::new(
+            protocol_id,
+            session_id,
+            Arity::Two,
+            depth,
+            cap_width,
+            leaf,
+            false,
+        )
     }
 
     /// Preset: keyed BLAKE3 at every level, arity 8, hiding. Fewest hashes to commit.
@@ -413,7 +450,15 @@ where
         cap_width: usize,
         leaf: L,
     ) -> Self {
-        Self::new(protocol_id, session_id, Arity::Eight, depth, cap_width, leaf, false)
+        Self::new(
+            protocol_id,
+            session_id,
+            Arity::Eight,
+            depth,
+            cap_width,
+            leaf,
+            false,
+        )
     }
 
     /// The internal hasher of binary levels, for callers that hash bottom
@@ -425,7 +470,7 @@ where
     pub fn tree(&self) -> Result<Blake3HidingTree<'_, L, SYMBOL>, TreeError> {
         let prefix = Separator::prefix(&self.protocol_id, &self.session_id)
             .ok_or(TreeError::SeparatorLength)?;
-        Tree::based(
+        Ok(Tree::based(
             &self.adapter,
             self.cap_width,
             &self.collection,
@@ -433,7 +478,8 @@ where
             &self.leaf,
             MinHashes,
             prefix,
-        )
+        )?
+        .with_max_message_len(max_message_len()))
     }
 }
 
@@ -460,13 +506,26 @@ mod tests {
         let symbols: Vec<[u8; 64]> = (0..100usize).map(|i| [i as u8; 64]).collect();
         let salts: Vec<[u8; 8]> = (0..100usize).map(|i| [i as u8; 8]).collect();
         for (arity, depth, preset) in [
-            (Arity::Two, 7, Blake3HidingConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf)),
-            (Arity::Eight, 3, Blake3HidingConfig::arity8(&[1; 32], &[2; 32], 3, 1, leaf)),
+            (
+                Arity::Two,
+                7,
+                Blake3HidingConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf),
+            ),
+            (
+                Arity::Eight,
+                3,
+                Blake3HidingConfig::arity8(&[1; 32], &[2; 32], 3, 1, leaf),
+            ),
         ] {
-            let general =
-                Blake3HidingConfig::new(&[1; 32], &[2; 32], arity, depth, 1, leaf, false);
-            let a = preset.tree().unwrap().commit_based::<_, Vec<Digest28>>(&symbols, &salts);
-            let b = general.tree().unwrap().commit_based::<_, Vec<Digest28>>(&symbols, &salts);
+            let general = Blake3HidingConfig::new(&[1; 32], &[2; 32], arity, depth, 1, leaf, false);
+            let a = preset
+                .tree()
+                .unwrap()
+                .commit_based::<_, Vec<Digest28>>(&symbols, &salts);
+            let b = general
+                .tree()
+                .unwrap()
+                .commit_based::<_, Vec<Digest28>>(&symbols, &salts);
             assert_eq!(a.unwrap().commitment, b.unwrap().commitment);
         }
     }
@@ -537,7 +596,12 @@ mod tests {
     #[test]
     fn streamed_commit_matches_and_opens() {
         for (arity, depth, cap_width, lens) in [
-            (Arity::Two, 9usize, 9usize, &[1usize, 2, 3, 100, 2303, 2304, 4607, 4608][..]),
+            (
+                Arity::Two,
+                9usize,
+                9usize,
+                &[1usize, 2, 3, 100, 2303, 2304, 4607, 4608][..],
+            ),
             (Arity::Four, 3, 2, &[1, 5, 63, 64, 65, 127, 128][..]),
             (Arity::Eight, 2, 1, &[1, 9, 63, 64][..]),
         ] {
@@ -547,14 +611,22 @@ mod tests {
             let tree = config.tree().unwrap();
             for &len in lens {
                 let (symbols, salts) = data(len);
-                let whole = tree.commit_based::<_, Vec<Digest28>>(&symbols, &salts).unwrap();
+                let whole = tree
+                    .commit_based::<_, Vec<Digest28>>(&symbols, &salts)
+                    .unwrap();
 
                 let mut leaves = vec![[0u8; 28]; len];
                 for (block, out) in leaves.chunks_mut(100).enumerate() {
                     let first = 100 * block;
                     let end = first + out.len();
-                    tree.hash_leaves_into(len, first, &symbols[first..end], &salts[first..end], out)
-                        .unwrap();
+                    tree.hash_leaves_into(
+                        len,
+                        first,
+                        &symbols[first..end],
+                        &salts[first..end],
+                        out,
+                    )
+                    .unwrap();
                 }
                 let streamed = tree
                     .commit_leaf_digests::<Vec<Digest28>>(leaves.into(), salts.clone())
@@ -599,11 +671,14 @@ mod tests {
     fn resumes_above_caller_hashed_levels() {
         let (depth, cap_width, len) = (9usize, 9usize, 9usize << 9);
         let leaf = Blake3Leaf::<64, 8, 28, 128>::default();
-        let config = Blake3HidingConfig::new(&[1; 32], &[2; 32], Arity::Two, depth, cap_width, leaf, true);
+        let config =
+            Blake3HidingConfig::new(&[1; 32], &[2; 32], Arity::Two, depth, cap_width, leaf, true);
         let tree = config.tree().unwrap();
         let symbols: Vec<[u8; 64]> = (0..len).map(|i| [(i % 251) as u8; 64]).collect();
         let salts: Vec<[u8; 8]> = (0..len).map(|i| [(i % 13) as u8; 8]).collect();
-        let whole = tree.commit_based::<_, Vec<Digest28>>(&symbols, &salts).unwrap();
+        let whole = tree
+            .commit_based::<_, Vec<Digest28>>(&symbols, &salts)
+            .unwrap();
 
         const BLOCK_LEAVES: usize = 64;
         let mut leaves = vec![[0u8; 28]; len];
@@ -612,8 +687,14 @@ mod tests {
         for block in 0..len / BLOCK_LEAVES {
             let first = block * BLOCK_LEAVES;
             let end = first + BLOCK_LEAVES;
-            tree.hash_leaves_into(len, first, &symbols[first..end], &salts[first..end], &mut leaves[first..end])
-                .unwrap();
+            tree.hash_leaves_into(
+                len,
+                first,
+                &symbols[first..end],
+                &salts[first..end],
+                &mut leaves[first..end],
+            )
+            .unwrap();
             config.binary().hash_vertices_into(
                 &tree.level_separator(len, depth - 1).starting_at(first / 2),
                 &leaves[first..end],
@@ -656,10 +737,12 @@ mod tests {
             Blake3Config::arity8(&[1; 32], &[2; 32], 3, 1),
         ] {
             let tree = config.tree().unwrap();
-            let committed =
-                tree.commit_direct::<Vec<Digest28>>(&message.clone().into()).unwrap();
-            let opening =
-                tree.open_direct(message.clone(), &committed.trapdoor, &[0, 57, 99]).unwrap();
+            let committed = tree
+                .commit_direct::<Vec<Digest28>>(&message.clone().into())
+                .unwrap();
+            let opening = tree
+                .open_direct(message.clone(), &committed.trapdoor, &[0, 57, 99])
+                .unwrap();
             assert!(tree.verify_direct(&committed.commitment, 100, &[0, 57, 99], &opening));
             assert!(!tree.verify_direct(&committed.commitment, 99, &[0, 57], &opening));
         }

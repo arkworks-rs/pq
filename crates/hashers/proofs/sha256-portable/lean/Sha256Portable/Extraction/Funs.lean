@@ -129,7 +129,7 @@ def sha256.fips_180_4.ROUND_CONSTANTS : Array Std.U32 64#usize :=
     ]
 
 /-- [ark_hashers::sha256::fips_180_4::compress_block]: loop body 0:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 29:4-36:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 26:4-33:5 -/
 @[rust_loop_body]
 def sha256.fips_180_4.compress_block_loop0.body
   (block : Array Std.U8 64#usize) (iter : core.ops.range.Range Std.Usize)
@@ -157,7 +157,7 @@ def sha256.fips_180_4.compress_block_loop0.body
     ok (cont (iter1, a))
 
 /-- [ark_hashers::sha256::fips_180_4::compress_block]: loop 0:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 29:4-36:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 26:4-33:5 -/
 @[rust_loop]
 def sha256.fips_180_4.compress_block_loop0
   (iter : core.ops.range.Range Std.Usize) (block : Array Std.U8 64#usize)
@@ -170,7 +170,7 @@ def sha256.fips_180_4.compress_block_loop0
     (iter, schedule)
 
 /-- [ark_hashers::sha256::fips_180_4::compress_block]: loop body 1:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 37:4-48:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 34:4-45:5 -/
 @[rust_loop_body]
 def sha256.fips_180_4.compress_block_loop1.body
   (iter : core.ops.range.Range Std.Usize) (schedule : Array Std.U32 64#usize) :
@@ -212,7 +212,7 @@ def sha256.fips_180_4.compress_block_loop1.body
     ok (cont (iter1, a))
 
 /-- [ark_hashers::sha256::fips_180_4::compress_block]: loop 1:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 37:4-48:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 34:4-45:5 -/
 @[rust_loop]
 def sha256.fips_180_4.compress_block_loop1
   (iter : core.ops.range.Range Std.Usize) (schedule : Array Std.U32 64#usize) :
@@ -224,7 +224,7 @@ def sha256.fips_180_4.compress_block_loop1
     (iter, schedule)
 
 /-- [ark_hashers::sha256::fips_180_4::compress_block]: loop body 2:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 51:4-73:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 48:4-70:5 -/
 @[rust_loop_body]
 def sha256.fips_180_4.compress_block_loop2.body
   (schedule : Array Std.U32 64#usize) (iter : core.ops.range.Range Std.Usize)
@@ -290,7 +290,7 @@ def sha256.fips_180_4.compress_block_loop2.body
     ok (cont (iter1, a1))
 
 /-- [ark_hashers::sha256::fips_180_4::compress_block]: loop 2:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 51:4-73:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 48:4-70:5 -/
 @[rust_loop]
 def sha256.fips_180_4.compress_block_loop2
   (iter : core.ops.range.Range Std.Usize) (schedule : Array Std.U32 64#usize)
@@ -303,7 +303,7 @@ def sha256.fips_180_4.compress_block_loop2
     (iter, working)
 
 /-- [ark_hashers::sha256::fips_180_4::compress_block]: loop body 3:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 75:4-77:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 72:4-74:5 -/
 @[rust_loop_body]
 def sha256.fips_180_4.compress_block_loop3.body
   (working : Array Std.U32 8#usize) (iter : core.ops.range.Range Std.Usize)
@@ -324,7 +324,7 @@ def sha256.fips_180_4.compress_block_loop3.body
     ok (cont (iter1, a))
 
 /-- [ark_hashers::sha256::fips_180_4::compress_block]: loop 3:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 75:4-77:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 72:4-74:5 -/
 @[rust_loop]
 def sha256.fips_180_4.compress_block_loop3
   (iter : core.ops.range.Range Std.Usize) (state : Array Std.U32 8#usize)
@@ -337,7 +337,7 @@ def sha256.fips_180_4.compress_block_loop3
     (iter, state)
 
 /-- [ark_hashers::sha256::fips_180_4::compress_block]:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 24:0-78:1 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 24:0-75:1 -/
 def sha256.fips_180_4.compress_block
   (state : Array Std.U32 8#usize) (block : Array Std.U8 64#usize) :
   RustM (Array Std.U32 8#usize)
@@ -356,7 +356,7 @@ def sha256.fips_180_4.compress_block
     { start := 0#usize, «end» := 8#usize } state working
 
 /-- [ark_hashers::sha256::fips_180_4::compress_whole_blocks]: loop body 0:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 89:4-94:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 82:4-87:5 -/
 @[rust_loop_body]
 def sha256.fips_180_4.compress_whole_blocks_loop.body
   (input : Slice Std.U8) (iter : core.ops.range.Range Std.Usize)
@@ -385,7 +385,7 @@ def sha256.fips_180_4.compress_whole_blocks_loop.body
     ok (cont (iter1, state1, block1))
 
 /-- [ark_hashers::sha256::fips_180_4::compress_whole_blocks]: loop 0:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 89:4-94:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 82:4-87:5 -/
 @[rust_loop]
 def sha256.fips_180_4.compress_whole_blocks_loop
   (iter : core.ops.range.Range Std.Usize) (state : Array Std.U32 8#usize)
@@ -399,7 +399,7 @@ def sha256.fips_180_4.compress_whole_blocks_loop
     (iter, state, block)
 
 /-- [ark_hashers::sha256::fips_180_4::compress_whole_blocks]:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 83:0-95:1 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 80:0-88:1 -/
 def sha256.fips_180_4.compress_whole_blocks
   (state : Array Std.U32 8#usize) (input : Slice Std.U8) (first : Std.Usize) :
   RustM (Array Std.U32 8#usize)
@@ -411,7 +411,7 @@ def sha256.fips_180_4.compress_whole_blocks
     { start := first, «end» := i1 } state input block
 
 /-- [ark_hashers::sha256::fips_180_4::after_whole_blocks]:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 98:0-100:1 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 91:0-93:1 -/
 def sha256.fips_180_4.after_whole_blocks
   (input : Slice Std.U8) : RustM (Slice Std.U8) := do
   let i ← core.slice.Slice.len input
@@ -422,7 +422,7 @@ def sha256.fips_180_4.after_whole_blocks
     Std.U8) input { start := i2 }
 
 /-- [ark_hashers::sha256::fips_180_4::final_block]:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 103:0-117:1 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 96:0-107:1 -/
 def sha256.fips_180_4.final_block
   (message_tail : Slice Std.U8) (message_bytes : Std.Usize) :
   RustM (Array Std.U8 64#usize)
@@ -454,7 +454,7 @@ def sha256.fips_180_4.final_block
   ok (index_mut_back1 s4)
 
 /-- [ark_hashers::sha256::fips_180_4::digest_bytes_from_hash_value]: loop body 0:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 123:4-125:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 115:4-117:5 -/
 @[rust_loop_body]
 def sha256.fips_180_4.digest_bytes_from_hash_value_loop.body
   (hash_value : Array Std.U32 8#usize) (iter : core.ops.range.Range Std.Usize)
@@ -484,7 +484,7 @@ def sha256.fips_180_4.digest_bytes_from_hash_value_loop.body
     ok (cont (iter1, digest1))
 
 /-- [ark_hashers::sha256::fips_180_4::digest_bytes_from_hash_value]: loop 0:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 123:4-125:5 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 115:4-117:5 -/
 @[rust_loop]
 def sha256.fips_180_4.digest_bytes_from_hash_value_loop
   (iter : core.ops.range.Range Std.Usize) (hash_value : Array Std.U32 8#usize)
@@ -498,7 +498,7 @@ def sha256.fips_180_4.digest_bytes_from_hash_value_loop
     (iter, digest)
 
 /-- [ark_hashers::sha256::fips_180_4::digest_bytes_from_hash_value]:
-    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 119:0-127:1 -/
+    Source: 'crates/hashers/src/sha256/fips_180_4.rs', lines 113:0-119:1 -/
 def sha256.fips_180_4.digest_bytes_from_hash_value
   (hash_value : Array Std.U32 8#usize) : RustM (Array Std.U8 32#usize) := do
   let digest := Array.repeat 32#usize 0#u8
@@ -506,7 +506,7 @@ def sha256.fips_180_4.digest_bytes_from_hash_value
     { start := 0#usize, «end» := 8#usize } hash_value digest
 
 /-- [ark_hashers::sha256::{impl core::clone::Clone for ark_hashers::sha256::Sha256<INPUT_BYTES>}::clone]:
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 16:9-16:14
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 14:9-14:14
     Visibility: public -/
 def sha256.Sha256.Insts.CoreCloneClone.clone
   {INPUT_BYTES : Std.Usize} (self : sha256.Sha256 INPUT_BYTES) :
@@ -515,7 +515,7 @@ def sha256.Sha256.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [ark_hashers::sha256::{impl core::clone::Clone for ark_hashers::sha256::Sha256<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 16:9-16:14 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 14:9-14:14 -/
 @[reducible]
 impl_def sha256.Sha256.Insts.CoreCloneClone (INPUT_BYTES : Std.Usize) :
   core.clone.Clone (sha256.Sha256 INPUT_BYTES) := {
@@ -525,7 +525,7 @@ impl_def sha256.Sha256.Insts.CoreCloneClone (INPUT_BYTES : Std.Usize) :
 }
 
 /-- Trait implementation: [ark_hashers::sha256::{impl core::marker::Copy for ark_hashers::sha256::Sha256<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 16:16-16:20 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 14:16-14:20 -/
 @[reducible]
 def sha256.Sha256.Insts.CoreMarkerCopy (INPUT_BYTES : Std.Usize) :
   core.marker.Copy (sha256.Sha256 INPUT_BYTES) := {
@@ -533,14 +533,14 @@ def sha256.Sha256.Insts.CoreMarkerCopy (INPUT_BYTES : Std.Usize) :
 }
 
 /-- [ark_hashers::sha256::{impl core::default::Default for ark_hashers::sha256::Sha256<INPUT_BYTES>}::default]:
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 16:29-16:36
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 14:29-14:36
     Visibility: public -/
 def sha256.Sha256.Insts.CoreDefaultDefault.default
   (INPUT_BYTES : Std.Usize) : RustM (sha256.Sha256 INPUT_BYTES) := do
   ok ()
 
 /-- Trait implementation: [ark_hashers::sha256::{impl core::default::Default for ark_hashers::sha256::Sha256<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 16:29-16:36 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 14:29-14:36 -/
 @[reducible]
 def sha256.Sha256.Insts.CoreDefaultDefault (INPUT_BYTES : Std.Usize) :
   core.default.Default (sha256.Sha256 INPUT_BYTES) := {
@@ -548,7 +548,7 @@ def sha256.Sha256.Insts.CoreDefaultDefault (INPUT_BYTES : Std.Usize) :
 }
 
 /-- [ark_hashers::sha256::{impl ark_hashers::batch_compression::BatchCompression<INPUT_BYTES, 32usize> for ark_hashers::sha256::Sha256<INPUT_BYTES>}::compress]:
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 23:4-40:5
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 18:4-33:5
     Visibility: public -/
 def
   sha256.Sha256.Insts.Ark_hashersBatch_compressionBatchCompressionINPUT_BYTES32.compress
@@ -569,7 +569,7 @@ def
   sha256.fips_180_4.digest_bytes_from_hash_value state1
 
 /-- [ark_hashers::sha256::{impl ark_hashers::batch_compression::BatchCompression<INPUT_BYTES, 32usize> for ark_hashers::sha256::Sha256<INPUT_BYTES>}::PRIMITIVE_CALLS]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 22:4-22:73
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 17:4-17:73
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -579,7 +579,7 @@ def
   i + 1#usize
 
 /-- Trait implementation: [ark_hashers::sha256::{impl ark_hashers::batch_compression::BatchCompression<INPUT_BYTES, 32usize> for ark_hashers::sha256::Sha256<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 18:0-41:1 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 16:0-44:1 -/
 @[reducible]
 impl_def
   sha256.Sha256.Insts.Ark_hashersBatch_compressionBatchCompressionINPUT_BYTES32
@@ -596,7 +596,7 @@ impl_def
 }
 
 /-- [ark_hashers::sha256::{impl core::clone::Clone for ark_hashers::sha256::Sha256CompressionChain<INPUT_BYTES>}::clone]:
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 44:9-44:14
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 47:9-47:14
     Visibility: public -/
 def sha256.Sha256CompressionChain.Insts.CoreCloneClone.clone
   {INPUT_BYTES : Std.Usize} (self : sha256.Sha256CompressionChain INPUT_BYTES)
@@ -606,7 +606,7 @@ def sha256.Sha256CompressionChain.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [ark_hashers::sha256::{impl core::clone::Clone for ark_hashers::sha256::Sha256CompressionChain<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 44:9-44:14 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 47:9-47:14 -/
 @[reducible]
 impl_def sha256.Sha256CompressionChain.Insts.CoreCloneClone (INPUT_BYTES :
   Std.Usize) : core.clone.Clone (sha256.Sha256CompressionChain INPUT_BYTES)
@@ -617,7 +617,7 @@ impl_def sha256.Sha256CompressionChain.Insts.CoreCloneClone (INPUT_BYTES :
 }
 
 /-- Trait implementation: [ark_hashers::sha256::{impl core::marker::Copy for ark_hashers::sha256::Sha256CompressionChain<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 44:16-44:20 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 47:16-47:20 -/
 @[reducible]
 def sha256.Sha256CompressionChain.Insts.CoreMarkerCopy (INPUT_BYTES :
   Std.Usize) : core.marker.Copy (sha256.Sha256CompressionChain INPUT_BYTES)
@@ -627,7 +627,7 @@ def sha256.Sha256CompressionChain.Insts.CoreMarkerCopy (INPUT_BYTES :
 }
 
 /-- [ark_hashers::sha256::{impl core::default::Default for ark_hashers::sha256::Sha256CompressionChain<INPUT_BYTES>}::default]:
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 44:29-44:36
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 47:29-47:36
     Visibility: public -/
 def sha256.Sha256CompressionChain.Insts.CoreDefaultDefault.default
   (INPUT_BYTES : Std.Usize) :
@@ -636,7 +636,7 @@ def sha256.Sha256CompressionChain.Insts.CoreDefaultDefault.default
   ok ()
 
 /-- Trait implementation: [ark_hashers::sha256::{impl core::default::Default for ark_hashers::sha256::Sha256CompressionChain<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 44:29-44:36 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 47:29-47:36 -/
 @[reducible]
 def sha256.Sha256CompressionChain.Insts.CoreDefaultDefault (INPUT_BYTES :
   Std.Usize) : core.default.Default (sha256.Sha256CompressionChain INPUT_BYTES)
@@ -646,7 +646,7 @@ def sha256.Sha256CompressionChain.Insts.CoreDefaultDefault (INPUT_BYTES :
 }
 
 /-- [ark_hashers::sha256::{impl ark_hashers::batch_compression::BatchCompression<INPUT_BYTES, 32usize> for ark_hashers::sha256::Sha256CompressionChain<INPUT_BYTES>}::compress]:
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 51:4-57:5
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 57:4-63:5
     Visibility: public -/
 def
   sha256.Sha256CompressionChain.Insts.Ark_hashersBatch_compressionBatchCompressionINPUT_BYTES32.compress
@@ -664,7 +664,7 @@ def
   sha256.fips_180_4.digest_bytes_from_hash_value state
 
 /-- [ark_hashers::sha256::{impl ark_hashers::batch_compression::BatchCompression<INPUT_BYTES, 32usize> for ark_hashers::sha256::Sha256CompressionChain<INPUT_BYTES>}::PRIMITIVE_CALLS]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 50:4-50:69
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 52:4-52:69
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -673,7 +673,7 @@ def
   INPUT_BYTES / sha256.fips_180_4.MESSAGE_BLOCK_BYTES
 
 /-- Trait implementation: [ark_hashers::sha256::{impl ark_hashers::batch_compression::BatchCompression<INPUT_BYTES, 32usize> for ark_hashers::sha256::Sha256CompressionChain<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 46:0-58:1 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 49:0-74:1 -/
 @[reducible]
 impl_def
   sha256.Sha256CompressionChain.Insts.Ark_hashersBatch_compressionBatchCompressionINPUT_BYTES32
@@ -690,7 +690,7 @@ impl_def
 }
 
 /-- [ark_hashers::sha256::{impl core::clone::Clone for ark_hashers::sha256::Sha256SharedPrefix<INPUT_BYTES>}::clone]:
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 64:9-64:14
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 80:9-80:14
     Visibility: public -/
 def sha256.Sha256SharedPrefix.Insts.CoreCloneClone.clone
   {INPUT_BYTES : Std.Usize} (self : sha256.Sha256SharedPrefix INPUT_BYTES) :
@@ -699,7 +699,7 @@ def sha256.Sha256SharedPrefix.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [ark_hashers::sha256::{impl core::clone::Clone for ark_hashers::sha256::Sha256SharedPrefix<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 64:9-64:14 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 80:9-80:14 -/
 @[reducible]
 impl_def sha256.Sha256SharedPrefix.Insts.CoreCloneClone (INPUT_BYTES :
   Std.Usize) : core.clone.Clone (sha256.Sha256SharedPrefix INPUT_BYTES) := {
@@ -709,7 +709,7 @@ impl_def sha256.Sha256SharedPrefix.Insts.CoreCloneClone (INPUT_BYTES :
 }
 
 /-- Trait implementation: [ark_hashers::sha256::{impl core::marker::Copy for ark_hashers::sha256::Sha256SharedPrefix<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 64:16-64:20 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 80:16-80:20 -/
 @[reducible]
 def sha256.Sha256SharedPrefix.Insts.CoreMarkerCopy (INPUT_BYTES : Std.Usize) :
   core.marker.Copy (sha256.Sha256SharedPrefix INPUT_BYTES) := {
@@ -717,7 +717,7 @@ def sha256.Sha256SharedPrefix.Insts.CoreMarkerCopy (INPUT_BYTES : Std.Usize) :
 }
 
 /-- [ark_hashers::sha256::{ark_hashers::sha256::Sha256SharedPrefix<INPUT_BYTES>}::new]:
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 71:4-75:5
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 87:4-94:5
     Visibility: public -/
 def sha256.Sha256SharedPrefix.new
   (INPUT_BYTES : Std.Usize) («prefix» : Array Std.U8 64#usize) :
@@ -729,7 +729,7 @@ def sha256.Sha256SharedPrefix.new
   ok { «prefix», state }
 
 /-- [ark_hashers::sha256::{impl ark_hashers::batch_compression::BatchCompression<INPUT_BYTES, 32usize> for ark_hashers::sha256::Sha256SharedPrefix<INPUT_BYTES>}::compress]:
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 82:4-94:5
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 101:4-115:5
     Visibility: public -/
 def
   sha256.Sha256SharedPrefix.Insts.Ark_hashersBatch_compressionBatchCompressionINPUT_BYTES32.compress
@@ -758,7 +758,7 @@ def
   sha256.fips_180_4.digest_bytes_from_hash_value state1
 
 /-- [ark_hashers::sha256::{impl ark_hashers::batch_compression::BatchCompression<INPUT_BYTES, 32usize> for ark_hashers::sha256::Sha256SharedPrefix<INPUT_BYTES>}::PRIMITIVE_CALLS]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 81:4-81:69
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 100:4-100:69
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -767,7 +767,7 @@ def
   INPUT_BYTES / sha256.fips_180_4.MESSAGE_BLOCK_BYTES
 
 /-- Trait implementation: [ark_hashers::sha256::{impl ark_hashers::batch_compression::BatchCompression<INPUT_BYTES, 32usize> for ark_hashers::sha256::Sha256SharedPrefix<INPUT_BYTES>}]
-    Source: 'crates/hashers/src/sha256/mod.rs', lines 78:0-95:1 -/
+    Source: 'crates/hashers/src/sha256/mod.rs', lines 97:0-132:1 -/
 @[reducible]
 impl_def
   sha256.Sha256SharedPrefix.Insts.Ark_hashersBatch_compressionBatchCompressionINPUT_BYTES32

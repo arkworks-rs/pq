@@ -328,7 +328,7 @@ def blake3.single_chunk.compress
     state out
 
 /-- [ark_hashers::blake3::single_chunk::chunk]: loop body 1:
-    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 92:8-94:9 -/
+    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 104:8-106:9 -/
 @[rust_loop_body]
 def blake3.single_chunk.chunk_loop0_loop0.body
   (input : Slice Std.U8) (start : Std.Usize)
@@ -348,7 +348,7 @@ def blake3.single_chunk.chunk_loop0_loop0.body
     ok (cont (iter1, a))
 
 /-- [ark_hashers::blake3::single_chunk::chunk]: loop 1:
-    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 92:8-94:9 -/
+    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 104:8-106:9 -/
 @[rust_loop]
 def blake3.single_chunk.chunk_loop0_loop0
   (iter : core.ops.range.Range Std.Usize) (input : Slice Std.U8)
@@ -361,7 +361,7 @@ def blake3.single_chunk.chunk_loop0_loop0
     (iter, block)
 
 /-- [ark_hashers::blake3::single_chunk::chunk]: loop body 0:
-    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 88:4-103:5 -/
+    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 96:4-115:5 -/
 @[rust_loop_body]
 def blake3.single_chunk.chunk_loop0.body
   (mode_flags : Std.U32) (input : Slice Std.U8) (blocks : Std.Usize)
@@ -406,7 +406,7 @@ def blake3.single_chunk.chunk_loop0.body
     ok (cont (iter1, cv1))
 
 /-- [ark_hashers::blake3::single_chunk::chunk]: loop 0:
-    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 88:4-103:5 -/
+    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 96:4-115:5 -/
 @[rust_loop]
 def blake3.single_chunk.chunk_loop0
   (iter : core.ops.range.Range Std.Usize) (mode_flags : Std.U32)
@@ -419,7 +419,7 @@ def blake3.single_chunk.chunk_loop0
     (iter, cv)
 
 /-- [ark_hashers::blake3::single_chunk::chunk]:
-    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 83:0-105:1 -/
+    Source: 'crates/hashers/src/blake3/single_chunk.rs', lines 87:0-117:1 -/
 def blake3.single_chunk.chunk
   (key : Array Std.U32 8#usize) (mode_flags : Std.U32) (input : Slice Std.U8) :
   RustM (Array Std.U32 8#usize)

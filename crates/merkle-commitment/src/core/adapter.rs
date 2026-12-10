@@ -9,8 +9,8 @@ pub trait LayerAdapter {
 #[allow(unexpected_cfgs)]
 pub(crate) mod tests {
     use super::LayerAdapter;
-    use alloc::{vec, vec::Vec};
     pub(crate) use crate::tests::fields::BinaryField128;
+    use alloc::{vec, vec::Vec};
 
     pub(crate) struct BytesToBinaryField128Adapter;
     impl LayerAdapter for BytesToBinaryField128Adapter {

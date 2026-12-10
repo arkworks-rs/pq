@@ -321,7 +321,9 @@ mod tests {
             let tree = config.tree().unwrap();
             let msg = message(n, depth as u8);
 
-            let library = tree.commit_direct::<Vec<Digest>>(&msg.clone().into()).unwrap();
+            let library = tree
+                .commit_direct::<Vec<Digest>>(&msg.clone().into())
+                .unwrap();
             let ours = commit(&prefix, depth, &msg).unwrap();
             assert_eq!(ours.commitment, library.commitment);
             assert_eq!(ours.commitment.len(), 1);
@@ -331,7 +333,9 @@ mod tests {
             assert_eq!(ours.trapdoor.layers, library_layers);
 
             for q in queries(n) {
-                let lo = tree.open_direct(msg.clone(), &library.trapdoor, &q).unwrap();
+                let lo = tree
+                    .open_direct(msg.clone(), &library.trapdoor, &q)
+                    .unwrap();
                 let oo = open(depth, &msg, &ours.trapdoor, &q).unwrap();
                 assert_eq!(oo.values, lo.values);
                 assert_eq!(oo.salts, lo.salts);
@@ -381,7 +385,9 @@ mod tests {
         let config = Sha256Config::arity2(&PID, &SID, depth, 1);
         let tree = config.tree().unwrap();
         let msg = message(8, 1);
-        let library = tree.commit_direct::<Vec<Digest>>(&msg.clone().into()).unwrap();
+        let library = tree
+            .commit_direct::<Vec<Digest>>(&msg.clone().into())
+            .unwrap();
         let ours = commit(&prefix, depth, &msg).unwrap();
         for bad in [&[][..], &[8], &[2, 1], &[1, 1]] {
             assert_eq!(
@@ -389,14 +395,40 @@ mod tests {
                 tree.open_direct(msg.clone(), &library.trapdoor, bad).err()
             );
         }
-        assert_eq!(commit(&prefix, depth, &message(9, 1)).err(), Some(TreeError::InvalidPlacement));
-        assert_eq!(commit(&prefix, depth, &[]).err(), Some(TreeError::InvalidPlacement));
-        let mut short = Trapdoor { salts: Vec::new(), layers: ours.trapdoor.layers.clone() };
+        assert_eq!(
+            commit(&prefix, depth, &message(9, 1)).err(),
+            Some(TreeError::InvalidPlacement)
+        );
+        assert_eq!(
+            commit(&prefix, depth, &[]).err(),
+            Some(TreeError::InvalidPlacement)
+        );
+        let mut short = Trapdoor {
+            salts: Vec::new(),
+            layers: ours.trapdoor.layers.clone(),
+        };
         short.layers.pop();
-        assert_eq!(open(depth, &msg, &short, &[0]).err(), Some(TreeError::Trapdoor));
+        assert_eq!(
+            open(depth, &msg, &short, &[0]).err(),
+            Some(TreeError::Trapdoor)
+        );
         let opening = open(depth, &msg, &ours.trapdoor, &[0, 5]).unwrap();
-        assert!(!verify(&prefix, depth, &ours.commitment, 8, &[0, 6], &opening));
+        assert!(!verify(
+            &prefix,
+            depth,
+            &ours.commitment,
+            8,
+            &[0, 6],
+            &opening
+        ));
         assert!(!verify(&prefix, depth, &ours.commitment, 8, &[0], &opening));
-        assert!(!verify(&prefix, depth + 1, &ours.commitment, 8, &[0, 5], &opening));
+        assert!(!verify(
+            &prefix,
+            depth + 1,
+            &ours.commitment,
+            8,
+            &[0, 5],
+            &opening
+        ));
     }
 }

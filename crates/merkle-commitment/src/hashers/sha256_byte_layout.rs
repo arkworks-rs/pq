@@ -29,7 +29,8 @@
 //! ```
 use crate::tree::{Tree, TreeError};
 use crate::{
-    BasedLeafLayer, DirectLeafLayer, Floorplan, InternalLayerHasher, LeafLayerHasher, MinHashes, Separator,
+    BasedLeafLayer, DirectLeafLayer, Floorplan, InternalLayerHasher, LeafLayerHasher, MinHashes,
+    Separator,
 };
 use alloc::{vec, vec::Vec};
 use ark_hashers::Sha256SharedPrefix;
@@ -60,10 +61,17 @@ fn hash_all<const ENCODED: usize>(
     let layer_bytes = separator.layer_bytes();
     let prefix: [u8; 64] = core::array::from_fn(|i| layer_bytes[i]);
     #[cfg(feature = "hardware")]
-    if let Some(hasher) = ark_hardware::ark_hashers::sha256::Sha256SharedPrefix::<ENCODED>::new(&prefix) {
+    if let Some(hasher) =
+        ark_hardware::ark_hashers::sha256::Sha256SharedPrefix::<ENCODED>::new(&prefix)
+    {
         return super::staging::hash_staged(&hasher, 0, out, &encode);
     }
-    super::staging::hash_staged(&Sha256SharedPrefix::<ENCODED>::new(&prefix), 0, out, &encode);
+    super::staging::hash_staged(
+        &Sha256SharedPrefix::<ENCODED>::new(&prefix),
+        0,
+        out,
+        &encode,
+    );
 }
 
 /// `slot[83 + 32 i .. 83 + 32 (i + 1)] = children[i]`: the children laid end
@@ -148,7 +156,13 @@ impl<const SYMBOL: usize, const ENCODED: usize> LeafLayerHasher<SEPARATOR_LEN>
         }
         let len = input.len().min(salts.len());
         let mut digests = vec![[0u8; DIGEST_LEN]; len];
-        crate::LeafRangeHasher::hash_leaves_into(self, separator, &input[..len], &salts[..len], &mut digests);
+        crate::LeafRangeHasher::hash_leaves_into(
+            self,
+            separator,
+            &input[..len],
+            &salts[..len],
+            &mut digests,
+        );
         digests
     }
 }
@@ -201,7 +215,13 @@ impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize> LeafLayerHash
         }
         let len = input.len().min(salts.len());
         let mut digests = vec![[0u8; DIGEST_LEN]; len];
-        crate::LeafRangeHasher::hash_leaves_into(self, separator, &input[..len], &salts[..len], &mut digests);
+        crate::LeafRangeHasher::hash_leaves_into(
+            self,
+            separator,
+            &input[..len],
+            &salts[..len],
+            &mut digests,
+        );
         digests
     }
 }
@@ -392,7 +412,14 @@ where
         cap_width: usize,
         leaf: L,
     ) -> Self {
-        Self::new(protocol_id, session_id, Arity::Eight, depth, cap_width, leaf)
+        Self::new(
+            protocol_id,
+            session_id,
+            Arity::Eight,
+            depth,
+            cap_width,
+            leaf,
+        )
     }
 
     /// The configured tree.
@@ -600,7 +627,13 @@ mod tests {
         assert!(!tree.verify_direct(cap, len, &q, &o));
 
         let o = open();
-        for bad_q in [&[][..], &[4, 5, 40], &[4, 5, 40, 77], &[5, 4, 40, 76], &[4, 4, 40, 76]] {
+        for bad_q in [
+            &[][..],
+            &[4, 5, 40],
+            &[4, 5, 40, 77],
+            &[5, 4, 40, 76],
+            &[4, 4, 40, 76],
+        ] {
             assert!(!tree.verify_direct(cap, len, bad_q, &o));
         }
         for bad_len in [0, 1, 76, 78, 129, usize::MAX] {
@@ -639,7 +672,8 @@ mod tests {
             .commit_direct::<Vec<Digest>>(&super::tests::message(6).into())
             .unwrap();
         assert_eq!(
-            tree.open_direct(message.clone(), &other.trapdoor, &[0]).err(),
+            tree.open_direct(message.clone(), &other.trapdoor, &[0])
+                .err(),
             Some(TreeError::Trapdoor)
         );
         assert_eq!(
@@ -661,17 +695,25 @@ mod tests {
             Sha256HidingConfig::arity8(&[1; 32], &[2; 32], 3, 1, leaf),
         ] {
             let tree = config.tree().unwrap();
-            let committed = tree.commit_based::<_, Vec<Digest>>(&symbols, &salts).unwrap();
+            let committed = tree
+                .commit_based::<_, Vec<Digest>>(&symbols, &salts)
+                .unwrap();
             let queried = [symbols[0], symbols[57], symbols[99]];
-            let opening = tree.open_based(&queried, &committed.trapdoor, &[0, 57, 99]).unwrap();
+            let opening = tree
+                .open_based(&queried, &committed.trapdoor, &[0, 57, 99])
+                .unwrap();
             assert!(tree.verify_based(&committed.commitment, 100, &[0, 57, 99], &opening));
             // The copy-free entry commits to the same thing.
-            let in_place = tree.commit_symbols::<Vec<Digest>>(&symbols, &salts).unwrap();
+            let in_place = tree
+                .commit_symbols::<Vec<Digest>>(&symbols, &salts)
+                .unwrap();
             assert_eq!(in_place.commitment, committed.commitment);
 
             let mut other = salts.clone();
             other[57][0] ^= 1;
-            let changed = tree.commit_based::<_, Vec<Digest>>(&symbols, &other).unwrap();
+            let changed = tree
+                .commit_based::<_, Vec<Digest>>(&symbols, &other)
+                .unwrap();
             assert_ne!(changed.commitment, committed.commitment);
         }
     }
@@ -683,11 +725,17 @@ mod tests {
         let salts = vec![(); 100];
         let tree_config = Sha256HidingConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf);
         let tree = tree_config.tree().unwrap();
-        let copied = tree.commit_based::<_, Vec<Digest>>(&symbols, &salts).unwrap();
-        let in_place = tree.commit_symbols::<Vec<Digest>>(&symbols, &salts).unwrap();
+        let copied = tree
+            .commit_based::<_, Vec<Digest>>(&symbols, &salts)
+            .unwrap();
+        let in_place = tree
+            .commit_symbols::<Vec<Digest>>(&symbols, &salts)
+            .unwrap();
         assert_eq!(in_place.commitment, copied.commitment);
         let queried = [symbols[3], symbols[98]];
-        let opening = tree.open_based(&queried, &in_place.trapdoor, &[3, 98]).unwrap();
+        let opening = tree
+            .open_based(&queried, &in_place.trapdoor, &[3, 98])
+            .unwrap();
         assert!(tree.verify_based(&in_place.commitment, 100, &[3, 98], &opening));
     }
 }

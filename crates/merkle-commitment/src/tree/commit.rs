@@ -244,6 +244,10 @@ fn lower_width<const N: usize, B: LayerBackend<N>>(
     Ok(layer_len)
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a plain function rather than a struct of arguments, the form the Lean extraction models"
+)]
 fn hash_levels<const N: usize, B: LayerBackend<N>>(
     backend: &B,
     levels: &[(B::AdapterKey, B::HasherKey)],
@@ -483,7 +487,9 @@ mod tests {
                 separator_prefix(),
             )
             .unwrap();
-            let output = tree.commit_direct::<family::Layer>(&(message).into()).unwrap();
+            let output = tree
+                .commit_direct::<family::Layer>(&(message).into())
+                .unwrap();
             assert_eq!(
                 copies.get(),
                 1,

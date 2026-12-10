@@ -27,7 +27,7 @@ noncomputable section
 namespace ark_mc
 
 /-- [ark_mc::core#1::separator::separator_len_bytes]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 3:0-5:1
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 7:0-9:1
     Visibility: public -/
 def core_1.separator.separator_len_bytes
   (lambda_bytes : Std.Usize) : RustM Std.Usize := do
@@ -35,7 +35,7 @@ def core_1.separator.separator_len_bytes
   i + 19#usize
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::prefix]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 23:4-34:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 27:4-38:5
     Visibility: public -/
 def core_1.separator.Separator.prefix
   (SEP_LEN_BYTES : Std.Usize) {TWO_LAMBDA_BYTES : Std.Usize}
@@ -70,7 +70,7 @@ def core_1.separator.Separator.prefix
     ok (core.option.Option.Some buf2)
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::for_layer]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 40:4-50:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 44:4-54:5
     Visibility: public -/
 def core_1.separator.Separator.for_layer
   {SEP_LEN_BYTES : Std.Usize} («prefix» : Array Std.U8 SEP_LEN_BYTES)
@@ -103,7 +103,7 @@ def core_1.separator.Separator.for_layer
   ok { buf := prefix2, indices := core.option.Option.None, first := 0#usize }
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::for_queried]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 54:4-60:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 58:4-64:5
     Visibility: public -/
 def core_1.separator.Separator.for_queried
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -115,7 +115,7 @@ def core_1.separator.Separator.for_queried
     }
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::layer_bytes]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 80:4-82:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 84:4-86:5
     Visibility: public -/
 def core_1.separator.Separator.layer_bytes
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -128,7 +128,7 @@ def core_1.separator.Separator.layer_bytes
     Std.U8)) self.buf { «end» := i }
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::index]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 86:4-93:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 90:4-97:5
     Visibility: public -/
 def core_1.separator.Separator.index
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -142,7 +142,7 @@ def core_1.separator.Separator.index
     Slice.index_usize indices i
 
 /-- [ark_mc::core#1::separator::{ark_mc::core#1::separator::Separator<'a, SEP_LEN_BYTES>}::for_node]:
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 96:4-110:5
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 104:4-121:5
     Visibility: public -/
 def core_1.separator.Separator.for_node
   {SEP_LEN_BYTES : Std.Usize} (self : core_1.separator.Separator SEP_LEN_BYTES)
@@ -226,20 +226,20 @@ def extraction.sha256_arity2.is_perfect
     else extraction.sha256_arity2.is_perfect_loop message_len depth
 
 /-- [ark_mc::hashers::sha256_byte_layout::DIGEST_LEN]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 40:0-40:33
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 41:0-41:33
     Visibility: public -/
 @[global_simps, irreducible]
 def hashers.sha256_byte_layout.DIGEST_LEN : Std.Usize := 32#usize
 
 /-- [ark_mc::hashers::sha256_byte_layout::SEPARATOR_LEN]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 38:0-38:64
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 39:0-39:64
     Visibility: public -/
 @[global_simps, irreducible]
 def hashers.sha256_byte_layout.SEPARATOR_LEN : RustM Std.Usize :=
   core_1.separator.separator_len_bytes 16#usize
 
 /-- [ark_mc::hashers::sha256_byte_layout::write_children]: loop body 0:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 75:4-78:5 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 83:4-86:5 -/
 @[rust_loop_body]
 def hashers.sha256_byte_layout.write_children_loop.body
   {ENCODED : Std.Usize} (children : Slice (Array Std.U8 32#usize))
@@ -270,7 +270,7 @@ def hashers.sha256_byte_layout.write_children_loop.body
     ok (cont (iter1, slot1))
 
 /-- [ark_mc::hashers::sha256_byte_layout::write_children]: loop 0:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 75:4-78:5 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 83:4-86:5 -/
 @[rust_loop]
 def hashers.sha256_byte_layout.write_children_loop
   {ENCODED : Std.Usize} (iter : core.ops.range.Range Std.Usize)
@@ -283,7 +283,7 @@ def hashers.sha256_byte_layout.write_children_loop
     (iter, slot)
 
 /-- [ark_mc::hashers::sha256_byte_layout::write_children]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 74:0-79:1 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 82:0-87:1 -/
 def hashers.sha256_byte_layout.write_children
   {ENCODED : Std.Usize} (slot : Array Std.U8 ENCODED)
   (children : Slice (Array Std.U8 32#usize)) :
@@ -294,7 +294,7 @@ def hashers.sha256_byte_layout.write_children
     { start := 0#usize, «end» := i } slot children
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::Fn<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}::call]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnTupleUsizeArrayU8ENCODED.call
   {ARITY : Std.Usize} {ENCODED : Std.Usize}
@@ -328,7 +328,7 @@ def
   hashers.sha256_byte_layout.write_children slot1 children
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnMut<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}::call_mut]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnMutTupleUsizeArrayU8ENCODED.call_mut
   {ARITY : Std.Usize} {ENCODED : Std.Usize}
@@ -345,7 +345,7 @@ def
   ok (a, state)
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnOnce<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}::call_once]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeArrayU8ENCODED.call_once
   {ARITY : Std.Usize} {ENCODED : Std.Usize}
@@ -360,7 +360,7 @@ def
   ok a
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnOnce<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeArrayU8ENCODED
@@ -372,7 +372,7 @@ def
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnMut<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnMutTupleUsizeArrayU8ENCODED
@@ -387,7 +387,7 @@ def
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::Fn<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnTupleUsizeArrayU8ENCODED
@@ -542,7 +542,7 @@ def hashers.staging.hash_staged
       coreopsfunctionFnT3TupleUsizeArrayU8EInst hasher first out encode
 
 /-- [ark_mc::hashers::sha256_byte_layout::hash_all::{impl core::ops::function::FnMut<(usize,), u8> for ark_mc::hashers::sha256_byte_layout::hash_all::closure<'_0, T1, ENCODED>}::call_mut]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 def
   hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8.call_mut
   {T1 : Type} {ENCODED : Std.Usize}
@@ -556,7 +556,7 @@ def
   ok (i, c)
 
 /-- [ark_mc::hashers::sha256_byte_layout::hash_all::{impl core::ops::function::FnOnce<(usize,), u8> for ark_mc::hashers::sha256_byte_layout::hash_all::closure<'_0, T1, ENCODED>}::call_once]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 def
   hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU8.call_once
   {T1 : Type} {ENCODED : Std.Usize}
@@ -572,7 +572,7 @@ def
   ok i1
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::hash_all::{impl core::ops::function::FnOnce<(usize,), u8> for ark_mc::hashers::sha256_byte_layout::hash_all::closure<'_0, T1, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU8
@@ -587,7 +587,7 @@ def
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::hash_all::{impl core::ops::function::FnMut<(usize,), u8> for ark_mc::hashers::sha256_byte_layout::hash_all::closure<'_0, T1, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8
@@ -605,7 +605,7 @@ def
 }
 
 /-- [ark_mc::hashers::sha256_byte_layout::hash_all]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 53:0-67:1 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 54:0-75:1 -/
 def hashers.sha256_byte_layout.hash_all
   {T1 : Type} {ENCODED : Std.Usize}
   (coreopsfunctionFnT1TupleUsizeArrayU8ENCODEDInst : core.ops.function.Fn T1
@@ -626,7 +626,7 @@ def hashers.sha256_byte_layout.hash_all
     encode
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 103:4-125:5
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 111:4-133:5
     Visibility: public -/
 def
   hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.hash_layer
@@ -657,7 +657,7 @@ def
   ok (deref_mut_back s1)
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl core::default::Default for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::default]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 85:29-85:36
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 93:29-93:36
     Visibility: public -/
 def hashers.sha256_byte_layout.Sha256Node.Insts.CoreDefaultDefault.default
   (ARITY : Std.Usize) (ENCODED : Std.Usize) :
@@ -882,7 +882,7 @@ def tree.verify.is_valid_query
     tree.verify.is_valid_query_loop q message_len (i < message_len) 1#usize
 
 /-- [ark_mc::tree::open::select_siblings]: loop body 1:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 43:12-49:13
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 45:12-51:13
     Visibility: public -/
 @[rust_loop_body]
 def tree.open.select_siblings_loop0_loop0.body
@@ -912,7 +912,7 @@ def tree.open.select_siblings_loop0_loop0.body
       ok (cont (iter1, siblings1, path))
 
 /-- [ark_mc::tree::open::select_siblings]: loop 1:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 43:12-49:13
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 45:12-51:13
     Visibility: public -/
 @[rust_loop]
 def tree.open.select_siblings_loop0_loop0
@@ -926,7 +926,7 @@ def tree.open.select_siblings_loop0_loop0
     (iter, siblings, path)
 
 /-- [ark_mc::tree::open::select_siblings]: loop body 2:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 43:12-49:13
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 45:12-51:13
     Visibility: public -/
 @[rust_loop_body]
 def tree.open.select_siblings_loop0_loop1.body
@@ -956,7 +956,7 @@ def tree.open.select_siblings_loop0_loop1.body
       ok (cont (iter1, siblings1, path))
 
 /-- [ark_mc::tree::open::select_siblings]: loop 2:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 43:12-49:13
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 45:12-51:13
     Visibility: public -/
 @[rust_loop]
 def tree.open.select_siblings_loop0_loop1
@@ -970,7 +970,7 @@ def tree.open.select_siblings_loop0_loop1
     (iter, siblings, path)
 
 /-- [ark_mc::tree::open::select_siblings]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 34:4-53:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 36:4-55:5
     Visibility: public -/
 @[rust_loop_body]
 def tree.open.select_siblings_loop0.body
@@ -1023,7 +1023,7 @@ def tree.open.select_siblings_loop0.body
   else ok (done (carry, siblings, indices))
 
 /-- [ark_mc::tree::open::select_siblings]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 34:4-53:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 36:4-55:5
     Visibility: public -/
 @[rust_loop]
 def tree.open.select_siblings_loop0
@@ -1040,7 +1040,7 @@ def tree.open.select_siblings_loop0
     (carry, siblings, indices, t)
 
 /-- [ark_mc::tree::open::select_siblings]: loop body 3:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 57:4-60:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 59:4-62:5
     Visibility: public -/
 @[rust_loop_body]
 def tree.open.select_siblings_loop1.body
@@ -1063,7 +1063,7 @@ def tree.open.select_siblings_loop1.body
   else ok (done selected)
 
 /-- [ark_mc::tree::open::select_siblings]: loop 3:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 57:4-60:5
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 59:4-62:5
     Visibility: public -/
 @[rust_loop]
 def tree.open.select_siblings_loop1
@@ -1078,7 +1078,7 @@ def tree.open.select_siblings_loop1
     (selected, s)
 
 /-- [ark_mc::tree::open::select_siblings]:
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 16:0-74:1
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 18:0-76:1
     Visibility: public -/
 def tree.open.select_siblings
   {T : Type} {U : Type} (corecloneCloneInst : core.clone.Clone T)

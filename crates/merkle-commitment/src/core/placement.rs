@@ -5,6 +5,11 @@
 //! configuration. Commit, open and verify each recompute it, so it never
 //! travels with a proof. Position binding holds for every placement; the
 //! choice only affects cost.
+
+#![allow(
+    clippy::manual_is_multiple_of,
+    reason = "kept in the form the Lean extraction translates"
+)]
 use alloc::vec::Vec;
 
 /// What a placement may depend on, besides the message length.
@@ -313,6 +318,10 @@ fn reachable_widths(
     widths
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a plain function rather than a struct of arguments, the form the Lean extraction models"
+)]
 #[inline]
 fn completion(
     width: usize,
@@ -376,7 +385,9 @@ mod tests {
                 "arities {arities:?} cap {cap_width} n {message_len}"
             );
             if weights.is_none() {
-                let flags = found.as_ref().map(|(flags, _)| flags.clone())
+                let flags = found
+                    .as_ref()
+                    .map(|(flags, _)| flags.clone())
                     .unwrap_or_else(|| alloc::vec![false; arities.len()]);
                 assert_eq!(MinHashes.resolve(&inputs, message_len), flags);
             }

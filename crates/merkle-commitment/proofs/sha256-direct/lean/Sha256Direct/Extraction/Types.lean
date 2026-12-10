@@ -30,7 +30,7 @@ structure core_1.floorplan.Floorplan (AdapterKey : Type) (HasherKey : Type)
   levels : alloc.vec.Vec (AdapterKey × HasherKey)
 
 /-- [ark_mc::core#1::separator::Separator]
-    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 12:0-16:1
+    Source: 'crates/merkle-commitment/src/core/separator.rs', lines 16:0-20:1
     Visibility: public -/
 structure core_1.separator.Separator (SEP_LEN_BYTES : Std.Usize) where
   buf : Array Std.U8 SEP_LEN_BYTES
@@ -38,7 +38,7 @@ structure core_1.separator.Separator (SEP_LEN_BYTES : Std.Usize) where
   first : Std.Usize
 
 /-- [ark_mc::core#1::placement::PlacementInputs]
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 12:0-20:1
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 17:0-25:1
     Visibility: public -/
 structure core_1.placement.PlacementInputs where
   arities : Slice Std.Usize
@@ -46,7 +46,7 @@ structure core_1.placement.PlacementInputs where
   cap_width : Std.Usize
 
 /-- Trait declaration: [ark_mc::core#1::placement::PlacementOracle]
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 23:0-35:1
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 28:0-40:1
     Visibility: public -/
 structure core_1.placement.PlacementOracle (Self : Type) where
   place : Self → Std.Usize → RustM Bool
@@ -114,13 +114,13 @@ def core_1.leaf_layer.DirectLeafLayer (MessageLayer : Type) :=
   core.marker.PhantomData MessageLayer
 
 /-- [ark_mc::core#1::placement::MinHashes]
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 61:0-61:21
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 66:0-66:21
     Visibility: public -/
 @[reducible]
 def core_1.placement.MinHashes := Unit
 
 /-- [ark_mc::tree::tree::Tree]
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 77:0-88:1
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 77:0-91:1
     Visibility: public -/
 structure tree.tree.Tree (B : Type) (LeafLayer : Type) (Placement : Type)
   (Clause0_AdapterKey : Type) (Clause0_HasherKey : Type) (Clause0_Layer : Type)
@@ -133,6 +133,7 @@ structure tree.tree.Tree (B : Type) (LeafLayer : Type) (Placement : Type)
   separator_prefix : Array Std.U8 N
   arities : alloc.vec.Vec Std.Usize
   carry_allowed : alloc.vec.Vec Bool
+  max_message_len : Std.Usize
 
 /-- [ark_mc::tree::tree::TreeError]
     Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 9:0-30:1
@@ -198,7 +199,7 @@ inductive hashers.sha256_byte_layout.collection.AdapterKey where
 | Identity : hashers.sha256_byte_layout.collection.AdapterKey
 
 /-- [ark_mc::hashers::sha256_byte_layout::Sha256Node]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 86:0-86:64
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 94:0-94:64
     Visibility: public -/
 @[reducible]
 def hashers.sha256_byte_layout.Sha256Node (ARITY : Std.Usize) (ENCODED :
@@ -229,13 +230,13 @@ inductive hashers.sha256_byte_layout.collection.HasherKey where
 | octal : hashers.sha256_byte_layout.collection.HasherKey
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 115:43-123:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
 def hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure
   (ARITY : Std.Usize) (ENCODED : Std.Usize) :=
   Slice (Array Std.U8 32#usize) × core_1.separator.Separator 83#usize
 
 /-- [ark_mc::hashers::sha256_byte_layout::hash_all::closure]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 61:48-61:66 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 62:48-62:66 -/
 @[reducible]
 def hashers.sha256_byte_layout.hash_all.closure (T1 : Type) (ENCODED :
   Std.Usize) :=
@@ -255,7 +256,7 @@ def hashers.sha256_byte_layout.collection.reconstruct_with_hasher.closure (T :
 def tree.verify.verify_cap.closure (T : Type) := Slice T
 
 /-- [ark_mc::hashers::sha256_byte_layout::Sha256Config]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 262:0-268:1
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 282:0-288:1
     Visibility: public -/
 structure hashers.sha256_byte_layout.Sha256Config where
   collection : hashers.sha256_byte_layout.collection.Collection
@@ -267,7 +268,7 @@ structure hashers.sha256_byte_layout.Sha256Config where
   cap_width : Std.Usize
 
 /-- [ark_mc::tree::open::Opening]
-    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 8:0-12:1
+    Source: 'crates/merkle-commitment/src/tree/open.rs', lines 10:0-14:1
     Visibility: public -/
 structure tree.open.Opening (Values : Type) (Salt : Type) (OutputLayer : Type)
   where
