@@ -28,6 +28,10 @@ ark-mc = { path = ".", features = ["sha256", "blake3"] }
 ark-hashers = { version = "0.1.0", path = "../hashers" }
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 
+[[test]]
+name = "vectors"
+required-features = ["sha256", "blake3"]
+
 [[bench]]
 name = "commit"
 harness = false
