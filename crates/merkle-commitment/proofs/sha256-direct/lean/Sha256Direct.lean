@@ -7,3 +7,4 @@ import Sha256Direct.Verification.Separator
 import Sha256Direct.Verification.Level
 import Sha256Direct.Verification.Commit
 import Sha256Direct.Verification.Models
+import Sha256Direct.Verification.OpenVerifySpec
