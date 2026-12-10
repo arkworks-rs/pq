@@ -8,3 +8,6 @@ import Sha256Direct.Verification.Level
 import Sha256Direct.Verification.Commit
 import Sha256Direct.Verification.Models
 import Sha256Direct.Verification.OpenVerifySpec
+import Sha256Direct.Verification.Query
+import Sha256Direct.Verification.Cap
+import Sha256Direct.Verification.VerifyLoop
