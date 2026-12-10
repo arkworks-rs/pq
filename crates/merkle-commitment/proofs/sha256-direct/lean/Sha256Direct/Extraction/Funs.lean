@@ -165,7 +165,7 @@ def core_1.placement.level_step
     ok (vertices, vertices)
 
 /-- [ark_mc::core#1::placement::completion]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 326:0-348:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 350:0-372:1 -/
 def core_1.placement.completion
   (width : Std.Usize) (arity : Std.Usize) (carry : Bool) (weight : Std.U64)
   (cap_width : Std.Usize) (level : Std.Usize)
@@ -213,8 +213,97 @@ def core_1.placement.completion
     core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionInfallible.from_residual
       Std.U64 residual
 
+/-- [ark_mc::core#1::placement::insert_sorted]: loop body 0:
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 298:4-305:5 -/
+@[rust_loop_body]
+def core_1.placement.insert_sorted_loop0.body
+  (sorted : Slice Std.Usize) (value : Std.Usize)
+  (out : alloc.vec.Vec Std.Usize) (i : Std.Usize) (below : Bool) :
+  RustM (ControlFlow ((alloc.vec.Vec Std.Usize) × Std.Usize × Bool)
+    ((alloc.vec.Vec Std.Usize) × Std.Usize))
+  := do
+  if below
+  then
+    let i1 ← core.slice.Slice.len sorted
+    if i < i1
+    then
+      let i2 ← Slice.index_usize sorted i
+      if i2 < value
+      then
+        let out1 ← alloc.vec.Vec.push out i2
+        let i3 ← i + 1#usize
+        ok (cont (out1, i3, true))
+      else ok (cont (out, i, false))
+    else ok (done (out, i))
+  else ok (done (out, i))
+
+/-- [ark_mc::core#1::placement::insert_sorted]: loop 0:
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 298:4-305:5 -/
+@[rust_loop]
+def core_1.placement.insert_sorted_loop0
+  (sorted : Slice Std.Usize) (value : Std.Usize)
+  (out : alloc.vec.Vec Std.Usize) (i : Std.Usize) (below : Bool) :
+  RustM ((alloc.vec.Vec Std.Usize) × Std.Usize)
+  := do
+  loop
+    (fun (out1, i1, below1) => core_1.placement.insert_sorted_loop0.body sorted
+      value out1 i1 below1)
+    (out, i, below)
+
+/-- [ark_mc::core#1::placement::insert_sorted]: loop body 1:
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 309:4-312:5 -/
+@[rust_loop_body]
+def core_1.placement.insert_sorted_loop1.body
+  (sorted : Slice Std.Usize) (out : alloc.vec.Vec Std.Usize) (i : Std.Usize) :
+  RustM (ControlFlow ((alloc.vec.Vec Std.Usize) × Std.Usize) (alloc.vec.Vec
+    Std.Usize))
+  := do
+  let i1 ← core.slice.Slice.len sorted
+  if i < i1
+  then
+    let i2 ← Slice.index_usize sorted i
+    let out1 ← alloc.vec.Vec.push out i2
+    let i3 ← i + 1#usize
+    ok (cont (out1, i3))
+  else ok (done out)
+
+/-- [ark_mc::core#1::placement::insert_sorted]: loop 1:
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 309:4-312:5 -/
+@[rust_loop]
+def core_1.placement.insert_sorted_loop1
+  (sorted : Slice Std.Usize) (out : alloc.vec.Vec Std.Usize) (i : Std.Usize) :
+  RustM (alloc.vec.Vec Std.Usize)
+  := do
+  loop
+    (fun (out1, i1) => core_1.placement.insert_sorted_loop1.body sorted out1
+      i1)
+    (out, i)
+
+/-- [ark_mc::core#1::placement::insert_sorted]:
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 294:0-314:1 -/
+def core_1.placement.insert_sorted
+  (sorted : Slice Std.Usize) (value : Std.Usize) :
+  RustM (alloc.vec.Vec Std.Usize)
+  := do
+  let i ← core.slice.Slice.len sorted
+  let i1 ← i + 1#usize
+  let out ← alloc.vec.Vec.with_capacity Std.Usize i1
+  let (out1, i2) ←
+    core_1.placement.insert_sorted_loop0 sorted value out 0#usize true
+  let i3 ← core.slice.Slice.len sorted
+  let out2 ←
+    if i2 = i3
+    then alloc.vec.Vec.push out1 value
+    else
+      do
+      let i4 ← Slice.index_usize sorted i2
+      if i4 != value
+      then alloc.vec.Vec.push out1 value
+      else ok out1
+  core_1.placement.insert_sorted_loop1 sorted out2 i2
+
 /-- [ark_mc::core#1::placement::reachable_widths]: loop body 1:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 304:8-311:9 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 330:8-337:9 -/
 @[rust_loop_body]
 def core_1.placement.reachable_widths_loop0_loop0.body
   (carry_allowed : Slice Bool)
@@ -233,8 +322,9 @@ def core_1.placement.reachable_widths_loop0_loop0.body
     let width ←
       alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
         (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT Std.Usize) v t
+    let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref next
     let (_, i1) ← core_1.placement.level_step width arity false
-    let next1 ← alloc.vec.Vec.push next i1
+    let next1 ← core_1.placement.insert_sorted s i1
     let b ← Slice.index_usize carry_allowed level
     let next2 ←
       if b
@@ -243,8 +333,9 @@ def core_1.placement.reachable_widths_loop0_loop0.body
         let i2 ← width % arity
         if i2 != 0#usize
         then
+          let s1 ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref next1
           let (_, i3) ← core_1.placement.level_step width arity true
-          alloc.vec.Vec.push next1 i3
+          core_1.placement.insert_sorted s1 i3
         else ok next1
       else ok next1
     let t1 ← t + 1#usize
@@ -252,7 +343,7 @@ def core_1.placement.reachable_widths_loop0_loop0.body
   else ok (done next)
 
 /-- [ark_mc::core#1::placement::reachable_widths]: loop 1:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 304:8-311:9 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 330:8-337:9 -/
 @[rust_loop]
 def core_1.placement.reachable_widths_loop0_loop0
   (carry_allowed : Slice Bool)
@@ -266,7 +357,7 @@ def core_1.placement.reachable_widths_loop0_loop0
     (next, t)
 
 /-- [ark_mc::core#1::placement::reachable_widths]: loop body 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 300:4-316:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 326:4-340:5 -/
 @[rust_loop_body]
 def core_1.placement.reachable_widths_loop0.body
   (v : alloc.vec.Vec Std.Usize) (arities : Slice Std.Usize)
@@ -281,23 +372,17 @@ def core_1.placement.reachable_widths_loop0.body
     let next ←
       core_1.placement.reachable_widths_loop0_loop0 carry_allowed widths level
         arity v 0#usize
-    let (s, deref_mut_back) ←
-      alloc.vec.Vec.Insts.CoreOpsDerefDerefMutSlice.deref_mut next
-    let s1 ← core.slice.Slice.sort_unstable core.Usize.Insts.CoreCmpOrd s
-    let next1 := deref_mut_back s1
-    let next2 ←
-      alloc.vec.Vec.dedup core.Usize.Insts.CoreCmpPartialEqUsize next1
     let i ← level - 1#usize
     let (_, index_mut_back) ←
       alloc.vec.Vec.Insts.CoreOpsIndexIndexMut.index_mut
         (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT (alloc.vec.Vec
         Std.Usize)) widths i
-    let widths1 := index_mut_back next2
+    let widths1 := index_mut_back next
     ok (cont (widths1, i))
   else ok (done widths)
 
 /-- [ark_mc::core#1::placement::reachable_widths]: loop 0:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 300:4-316:5 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 326:4-340:5 -/
 @[rust_loop]
 def core_1.placement.reachable_widths_loop0
   (v : alloc.vec.Vec Std.Usize) (arities : Slice Std.Usize)
@@ -311,7 +396,7 @@ def core_1.placement.reachable_widths_loop0
     (widths, level)
 
 /-- [ark_mc::core#1::placement::reachable_widths]:
-    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 290:0-319:1 -/
+    Source: 'crates/merkle-commitment/src/core/placement.rs', lines 316:0-343:1 -/
 def core_1.placement.reachable_widths
   (arities : Slice Std.Usize) (carry_allowed : Slice Bool)
   (message_len : Std.Usize) :

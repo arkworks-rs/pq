@@ -287,6 +287,32 @@ fn min_hashes_valid(
     Some((flags, total))
 }
 
+/// `sorted` with `value` added, keeping it strictly increasing: the same
+/// list as pushing `value`, sorting and removing duplicates. Written as plain
+/// loops so the Lean extraction translates it, rather than relying on
+/// hand-written models of `sort_unstable` and `dedup`.
+fn insert_sorted(sorted: &[usize], value: usize) -> Vec<usize> {
+    let mut out = Vec::with_capacity(sorted.len() + 1);
+    let mut i = 0;
+    let mut below = true;
+    while below && i < sorted.len() {
+        if sorted[i] < value {
+            out.push(sorted[i]);
+            i += 1;
+        } else {
+            below = false;
+        }
+    }
+    if i == sorted.len() || sorted[i] != value {
+        out.push(value);
+    }
+    while i < sorted.len() {
+        out.push(sorted[i]);
+        i += 1;
+    }
+    out
+}
+
 fn reachable_widths(
     arities: &[usize],
     carry_allowed: &[bool],
@@ -303,14 +329,12 @@ fn reachable_widths(
         let mut t = 0;
         while t < widths[level].len() {
             let width = widths[level][t];
-            next.push(level_step(width, arity, false).1);
+            next = insert_sorted(&next, level_step(width, arity, false).1);
             if carry_allowed[level] && width % arity != 0 {
-                next.push(level_step(width, arity, true).1);
+                next = insert_sorted(&next, level_step(width, arity, true).1);
             }
             t += 1;
         }
-        next.sort_unstable();
-        next.dedup();
         widths[level - 1] = next;
         level -= 1;
     }
@@ -349,8 +373,29 @@ fn completion(
 
 #[cfg(test)]
 mod tests {
-    use super::{hash_cost, min_hashes, MinHashes, PlacementInputs, PlacementOracle};
+    use super::{
+        hash_cost, insert_sorted, min_hashes, MinHashes, PlacementInputs, PlacementOracle,
+    };
     use alloc::vec::Vec;
+
+    /// `insert_sorted` agrees with push, sort, dedup on every list over a
+    /// small alphabet, inserted in every order.
+    #[test]
+    fn insert_sorted_is_sort_dedup() {
+        for code in 0..6usize.pow(5) {
+            let values: Vec<usize> = (0..5).map(|k| code / 6usize.pow(k) % 6).collect();
+            for len in 0..=values.len() {
+                let mut ours = Vec::new();
+                for &value in &values[..len] {
+                    ours = insert_sorted(&ours, value);
+                }
+                let mut expected = values[..len].to_vec();
+                expected.sort_unstable();
+                expected.dedup();
+                assert_eq!(ours, expected, "values {:?}", &values[..len]);
+            }
+        }
+    }
 
     /// Cheapest cost over every one of the `2^depth` flag vectors.
     fn brute_force(

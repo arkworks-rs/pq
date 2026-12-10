@@ -4,7 +4,6 @@
 -- regenerated template to see what changed.
 import Aeneas
 import CoreModels
-import Mathlib.Data.List.Destutter
 import Sha256Direct.Extraction.Types
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
@@ -24,20 +23,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 2048
 open ark_mc
 
--- The pinned CoreModels release lacks these two usize operations. Restrict
--- each model to the concrete standard comparison used by the placement DP.
+-- The extraction names the standard blanket `impl TryFrom<U> for T where
+-- U: Into<T>` `TryFromTUInfallible`, which the pinned CoreModels release does
+-- not define. `Verification/Models.lean` proves that, where the code uses
+-- it, this is CoreModels' own `TryFromUTInfallible.Blanket`.
 namespace CoreModels
-
-def core.slice.Slice.sort_unstable (ord : core.cmp.Ord Std.Usize)
-    (s : Slice Std.Usize) (_ : ord = core.Usize.Insts.CoreCmpOrd := by rfl) :
-    RustM (Slice Std.Usize) :=
-  ok ⟨s.val.mergeSort (fun x y => decide (x.val ≤ y.val)), by simpa using s.property⟩
-
-def alloc.vec.Vec.dedup (eq : core.cmp.PartialEq Std.Usize Std.Usize)
-    (v : alloc.vec.Vec Std.Usize) (_ : eq = core.Usize.Insts.CoreCmpPartialEqUsize := by rfl) :
-    RustM (alloc.vec.Vec Std.Usize) :=
-  let s : Slice Std.Usize := v
-  ok ⟨s.val.destutter (· ≠ ·), (List.destutter_sublist ..).length_le.trans s.property⟩
 
 def core.convert.TryFromTUInfallible.Blanket {T U : Type} (into : core.convert.Into T U) :
     core.convert.TryFrom U T core.convert.Infallible :=
