@@ -16,3 +16,4 @@ import Sha256Direct.Verification.Siblings
 import Sha256Direct.Verification.Query
 import Sha256Direct.Verification.Cap
 import Sha256Direct.Verification.VerifyLoop
+import Sha256Direct.Verification.Sha256Chain
