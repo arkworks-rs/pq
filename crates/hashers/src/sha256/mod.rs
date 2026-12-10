@@ -6,6 +6,8 @@ use fips_180_4::{
 };
 
 mod fips_180_4;
+#[cfg(not(hax))]
+mod batch;
 
 // We checked in OpenVM                                           instr.  trace cells
 // HEAD 577db6 Sha256FixedInputCompression<128> (hand-unrolled, padded)	15,299	1,409,260
@@ -48,6 +50,16 @@ impl<const INPUT_BYTES: usize>
         // get digest
         fips_180_4::digest_bytes_from_hash_value(state)
     }
+
+    /// Eight inputs at a time through the portable batched compression.
+    #[cfg(not(hax))]
+    fn compress_many(&self, inputs: &[[u8; INPUT_BYTES]], outputs: &mut [[u8; DIGEST_BYTES]]) {
+        assert_eq!(inputs.len(), outputs.len());
+        let done = batch::chain_batched(&INITIAL_HASH_VALUE, 0, true, inputs, outputs);
+        for index in done..inputs.len() {
+            outputs[index] = self.compress(&inputs[index]);
+        }
+    }
 }
 
 // for multiples of 64 bytes this is ~30% less expensive
@@ -73,6 +85,16 @@ impl<const INPUT_BYTES: usize>
             );
         }
         fips_180_4::digest_bytes_from_hash_value(state)
+    }
+
+    /// Eight inputs at a time through the portable batched compression.
+    #[cfg(not(hax))]
+    fn compress_many(&self, inputs: &[[u8; INPUT_BYTES]], outputs: &mut [[u8; DIGEST_BYTES]]) {
+        assert_eq!(inputs.len(), outputs.len());
+        let done = batch::chain_batched(&INITIAL_HASH_VALUE, 0, false, inputs, outputs);
+        for index in done..inputs.len() {
+            outputs[index] = self.compress(&inputs[index]);
+        }
     }
 }
 
@@ -114,6 +136,19 @@ impl<const INPUT_BYTES: usize> BatchCompression<INPUT_BYTES, DIGEST_BYTES>
         let final_block = fips_180_4::final_block(full_blocks.remainder(), INPUT_BYTES);
         fips_180_4::compress_block(&mut state, &final_block);
         fips_180_4::digest_bytes_from_hash_value(state)
+    }
+
+    /// Eight inputs at a time through the portable batched compression.
+    #[cfg(not(hax))]
+    fn compress_many(&self, inputs: &[[u8; INPUT_BYTES]], outputs: &mut [[u8; DIGEST_BYTES]]) {
+        assert_eq!(inputs.len(), outputs.len());
+        for input in inputs {
+            assert!(input[..MESSAGE_BLOCK_BYTES] == self.prefix, "input does not begin with the prefix");
+        }
+        let done = batch::chain_batched(&self.state, MESSAGE_BLOCK_BYTES, true, inputs, outputs);
+        for index in done..inputs.len() {
+            outputs[index] = self.compress(&inputs[index]);
+        }
     }
 }
 
