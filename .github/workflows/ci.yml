@@ -64,13 +64,12 @@ jobs:
           - sha256,blake3,hardware
           - sha256,blake3,parallel
           - sha256,blake3,hardware,parallel
-        # Two jobs on aarch64, so the ARM hardware kernels run: macOS runners
-        # are scarce, and a larger macOS matrix was left queued and cancelled.
+        # Two jobs on aarch64 Linux, so the ARM hardware kernels run.
         include:
-          - os: macos-latest
+          - os: ubuntu-24.04-arm
             toolchain: stable
             features: ""
-          - os: macos-latest
+          - os: ubuntu-24.04-arm
             toolchain: stable
             features: sha256,blake3,hardware,parallel
     steps:
