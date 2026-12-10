@@ -9,3 +9,4 @@ import Sha256Direct.Verification.Commit
 import Sha256Direct.Verification.Models
 import Sha256Direct.Verification.OpenVerifySpec
 import Sha256Direct.Verification.Sha256Chain
+import Sha256Direct.Verification.Fips180
