@@ -371,27 +371,25 @@ fn every_bit_flip_is_rejected_direct() {
             .commit_direct::<Vec<Digest>>(&m.clone().into())
             .unwrap();
         let q = query(len);
-        let mut o = tree.open_direct(m, &c.trapdoor, &q).unwrap();
-        let mut cap = c.commitment.clone();
-        flip_each(&mut cap, |cap| {
+        let o = tree.open_direct(m, &c.trapdoor, &q).unwrap();
+        let cap = c.commitment.clone();
+        assert!(tree.verify_direct(&cap, len, &q, &o));
+        flip_each(&mut cap.clone(), |cap| {
             !tree.verify_direct(&cap.to_vec(), len, &q, &o)
         });
-        let mut values = o.values.clone();
-        flip_each(&mut values, |v| {
-            o.values = v.to_vec();
-            !tree.verify_direct(&cap, len, &q, &o)
+        let mut bad = o.clone();
+        flip_each(&mut o.values.clone(), |v| {
+            bad.values = v.to_vec();
+            !tree.verify_direct(&cap, len, &q, &bad)
         });
-        o.values = values;
         for row in 0..o.coset.len() {
-            let collection::Layer::Digests(items) = o.coset[row].clone();
-            let mut items = items;
+            let mut bad = o.clone();
+            let collection::Layer::Digests(mut items) = o.coset[row].clone();
             flip_each(&mut items, |d| {
-                o.coset[row] = collection::Layer::Digests(d.to_vec());
-                !tree.verify_direct(&cap, len, &q, &o)
+                bad.coset[row] = collection::Layer::Digests(d.to_vec());
+                !tree.verify_direct(&cap, len, &q, &bad)
             });
-            o.coset[row] = collection::Layer::Digests(items);
         }
-        assert!(tree.verify_direct(&cap, len, &q, &o));
     }
 }
 
@@ -404,14 +402,13 @@ fn every_bit_flip_is_rejected_salts() {
         let c = tree.commit_based::<_, Vec<Digest>>(&m, &s).unwrap();
         let q = query(len);
         let values: Vec<Digest> = q.iter().map(|&i| m[i]).collect();
-        let mut o = tree.open_based(&values, &c.trapdoor, &q).unwrap();
-        let mut salts = o.salts.clone();
-        flip_each(&mut salts, |s| {
-            o.salts = s.to_vec();
-            !tree.verify_based(&c.commitment, len, &q, &o)
-        });
-        o.salts = salts;
+        let o = tree.open_based(&values, &c.trapdoor, &q).unwrap();
         assert!(tree.verify_based(&c.commitment, len, &q, &o));
+        let mut bad = o.clone();
+        flip_each(&mut o.salts.clone(), |s| {
+            bad.salts = s.to_vec();
+            !tree.verify_based(&c.commitment, len, &q, &bad)
+        });
     }
 }
 

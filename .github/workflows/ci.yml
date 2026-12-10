@@ -80,19 +80,30 @@ jobs:
           toolchain: ${{ matrix.toolchain }}
       - run: cargo test --locked --no-fail-fast --workspace ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
 
+  # Bare-metal targets have no `std` to link, so a successful build shows the
+  # crates are `no_std`. `ark-hardware` is built without its `std` feature.
   no_std:
-    name: no_std (${{ matrix.features || 'no features' }})
+    name: no_std (${{ matrix.target }}, ${{ matrix.features || 'no features' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        features: ["", "sha256,blake3"]
+        target:
+          - thumbv7em-none-eabihf
+          - riscv32im-unknown-none-elf
+          - wasm32-unknown-unknown
+        features:
+          - ""
+          - sha256
+          - blake3
+          - sha256,blake3
+          - sha256,blake3,hardware
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: thumbv7em-none-eabihf
-      - run: cargo build --locked -p ark-mc -p ark-hashers --target thumbv7em-none-eabihf ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
+          targets: ${{ matrix.target }}
+      - run: cargo build --locked --workspace --target ${{ matrix.target }} ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
 
   docs:
     runs-on: ubuntu-latest

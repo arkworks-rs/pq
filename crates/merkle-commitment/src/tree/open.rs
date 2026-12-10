@@ -6,6 +6,7 @@ use crate::{LayerAdapter, LeafLayerHasher, PlacementOracle, Trapdoor};
 use alloc::vec::Vec;
 
 /// Queried values, salts and the authentication coset for each internal level.
+#[derive(Clone, Debug)]
 pub struct Opening<Values, Salt, OutputLayer> {
     pub values: Values,
     pub salts: Vec<Salt>,
