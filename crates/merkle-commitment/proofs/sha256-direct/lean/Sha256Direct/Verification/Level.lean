@@ -999,7 +999,7 @@ namespace ark_mc
 open level_spec
 
 /-- `Separator::layer_bytes`: the first `83 - 9 = 74` bytes of the buffer. -/
-theorem layer_bytes_spec (sep : core_1.separator.Separator 83#usize) :
+theorem layer_bytes_spec_83 (sep : core_1.separator.Separator 83#usize) :
     core_1.separator.Separator.layer_bytes sep ⦃ r => r.val = sep.buf.val.take 74 ⦄ := by
   unfold core_1.separator.Separator.layer_bytes
   step as ⟨ i, hi ⟩
@@ -1048,7 +1048,7 @@ batched path computes the same digests as hashing each input on its own. -/
 theorem hash_all_hashes : HashAllSpec sha256Bytes := by
   intro T1 ENCODED inst sep out encode enc h64 h55 h8 hov hcall hpre
   unfold hashers.sha256_byte_layout.hash_all
-  step with layer_bytes_spec as ⟨ lb, hlb ⟩
+  step with layer_bytes_spec_83 as ⟨ lb, hlb ⟩
   step with from_fn_prefix as ⟨ p, hp ⟩
   · rw [hlb]; simp
   have hp' : p.val = sep.buf.val.take 64 := by
