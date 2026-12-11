@@ -20,3 +20,7 @@ import Sha256Direct.Verification.Sha256Chain
 import Sha256Direct.Verification.InsertSorted
 import Sha256Direct.Verification.Fips180
 import Sha256Direct.Verification.Reconstruct
+import Sha256Direct.Verification.CommitSpec
+import Sha256Direct.Verification.OvSpec
+import Sha256Direct.Verification.ZConv
+import Sha256Direct.Verification.ZLean
