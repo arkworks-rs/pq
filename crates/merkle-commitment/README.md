@@ -146,7 +146,7 @@ properties:
 | Position binding | Two accepted openings of one commitment cannot disagree at an index. |
 | Extractability | From a commitment one can recover the message that any accepted opening is consistent with. |
 | Hiding | With salted leaves, a commitment and its openings reveal nothing about unopened positions. |
-| Equivocation | A simulator that controls the random oracle can produce a commitment first and later open it to symbols of its choice; this is what zero-knowledge proofs built on the commitment use. |
+| Equivocation | The simulator publishes a commitment before learning the requested positions and values, then produces an opening whose view is close to an honest one in the stated experiment. |
 
 The shipped portable hash functions:
 
@@ -174,10 +174,20 @@ The shipped portable hash functions:
   proves the construction meets the vector commitment contract, under these
   assumptions:
 
-| Property | Needs | Why |
+| Property | Model or assumption for the stated guarantee | Why |
 |---|---|---|
 | Completeness | nothing | Holds for any hash function. |
 | Position binding | collision resistance | Two accepted openings that disagree contain a collision. |
 | Extractability | random oracle | The extractor reads the message from the adversary's hash queries. |
 | Hiding (salted) | random oracle | A salted leaf digest must look uniformly random. |
-| Equivocation (salted) | programmable random oracle | The simulator must choose hash answers; without that it is false (proved). |
+| Equivocation (salted ArkMc) | programmable random oracle | For a fixed message and opening batch, the Lean simulator publishes the cap first and later supplies a proof and oracle answers. Its distinguishing error against `q`-call observers is at most `n q / 2^s` (`n` symbols, `s` salt bits) under the theorem's hypotheses ([`progEquivocation_tight`](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Hiding/Equivocation.lean#L567-L574)). |
+
+Chiesa–Yogev's [Lemma 18.7.1](https://github.com/hash-based-snargs-book/hash-based-snargs-book/blob/305fa3d9d19ee6dba135de64b3156d1760df8426/snargs-book.tex#L14443-L14478)
+gives a different guarantee for the classical salted binary tree: the
+adversary picks the opened positions after seeing the root, and an inefficient
+simulator that only queries the same random oracle achieves a
+regularity-dependent error. For ArkMc,
+[`equivocation_rom_false`](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Counterexamples/EquivocationCounter.lean#L266-L283)
+rules out a read-only simulator with the uniform error
+`n q / 2^s + V q / 2^κ` (`V` internal vertices), by a one-symbol witness with
+no internal level; a larger, regularity-dependent error is not excluded.

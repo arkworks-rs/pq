@@ -1134,25 +1134,157 @@ case the downstream analyses should retain their unsimplified sums.
 \section{Equivocation}
 \label{section:merkle-commitment-equivocation}
 
-\begin{lemma}[equivocation]
+Chiesa and Yogev prove equivocation for the classical salted binary tree in
+the ordinary random-oracle model (Lemma~18.7.1 of their published book,
+restated below). Their simulator fixes a root and
+later samples preimages under the same oracle. This may require exhaustive
+search. Their regularity bound controls the statistical error. For the
+generalized construction considered here, the Lean development establishes
+the fixed-batch guarantee of \Cref{lemma:mt-prog-equivocation}, with a
+programmable oracle.
+
+Equivocation does not follow from \Cref{lemma:mt-privacy}. The simulator of
+\Cref{construction:mt-simulator} receives the opened values before it
+computes the cap. Running that procedure backward, first a cap and then salts
+and hidden labels conditioned on that cap and on the requested values,
+requires controlling the distribution of preimages of an already chosen cap.
+The hybrids behind $\MTHidingError$ supply no such estimate.
+
+\parhead{The published result}
+For the scheme $\MTConstructor{\ROOutputSize}{\MTAlphabet}{\MTMessageLength}{\MTSaltSize}$
+of the published book (a perfect binary tree, $\MTMessageLength$ a power of
+two, a single root, and a salt of $\MTSaltSize$ bits in every leaf), we
+restate the lemma together with its experiment.
+
+\begin{lemma}[equivocation of the classical binary tree; Chiesa--Yogev, Lemma~18.7.1]
 \label{lemma:mt-equivocation}
-In the setting of \Cref{lemma:mt-privacy}, there are inefficient algorithms
+There are inefficient probabilistic algorithms $\MTRootInefficientSimulator$
+and $\MTOpeningInefficientSimulator$ such that, for every opening size
+$\MTMessageIndexSetSize\in[\MTMessageLength]$, query bound
+$\ROQueryBound\in\Naturals$ and $\ROQueryBound$-query adversary
+$\MTAdversary$, the following two experiments are
+$\MTEquivocationError$-close in statistical distance. In both, one oracle
+$\ROFunction\gets\RODistribution{\ROOutputSize}$ is sampled at the start and
+used by every algorithm throughout; the simulators may query it but do not
+choose its answers. The adversary chooses a message
+$\MTMessageVector\in\MTAlphabet^{\MTMessageLength}$ with oracle access and
+keeps a state, receives the root $\MTCommitment$, then chooses an index set
+$\MTMessageIndexSet$ of size $\MTMessageIndexSetSize$, and finally receives
+the opening proof $\MTProof$ and outputs its decision. In the real
+experiment $\MTCommitment$ and $\MTProof$ are honest. In the simulated
+experiment $\MTCommitment\gets\MTRootInefficientSimulator^{\ROFunction}$
+without the message, and
+$\MTProof\gets\MTOpeningInefficientSimulator^{\ROFunction}(\MTCommitment,\MTMessageIndexSet,\MTMessageVector[\MTMessageIndexSet])$.
+The error is
 \begin{equation*}
-\MTRootInefficientSimulator
-\quad\text{and}\quad
-\MTOpeningInefficientSimulator
+\MTEquivocationError
+\leq
+2\MTMessageLength\cdot\ROPseudorandomnessError(\ROOutputSize,0,2\ROOutputSize,\ROQueryBound)
++
+\MTMessageLength\cdot\ROPseudorandomnessError(\ROOutputSize,\log\Cardinality{\MTAlphabet},\MTSaltSize,\ROQueryBound)
+\enspace,
 \end{equation*}
-that first sample a simulated cap and later sample an opening to any chosen
-values at an admissible index set. Their joint output has statistical distance
-at most $\MTHidingError$ from an honest commitment and opening.
+where $\ROPseudorandomnessError$ is the regularity error of Chiesa--Yogev,
+Lemma~3.4.3.
 \end{lemma}
 
-\begin{proof}[Proof sketch]
-Run the simulator of \Cref{construction:mt-simulator} in the opposite order:
-first sample the cap, and later condition the finite random choices for salts
-and hidden-region labels on producing that cap and the requested opened
-values. This conditional sampling may be inefficient, which is permitted in
-the equivocation definition. The same sequence of hybrids as in
-\Cref{lemma:mt-privacy} relates the conditioned distribution to the honest
-one and gives the same error bound.
+\begin{proof}[Proof outline]
+This is the published proof. The opening simulator sets the root to
+$\MTCommitment$ and inverts the oracle layer by layer with the inverter of
+Lemma~3.4.3: given an output, it samples a uniform element of the set of
+inputs (for a leaf, of salts following the opened symbol) that the fixed
+oracle maps to that output, and outputs an arbitrary string if the set is
+empty. Layer-by-layer hybrids, each step charged one regularity error, give
+the bound.
 \end{proof}
+
+Lemma~3.4.3 bounds
+$\ROPseudorandomnessError(\ROOutputSize,n',s',\ROQueryBound)\leq 2^{-(s'-\ROOutputSize)/2}+\sqrt{n'}\cdot2^{-s'/2}$
+for prefix size $n'$ and salt size $s'$, independently of
+$\ROQueryBound$. The leaf term is therefore small only when the salt is
+longer than the digest, $\MTSaltSize>\ROOutputSize$.
+
+\parhead{The generalized construction with a programmable oracle}
+We consider the based construction of \Cref{section:merkle-commitment-hiding}
+with an arbitrary valid floorplan, message length $\MTMessageLength$,
+$\MTSaltSize$-bit salts and a random oracle with $\ROOutputSize$-bit outputs.
+The experiment differs from that of \Cref{lemma:mt-equivocation} in three
+ways: the message and the index set are fixed in advance rather than chosen
+by an adversary, the observer sees the cap and proof only at the end, and the
+simulated observer's oracle starts from answers supplied by the opening
+simulator.
+
+\begin{lemma}[programmable equivocation for a fixed batch]
+\label{lemma:mt-prog-equivocation}
+Assume that, under every oracle, the prover's key is the configured floorplan
+whose level hashers and salted leaf hasher are evaluated through that oracle
+(faithful keys); that the honest coins are the
+salts, do not depend on the oracle and are uniform; that the salt encoding is
+injective; and that $\MTMessageLength<2^{64}$ and the floorplan has fewer than
+$2^{16}$ levels, so every separator index fits its byte width. Then there is
+a simulator $(\mathsf{SimCommit},\mathsf{SimOpen})$ with the following
+property. Fix a message $\MTMessageVector\in\MTAlphabet^{\MTMessageLength}$,
+an index set $\MTMessageIndexSet$, and an observer that makes at most
+$\ROQueryBound$ oracle calls, repeats included.
+\begin{itemize}[noitemsep]
+  \item \emph{Real.} Sample honest salts, and run the honest commitment and
+  opening of $\MTMessageIndexSet$ against a lazily sampled oracle. The
+  observer receives the cap and the proof and queries the same oracle.
+  \item \emph{Simulated.} $\mathsf{SimCommit}$, which receives neither
+  $\MTMessageVector$ nor $\MTMessageIndexSet$, outputs a cap and a state.
+  $\mathsf{SimOpen}$ receives the state, $\MTMessageIndexSet$ and
+  $\MTMessageVector[\MTMessageIndexSet]$, and outputs a proof and a finite
+  log of oracle answers. The observer receives the cap and the proof; its
+  oracle answers from the log and samples fresh uniform answers elsewhere.
+\end{itemize}
+The probabilities that the observer outputs $1$ in the two experiments differ
+by at most $\MTMessageLength\ROQueryBound/2^{\MTSaltSize}$.
+\end{lemma}
+
+\begin{proof}[Proof outline]
+This is the machine-checked theorem \texttt{ArkMc.Equiv.progEquivocation\_tight}
+(z-lean, \texttt{VectorCommitment/Instances/ArkMc/Hiding/Equivocation.lean}).
+$\mathsf{SimCommit}$ samples salts and oracle answers on a finite set that
+covers every honest run, and commits honestly to an all-zero message.
+$\mathsf{SimOpen}$ renames these answers by the involution that exchanges the
+leaf inputs of the all-zero message with those of the message updated at
+$\MTMessageIndexSet$, and outputs the honest opening of the updated message
+together with the renamed answers, from which every unopened leaf input is
+erased. The two experiments agree until the observer queries an unopened
+leaf input, which requires guessing its salt; this has probability at most
+$\ROQueryBound\cdot(\text{number of unopened positions})/2^{\MTSaltSize}\leq\MTMessageLength\ROQueryBound/2^{\MTSaltSize}$.
+\end{proof}
+
+\begin{remark}[the error in the packaged contract]
+\label{remark:mt-prog-equivocation-contract}
+The hiding vector-commitment contract in z-lean packages
+\Cref{lemma:mt-prog-equivocation} as
+\texttt{ArkMc.equivocation\_prom\_tight}, with the looser error
+$\MTMessageLength\ROQueryBound/2^{\MTSaltSize}+V_{\mathrm{int}}\ROQueryBound/2^{\ROOutputSize}$
+obtained by monotonicity. This matches the formula of
+\Cref{lemma:mt-privacy}; it is not derived from the hiding proof.
+\end{remark}
+
+\begin{remark}[what the two lemmas do not give]
+\label{remark:mt-equivocation-open}
+In \Cref{lemma:mt-prog-equivocation} the index set is fixed before the cap
+is published, and the simulator programs the oracle. An application that
+chooses its index set after seeing the cap, as the witness-indistinguishability
+analyses of the published book do (Section~33.3, which cites Lemma~18.7.1),
+may use \Cref{lemma:mt-equivocation} only for the classical binary tree.
+For a simulator that may only query the oracle, the Lean counterexample
+\texttt{ArkMc.Equiv.equivocation\_rom\_false} refutes the claim that the
+error
+$\MTMessageLength\ROQueryBound/2^{\MTSaltSize}+V_{\mathrm{int}}\ROQueryBound/2^{\ROOutputSize}$
+holds for every configuration of the generalized family: it fails at one
+configuration, already in the fixed-message, fixed-batch experiment. Its witness has one symbol, no internal level,
+$\MTSaltSize=2$, $\ROOutputSize=8$ and $\ROQueryBound=1$, so the target
+error is $1/4$; the Rust constructors reject such an empty floorplan. A
+larger, regularity-dependent error is not excluded.
+
+\emph{Open proof obligation.} Equivocation in the ordinary random-oracle
+model, with the index set chosen after the cap, for the full generalized
+family (caps, mixed arities, ragged and unary vertices, promotion) with a
+useful shape-dependent bound. A machine-checked proof of Lemma~18.7.1 for the
+classical binary tree is also open.
+\end{remark}
