@@ -39,8 +39,8 @@ open ark_mc.level_spec ark_hashers.sha256.fips_180_4
 /-- The extracted `compress_block` as a total function. It never fails
 (`compress_block_ok`), so the default branch is unreachable. -/
 def compressFn (s : Array Std.U32 8#usize) (b : Array Std.U8 64#usize) : Array Std.U32 8#usize :=
-  match compress_block s b with
-  | ok r => r
+  match (compress_block s b).match with
+  | .ok r => r
   | _ => s
 
 /-- The extracted initial hash value. -/
@@ -54,12 +54,12 @@ def be64 (m : Nat) : List Std.U8 :=
 `8·totalLen` as a 64-bit big-endian integer (FIPS 180-4 §5.1.1). Meaningful
 for `tail.length ≤ 55`; longer tails are cut at byte 56. -/
 def finalBlock (tail : List Std.U8) (totalLen : Nat) : Array Std.U8 64#usize :=
-  ⟨(tail ++ [128#u8] ++ List.replicate 55 0#u8).take 56 ++ be64 (8 * totalLen), by
-    simp [be64]⟩
+  Array.from ((tail ++ [128#u8] ++ List.replicate 55 0#u8).take 56 ++ be64 (8 * totalLen)) (by
+    simp [be64])
 
 /-- The 32 big-endian bytes of the 8 state words. -/
 def digestOf (s : Array Std.U32 8#usize) : Digest :=
-  ⟨(List.range 32).map (fun i => ⟨(s.val[i / 4]!).bv.extractLsb' (8 * (3 - i % 4)) 8⟩), by simp⟩
+  Array.from ((List.range 32).map (fun i => ⟨(s.val[i / 4]!).bv.extractLsb' (8 * (3 - i % 4)) 8⟩)) (by simp)
 
 /-- Whole block `i` of `x` (bytes `64i … 64i+63`, zero-padded past the end). -/
 def blockAt (x : List Std.U8) (i : Nat) : Array Std.U8 64#usize := prefixOf (x.drop (64 * i))
@@ -69,7 +69,7 @@ def blockAt (x : List Std.U8) (i : Nat) : Array Std.U8 64#usize := prefixOf (x.d
 theorem compress_block_eq (s : Array Std.U32 8#usize) (b : Array Std.U8 64#usize) :
     compress_block s b = ok (compressFn s b) := by
   obtain ⟨r, hr, -⟩ := exists_of_spec (compress_block_ok s b)
-  rw [compressFn, hr]
+  rw [compressFn, hr, RustM.match.ok]
 
 @[step]
 theorem compress_block_spec (s : Array Std.U32 8#usize) (b : Array Std.U8 64#usize) :
@@ -138,8 +138,7 @@ theorem final_block_spec (tail : Slice Std.U8) (mb : Std.Usize) (ht : tail.val.l
   step as ⟨ a, ha ⟩
   step as ⟨ s3, hs3 ⟩
   step as ⟨ s4, hs4 ⟩
-  · rw [hs2, hs3]; simp [Array.to_slice]
-  apply Subtype.ext
+  apply Aeneas.Std.Array.ext
   rw [hback1, hs4, hs3, ha, hb2]
   simp only [Array.set_val_eq, hback, hs1, Array.repeat_val, hl]
   have h64 : (64#usize).val = 64 := rfl
@@ -154,19 +153,19 @@ theorem final_block_spec (tail : Slice Std.U8) (mb : Std.Usize) (ht : tail.val.l
     simp [hbv, toBEBytes_64]
   rw [hB]
   simp only [h64]
-  rw [pad_eq _ _ _ _ ht (by simp [be64])]
-  rfl
+  rw [pad_eq _ _ _ _ ht (by simp [be64]), finalBlock, Array.from_val]
 
 
 theorem digestOf_chunk (hv : Array Std.U32 8#usize) (k : Nat) (hk : k < 8) :
     ((digestOf hv).val.drop (4 * k)).take 4 =
       (Aeneas.Std.core.num.U32.to_be_bytes (hv.val[k]!)).val := by
-  simp only [Aeneas.Std.core.num.U32.to_be_bytes, toBEBytes_32]
+  simp only [Aeneas.Std.core.num.U32.to_be_bytes, toBEBytes_32, Array.from_val]
   apply List.ext_getElem
   · simp [digestOf]; omega
   · intro j h1 h2
     simp at h2
-    simp only [digestOf, List.getElem_take, List.getElem_drop, List.getElem_map, List.getElem_range]
+    simp only [digestOf, Array.from_val, List.getElem_take, List.getElem_drop, List.getElem_map,
+      List.getElem_range]
     have e1 : (4 * k + j) / 4 = k := by omega
     have e2 : (4 * k + j) % 4 = j := by omega
     rw [e1, e2]
@@ -188,12 +187,12 @@ theorem digest_loop_spec (hv : Array Std.U32 8#usize) (d0 : Array Std.U8 32#usiz
     unfold digest_bytes_from_hash_value_loop.body
     by_cases hlt : st.val < (8#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 8#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       have h8 : (8#usize).val = 8 := rfl
       step as ⟨ i, hi ⟩
       step as ⟨ i1, hi1 ⟩
       step with array_index_mut_range as ⟨ s, back, hs, hback ⟩
-      step as ⟨ hxl, x, hx ⟩
+      step as ⟨ x, hxl, hx ⟩
       step as ⟨ a, ha ⟩
       step as ⟨ s1, hs1 ⟩
       step as ⟨ s2, hs2 ⟩
@@ -213,15 +212,15 @@ theorem digest_loop_spec (hv : Array Std.U32 8#usize) (d0 : Array Std.U8 32#usiz
           rw [hx]; simp [List.getElem?_eq_getElem hxl]
         have hc : (Array.to_slice (Aeneas.Std.core.num.U32.to_be_bytes x)).val =
             ((digestOf hv).val.drop (4 * st.val)).take 4 := by
-          rw [digestOf_chunk _ _ (by omega), hx']; rfl
+          rw [digestOf_chunk _ _ (by omega), hx']; simp [Array.to_slice, Slice.from_val]
         rw [hc, List.append_assoc, ← List.append_assoc (List.take _ _), ← List.take_add]
         simp [Array.to_slice]; ring_nf
         refine ⟨?_, by omega⟩
         congr 2; omega
     · rw [range_next_ge _ hlt]
-      simp only [bind_tc_ok, uncurry_apply_pair, WP.spec_ok]
+      simp only [bind_tc_ok, bind_ok, uncurry_apply_pair, Aeneas.Std.WP.spec_ok]
       have : st.val = 8 := by simp at hlt; omega
-      apply Subtype.ext
+      apply Aeneas.Std.Array.ext
       rw [hdd, this, List.take_of_length_le (by simp)]
       simp
   · exact ⟨rfl, hk, hd⟩
@@ -259,7 +258,7 @@ theorem compress_whole_blocks_loop_spec (input : Slice Std.U8) (n : Std.Usize)
     unfold compress_whole_blocks_loop.body
     by_cases hlt : st.val < n.val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := n } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair, MESSAGE_BLOCK_BYTES]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair, MESSAGE_BLOCK_BYTES]
       step as ⟨ s, back, hs, hback ⟩
       step as ⟨ i, hi ⟩
       step as ⟨ i1, hi1 ⟩
@@ -276,10 +275,10 @@ theorem compress_whole_blocks_loop_spec (input : Slice Std.U8) (n : Std.Usize)
           have : (64#usize).val = 64 := rfl
           omega
         have hb : back s2 = blockAt input.val st.val := by
-          apply Subtype.ext
+          apply Aeneas.Std.Array.ext
           rw [hback, hs2, Array.from_slice_val _ _ hlen, hs1, blockAt, prefixOf]
           have h64 : 64 ≤ (input.val.drop (64 * st.val)).length := by simp; omega
-          show _ = List.take 64 (List.drop (64 * st.val) input.val ++ List.replicate 64 0#u8)
+          rw [Array.from_val]
           rw [List.take_append_of_le_length h64]
           have h64v : (64#usize).val = 64 := rfl
           congr 1
@@ -289,7 +288,7 @@ theorem compress_whole_blocks_loop_spec (input : Slice Std.U8) (n : Std.Usize)
         rw [hst1', hsc, hb, show st'.val - first = (st.val - first) + 1 by omega, chain_succ,
           show first + (st.val - first) = st.val by omega]
     · rw [range_next_ge _ hlt]
-      simp only [bind_tc_ok, uncurry_apply_pair, WP.spec_ok]
+      simp only [bind_tc_ok, bind_ok, uncurry_apply_pair, Aeneas.Std.WP.spec_ok]
       have : st.val = n.val := by omega
       rw [hsc, this]
   · exact ⟨rfl, hk1, hk, hs0⟩
@@ -316,7 +315,7 @@ theorem chain_cons (x : List Std.U8) (s : Array Std.U32 8#usize) (first m : Nat)
 theorem shared_new_eq (n : Std.Usize) (p : Array Std.U8 64#usize) :
     ark_hashers.sha256.Sha256SharedPrefix.new n p = ok ⟨p, compressFn iv p⟩ := by
   unfold ark_hashers.sha256.Sha256SharedPrefix.new
-  rw [compress_block_eq]; rfl
+  rw [compress_block_eq, bind_ok]; rfl
 
 theorem shared_compress_spec {n : Std.Usize} (ssp : ark_hashers.sha256.Sha256SharedPrefix n)
     (input : Array Std.U8 n) (h64 : 64 ≤ n.val) (h55 : n.val % 64 ≤ 55)
@@ -382,7 +381,7 @@ theorem sha256Bytes_chain (x : List Std.U8) (h64 : 64 ≤ x.length) (h55 : x.len
     UScalar.ofNatCore_val_eq hN
   simp only [sha256Bytes, hN, _root_.dite_true]
   rw [sha256Shared_chain _ (by rw [hv]; exact h64) (by rw [hv]; exact h55) (by rw [hv]; exact h8)]
-  simp only [hv, chain, List.range_eq_range']
+  simp only [hv, chain, List.range_eq_range', Array.from_val]
 
 /-- Every input length below `2^32` fits a `usize` (`usize` has 32 or 64 bits). -/
 theorem lt_usize (N : Nat) (h : N < 2 ^ 32) : N < 2 ^ UScalarTy.Usize.numBits := by

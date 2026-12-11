@@ -84,6 +84,16 @@ theorem getD_map_bv (l : List Std.U8) (i : Nat) (h : i < l.length) :
     (l.map (·.bv)).getD i 0 = (l[i]'h).bv := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
 
+theorem from_be_bytes_make (a b c d : Std.U8) (h : [a, b, c, d].length = (4#usize).val) :
+    (Aeneas.Std.core.num.U32.from_be_bytes (Array.make 4#usize [a, b, c, d] h)).bv =
+      word a.bv b.bv c.bv d.bv := by
+  have key : ∀ (l : List (BitVec 8)) (hl : l = [a.bv, b.bv, c.bv, d.bv])
+      (h1 : 8 * l.length = 32) (h2 : 8 * [a.bv, b.bv, c.bv, d.bv].length = 32),
+      (BitVec.fromBEBytes l).cast h1 = (BitVec.fromBEBytes [a.bv, b.bv, c.bv, d.bv]).cast h2 := by
+    intro l hl h1 h2; subst hl; rfl
+  exact (key _ (by simp [Array.make_val]) (by simp [Array.make_val]) (by simp)).trans
+    (fromBEBytes4 _ _ _ _)
+
 /-! ### Loop 0: reading the block as 16 big-endian words -/
 
 theorem loop0_spec (block : Array Std.U8 64#usize) (k : Std.Usize) (hk : k.val ≤ 16)
@@ -102,15 +112,15 @@ theorem loop0_spec (block : Array Std.U8 64#usize) (k : Std.Usize) (hk : k.val �
     unfold compress_block_loop0.body
     by_cases hlt : st.val < (16#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 16#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       step as ⟨ i, hi ⟩
-      step as ⟨ _, x0, hx0 ⟩
+      step as ⟨ x0, _, hx0 ⟩
       step as ⟨ i2, hi2 ⟩
-      step as ⟨ _, x1, hx1 ⟩
+      step as ⟨ x1, _, hx1 ⟩
       step as ⟨ i4, hi4 ⟩
-      step as ⟨ _, x2, hx2 ⟩
+      step as ⟨ x2, _, hx2 ⟩
       step as ⟨ i6, hi6 ⟩
-      step as ⟨ _, x3, hx3 ⟩
+      step as ⟨ x3, _, hx3 ⟩
       step as ⟨ i8, hi8 ⟩
       step as ⟨ a, ha ⟩
       simp only at hst'
@@ -122,19 +132,18 @@ theorem loop0_spec (block : Array Std.U8 64#usize) (k : Std.Usize) (hk : k.val �
       simp only [words, Array.set_val_eq, List.map_set] at hsc hl ⊢
       rw [take_set_succ _ _ _ hl, hsc, blockWords, take_map_range_succ _ _ _ hst16]
       congr 2
-      rw [hi8, hx0, hx1, hx2, hx3]
-      simp only [Aeneas.Std.core.num.U32.from_be_bytes, Array.make]
-      rw [← fromBEBytes4]
+      rw [hi8]
+      try simp only [hx0, hx1, hx2, hx3]
+      rw [from_be_bytes_make]
       have hb : block.val.length = 64 := by simp
       simp only [bytes]
       rw [getD_map_bv block.val _ (by omega : 4 * st.val < block.val.length),
         getD_map_bv block.val _ (by omega : 4 * st.val + 1 < block.val.length),
         getD_map_bv block.val _ (by omega : 4 * st.val + 2 < block.val.length),
         getD_map_bv block.val _ (by omega : 4 * st.val + 3 < block.val.length)]
-      simp only [List.map_cons, List.map_nil]
       congr <;> omega
     · rw [range_next_ge _ hlt]
-      simp only [bind_tc_ok, uncurry_apply_pair, WP.spec_ok]
+      simp only [bind_tc_ok, bind_ok, uncurry_apply_pair, Aeneas.Std.WP.spec_ok]
       have h16 : st.val = 16 := by simp at hlt; omega
       rw [← h16, hsc, List.take_of_length_le (by simp [blockWords]; omega)]
   · exact ⟨rfl, hk, hs⟩
@@ -183,30 +192,30 @@ theorem loop1_spec (M : List Word) (k : Std.Usize)
     unfold compress_block_loop1.body
     by_cases hlt : st.val < (64#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 64#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       step as ⟨ j15, hj15, _ ⟩
-      step as ⟨ _, a15, ha15 ⟩
+      step as ⟨ a15, _, ha15 ⟩
       step as ⟨ r7, hr7 ⟩
-      step as ⟨ _, a15', ha15' ⟩
+      step as ⟨ a15', _, ha15' ⟩
       step as ⟨ r18, hr18 ⟩
       step as ⟨ x1, _, hx1 ⟩
-      step as ⟨ _, a15'', ha15'' ⟩
+      step as ⟨ a15'', _, ha15'' ⟩
       step as ⟨ sh3, _, hsh3, _ ⟩
       step as ⟨ s0, _, hs0 ⟩
       step as ⟨ j2, hj2, _ ⟩
-      step as ⟨ _, a2, ha2 ⟩
+      step as ⟨ a2, _, ha2 ⟩
       step as ⟨ r17, hr17 ⟩
-      step as ⟨ _, a2', ha2' ⟩
+      step as ⟨ a2', _, ha2' ⟩
       step as ⟨ r19, hr19 ⟩
       step as ⟨ x2, _, hx2 ⟩
-      step as ⟨ _, a2'', ha2'' ⟩
+      step as ⟨ a2'', _, ha2'' ⟩
       step as ⟨ sh10, _, hsh10, _ ⟩
       step as ⟨ s1, _, hs1 ⟩
       step as ⟨ j16, hj16, _ ⟩
-      step as ⟨ _, a16, ha16 ⟩
+      step as ⟨ a16, _, ha16 ⟩
       step as ⟨ w1, hw1 ⟩
       step as ⟨ j7, hj7, _ ⟩
-      step as ⟨ _, a7, ha7 ⟩
+      step as ⟨ a7, _, ha7 ⟩
       step as ⟨ w2, hw2 ⟩
       step as ⟨ w3, hw3 ⟩
       step as ⟨ a, ha ⟩
@@ -239,7 +248,7 @@ theorem loop1_spec (M : List Word) (k : Std.Usize)
       rw [take_set_succ _ _ _ hl, hsc, hw, show st.val + 1 - 16 = (st.val - 16) + 1 by omega,
         schedFrom_succ]
     · rw [range_next_ge _ hlt]
-      simp only [bind_tc_ok, uncurry_apply_pair, WP.spec_ok]
+      simp only [bind_tc_ok, bind_ok, uncurry_apply_pair, Aeneas.Std.WP.spec_ok]
       have h64 : st.val = 64 := by simp at hlt; omega
       rw [h64, List.take_of_length_le (by simp [words])] at hsc
       rw [hsc, schedule]
@@ -257,7 +266,8 @@ theorem rounds_succ (n : Nat) (W H : List Word) :
 
 theorem arr8 (w : Array Std.U32 8#usize) :
     ∃ a b c d e f g h, w.val = [a, b, c, d, e, f, g, h] := by
-  obtain ⟨l, hl⟩ := w
+  have hl : w.val.length = 8 := by simp
+  generalize w.val = l at hl ⊢
   match l, hl with
   | [a, b, c, d, e, f, g, h], _ => exact ⟨a, b, c, d, e, f, g, h, rfl⟩
 
@@ -276,7 +286,7 @@ theorem loop2_spec (sched : Array Std.U32 64#usize) (H : List Word) (k : Std.Usi
     unfold compress_block_loop2.body
     by_cases hlt : st.val < (64#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 64#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       obtain ⟨a, b, c, d, e, f, g, h, h8⟩ := arr8 wk
       step*
       have hst64 : st.val < 64 := by simpa using hlt
@@ -310,7 +320,7 @@ theorem loop2_spec (sched : Array Std.U32 64#usize) (H : List Word) (k : Std.Usi
       have r25 : (25#u32).val = 25 := rfl
       simp [r2, r6, r11, r13, r22, r25]
     · rw [range_next_ge _ hlt]
-      simp only [bind_tc_ok, uncurry_apply_pair, WP.spec_ok]
+      simp only [bind_tc_ok, bind_ok, uncurry_apply_pair, Aeneas.Std.WP.spec_ok]
       have h64 : st.val = 64 := by simp at hlt; omega
       rw [hwk, h64]
   · exact ⟨rfl, hk, hw⟩
@@ -342,9 +352,9 @@ theorem loop3_spec (st0 working : Array Std.U32 8#usize) (k : Std.Usize) (hk : k
     unfold compress_block_loop3.body
     by_cases hlt : st.val < (8#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 8#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
-      step as ⟨ _, x, hx ⟩
-      step as ⟨ _, y, hy ⟩
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
+      step as ⟨ x, _, hx ⟩
+      step as ⟨ y, _, hy ⟩
       step as ⟨ z, hz ⟩
       step as ⟨ a, ha ⟩
       simp only at hst'
@@ -367,7 +377,7 @@ theorem loop3_spec (st0 working : Array Std.U32 8#usize) (k : Std.Usize) (hk : k
       simp only [words, Array.set_val_eq, List.map_set] at hsc ⊢
       rw [hsc, set_take_drop _ _ _ _ (by omega) (by simp; omega) hz]
     · rw [range_next_ge _ hlt]
-      simp only [bind_tc_ok, uncurry_apply_pair, WP.spec_ok]
+      simp only [bind_tc_ok, bind_ok, uncurry_apply_pair, Aeneas.Std.WP.spec_ok]
       have h8 : st.val = 8 := by simp at hlt; omega
       rw [hsc, h8, List.take_of_length_le (by simp [words]), List.drop_of_length_le (by simp [words])]
       simp
@@ -437,7 +447,7 @@ theorem sha256Bytes_147_fips (x : List Std.U8) (hx : x.length = 147) :
   have hblk : ∀ i, 64 * i + 64 ≤ x.length →
       bytes (blockAt x i) = ((m.drop (64 * i)).take 64) := by
     intro i hi
-    simp only [bytes, blockAt, prefixOf, hm]
+    simp only [bytes, blockAt, prefixOf, hm, Array.from_val]
     rw [List.take_append_of_le_length (by simp; omega)]
     simp [List.map_take, List.map_drop]
   have h0 : blockWords (bytes (blockAt x 0)) = blockWords (pad m) := by
@@ -453,7 +463,7 @@ theorem sha256Bytes_147_fips (x : List Std.U8) (hx : x.length = 147) :
     rw [hpad]
     simp only [List.append_assoc]
     rw [List.drop_append_of_le_length (by omega)]
-    simp only [bytes, finalBlock, be64, List.map_append, List.map_take, List.map_map,
+    simp only [bytes, finalBlock, Array.from_val, be64, List.map_append, List.map_take, List.map_map,
       List.map_replicate]
     have e1 : List.map (fun x : Std.U8 => x.bv) [128#u8] = [128#8] := rfl
     have e2 : U8.bv 0#u8 = 0#8 := rfl
