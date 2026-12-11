@@ -67,11 +67,11 @@ theorem slice_last_spec {T : Type} (s : Slice T) :
     core.slice.Slice.last s ⦃ r => r = s.val.getLast? ⦄ := by
   unfold core.slice.Slice.last core.slice.Slice.is_empty core.slice.Slice.len
     rust_primitives.slice.slice_length rust_primitives.slice.slice_index
-  simp only [bind_tc_ok]
+  simp only [bind_tc_ok, bind_ok, decide_eq_true_eq]
   split
   · rename_i h
     have : s.val = [] := by
-      simp at h; apply List.eq_nil_of_length_eq_zero; scalar_tac
+      apply List.eq_nil_of_length_eq_zero; scalar_tac
     simp [WP.spec_ok, this]
   · rename_i h
     have hne : s.val.length ≠ 0 := by
@@ -105,8 +105,8 @@ theorem lower_width_empty_spec {B AK HK L : Type} {N : Std.Usize}
     tree.commit.lower_width inst backend lower flags shape message_len ⦃ r =>
       r = .Ok message_len ⦄ := by
   unfold tree.commit.lower_width tree.commit.lower_width_loop
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
-  apply loop.spec_decr_nat (fun _ => 0) (fun p => p = (message_len, 0#usize))
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
+  refine loop.spec_decr_nat (fun _ => 0) (fun p => p = (message_len, 0#usize)) _ _ _ ?_ rfl
   · rintro ⟨w, d⟩ hinv
     simp only [Prod.mk.injEq] at hinv
     obtain ⟨hw, hd⟩ := hinv
@@ -114,11 +114,10 @@ theorem lower_width_empty_spec {B AK HK L : Type} {N : Std.Usize}
     have h0 : ¬ (d < Slice.len lower) := by
       have : (Slice.len lower).val = 0 := by simp [Slice.len, hlower]
       scalar_tac
-    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
     split
     · exact absurd ‹_› h0
     · simp [WP.spec_ok, hw]
-  · rfl
 
 theorem from_bool_spec (b : Bool) :
     core.Usize.Insts.CoreConvertFromBool.from b ⦃ r => r.val = if b then 1 else 0 ⦄ := by
