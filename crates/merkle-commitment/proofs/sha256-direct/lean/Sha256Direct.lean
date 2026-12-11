@@ -29,3 +29,4 @@ import Sha256Direct.Verification.FipsZ
 import Sha256Direct.Verification.ZOpenVerify
 import Sha256Direct.Verification.FipsMain
 import Sha256Direct.Verification.ZLeanMain
+import Sha256Direct.Verification.BindingBound
