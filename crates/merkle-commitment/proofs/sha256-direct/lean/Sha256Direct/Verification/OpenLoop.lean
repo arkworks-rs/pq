@@ -54,15 +54,13 @@ theorem check_layer_lengths_loop_spec {B AK HK L : Type} {N : Std.Usize}
       have hlt' : j.val < d.val := by scalar_tac
       step as ⟨ i, hi ⟩
       step as ⟨ i1, hi1 ⟩
-      step as ⟨ hb1, t, ht ⟩
-      simp only [hlen, bind_tc_ok]
-      step as ⟨ hb2, p, hp ⟩
-      obtain ⟨p1, p2⟩ := p
+      step as ⟨ t, hb1, ht ⟩
+      simp only [hlen, bind_tc_ok, bind_ok]
+      step as ⟨ p1, p2, hb2, hp ⟩
       have hlay : (layers.val[d.val - 1 - j.val]?).map len = some (len t) := by
         rw [← hi, ← hi1] at *; rw [List.getElem?_eq_getElem (by omega)]; simp [ht]
       have hsh : (shape.val[j.val]?).map Prod.snd = some p2 := by
         rw [List.getElem?_eq_getElem (by scalar_tac), ← hp]; rfl
-      change (if len t = p2 then (do let j1 ← j + 1#usize; ok (cont j1)) else ok (done j)) ⦃ r => _ ⦄
       by_cases heq : len t = p2
       · simp only [heq, ↓reduceIte]
         step as ⟨ j1, hj1 ⟩
@@ -91,32 +89,34 @@ theorem check_layer_lengths_spec {B AK HK L : Type} {N : Std.Usize}
       ok (if lengthsOk len layers.val shape.val then .Ok () else .Err .Trapdoor) := by
   apply level_spec.eq_ok_of_spec
   unfold tree.open.check_layer_lengths
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
-  split
-  · rename_i hne
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
+  have hsl : (Slice.len shape).val = shape.val.length := by simp [Slice.len_val]
+  by_cases hne : (Slice.len layers != Slice.len shape) = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hne)]
     have : layers.val.length ≠ shape.val.length := by
       intro h
-      have : Slice.len layers = Slice.len shape := UScalar.eq_of_val_eq (by simp [Slice.len, h])
+      have : Slice.len layers = Slice.len shape :=
+        UScalar.eq_of_val_eq (by simp [Slice.len_val, h])
       simp [this] at hne
-    simp only [WP.spec_ok, lengthsOk, this, false_and, ↓reduceIte]
-  · rename_i heq
-    have hl : layers.val.length = shape.val.length := by simpa using heq
+    simp only [Aeneas.Std.WP.spec_ok, lengthsOk, this, false_and, ↓reduceIte]
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hne)]
+    have hl : layers.val.length = shape.val.length := by
+      simpa using hne
     step with check_layer_lengths_loop_spec inst backend len hlen layers shape (Slice.len shape)
-      (by simp [Slice.len]) (by simp [Slice.len, hl]) as ⟨ j, hjd, hall, hstop ⟩
-    have hsl : (Slice.len shape).val = shape.val.length := by simp [Slice.len]
+      (by simp [Slice.len_val]) (by simp [Slice.len_val, hl]) as ⟨ j, hjd, hall, hstop ⟩
     rw [hsl] at hjd hall hstop
-    split
-    · rename_i hj
+    by_cases hj : j = Slice.len shape
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hj)]
       have hjv : j.val = shape.val.length := by rw [hj, hsl]
       have hok : lengthsOk len layers.val shape.val := ⟨hl, fun i hi => hall i (by omega)⟩
-      simp [WP.spec_ok, hok]
-    · rename_i hj
+      simp [Aeneas.Std.WP.spec_ok, hok]
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hj)]
       have hjv : j.val < shape.val.length := by
         have : j.val ≠ shape.val.length := by
           intro h; apply hj; apply UScalar.eq_of_val_eq; rw [h, hsl]
         omega
       have hnok : ¬ lengthsOk len layers.val shape.val := fun ⟨_, h⟩ => hstop hjv (h _ hjv)
-      simp [WP.spec_ok, hnok]
+      simp [Aeneas.Std.WP.spec_ok, hnok]
 
 /-! ## `collect_coset` -/
 
@@ -132,11 +132,11 @@ theorem slice_index_rangeTo_spec {T : Type} (s : Slice T) (en : Std.Usize)
   simp only [core.Slice.Insts.CoreOpsIndexIndex.index,
     core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get,
     rust_primitives.slice.slice_length, rust_primitives.slice.slice_slice, Slice.subslice,
-    h', if_true, bind_tc_ok]
+    h', ite_true, bind_tc_ok, bind_ok]
   have : (0#usize).val ≤ en.val ∧ en.val ≤ s.length := by
     simp [Slice.length]; omega
-  simp only [this, and_self, if_true, bind_tc_ok, WP.spec_ok, List.slice]
-  simp
+  simp only [this, and_self, ite_true, bind_tc_ok, bind_ok, Aeneas.Std.WP.spec_ok, List.slice, h]
+  simp [Slice.from_val]
 
 /-- `q.to_vec()` on indices. -/
 theorem to_vec_usize_eq (q : Slice Std.Usize) :
@@ -145,9 +145,15 @@ theorem to_vec_usize_eq (q : Slice Std.Usize) :
     rust_primitives.sequence.seq_empty, rust_primitives.sequence.seq_extend,
     alloc.vec.from_seq, bind_tc_ok]
   rw [level_spec.mapM_ok_eq core.Usize.Insts.CoreCloneClone.clone (fun _ => rfl)]
-  have : (Slice.new Std.Usize).val ++ q.val = q.val := by simp [Slice.new]
-  simp only [this, q.property, ↓reduceDIte, bind_tc_ok]
-  rfl
+  have h : ((Slice.new Std.Usize).val ++ q.val).length ≤ Std.Usize.max := by
+    simp only [Slice.new_val, List.nil_append]; exact q.property
+  erw [bind_ok]
+  rw [RustM.match.ok]
+  simp only [h, ↓reduceDIte]
+  erw [bind_ok]
+  congr 1
+  apply Slice.ext
+  simp [Slice.from_val, Slice.new_val]
 
 /-- The arrivals of level `j` of a `d`-level tree with no carries: the message
 at the bottom level `d - 1`, else trapdoor layer `d - 2 - j` (the layer level
@@ -244,6 +250,7 @@ theorem collect_coset_spec {B AK HK L : Type} {N : Std.Usize}
   have hdv : (Slice.len arities).val = arities.val.length := by simp [Slice.len]
   generalize hD : arities.val.length = D at *
   let full := cosetFrom sel arities.val message layers.val D D q
+  repeat erw [bind_ok]
   apply loop.spec_decr_nat
     (fun p : alloc.vec.Vec L × core.option.Option L × alloc.vec.Vec Std.Usize × Std.Usize =>
       p.2.2.2.val)
@@ -270,16 +277,17 @@ theorem collect_coset_spec {B AK HK L : Type} {N : Std.Usize}
         · rename_i h; rw [show D - 1 - j1.val = 0 by omega]; simp
         · rename_i h
           rw [List.getLastD_eq_getLast?, List.getLast?_take]
-          rw [if_neg (by omega), List.getD_eq_getElem?_getD]
+          rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega)), List.getD_eq_getElem?_getD]
           rw [show D - 1 - j1.val - 1 = D - 2 - j1.val by omega,
             List.getElem?_eq_getElem (show D - 2 - j1.val < layers.val.length by omega)]
           rfl
       step as ⟨ i2, hi2 ⟩
-      step as ⟨ hb1, t, ht ⟩
+      step as ⟨ t, hb1, ht ⟩
       simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
         rust_primitives.sequence.seq_to_slice, bind_tc_ok]
-      step as ⟨ hb2, a, ha ⟩
-      step as ⟨ hb3, b, hb ⟩
+      erw [bind_ok]
+      step as ⟨ a, hb2, ha ⟩
+      step as ⟨ b, hb3, hb ⟩
       have hj1D : j1.val < D := by omega
       have hbf : b = false := hflags _ (by rw [hb]; apply List.getElem_mem)
       have ht' : t = layers.val.getD (D - 1 - j1.val) message := by
@@ -289,7 +297,7 @@ theorem collect_coset_spec {B AK HK L : Type} {N : Std.Usize}
         rw [ha, List.getD_eq_getElem _ _ (by omega)]
       obtain ⟨hss, hnone⟩ := hsel j1.val hj1D tr (by
         have := hRj hpos'; rwa [show j.val - 1 = j1.val by omega] at this)
-      rw [harr', ht', ha', hbf, hss, bind_tc_ok]
+      rw [harr', ht', ha', hbf, hss, bind_ok]
       generalize hres : sel (arities.val.getD j1.val 0#usize).val
         (inputAt message layers.val D j1.val) (layers.val.getD (D - 1 - j1.val) message) tr = res
         at hnone
@@ -313,9 +321,9 @@ theorem collect_coset_spec {B AK HK L : Type} {N : Std.Usize}
       simp only [full] at hacc
       rw [← hacc, this]
       simp [cosetFrom]
-  · refine ⟨rfl, by simp [hdv], by simp [hdv, Slice.new], ?_, ?_⟩
+  · refine ⟨rfl, by simp [hdv], by simp [hdv, Slice.new_val], ?_, ?_⟩
     · intro h; rw [hdv] at h ⊢; exact hR0 h
-    · simp [hdv, Slice.new, full]
+    · simp [hdv, Slice.new_val, full]
 
 /-- `collect_coset_spec` with the hypothesis on `select_siblings` required
 exactly at the arguments the loop reaches: level `j` sees the indices
@@ -344,11 +352,12 @@ theorem collect_coset_spec_reached {B AK HK L : Type} {N : Std.Usize}
   apply collect_coset_spec inst backend arities message layers flags q sel
     (fun j tr => tr = trackedAfter sel arities.val message layers.val arities.val.length q
       (arities.val.length - 1 - j)) hflags_len hflags hlayers
-  · intro h; simp [trackedAfter]
+  · intro h; rw [show arities.val.length - 1 - (arities.val.length - 1) = 0 by omega]; rfl
   · rintro j hj tr rfl; exact hsel j hj
   · rintro j h0 hj tr rfl
-    rw [show arities.val.length - 1 - (j - 1) = (arities.val.length - 1 - j) + 1 by omega,
-      trackedAfter, show arities.val.length - 1 - (arities.val.length - 1 - j) = j by omega,
+    rw [show arities.val.length - 1 - (j - 1) = (arities.val.length - 1 - j) + 1 by omega]
+    erw [trackedAfter.eq_2]
+    rw [show arities.val.length - 1 - (arities.val.length - 1 - j) = j by omega,
       show arities.val.length - 1 - j = arities.val.length - 1 - j from rfl]
 
 /-- **`Tree::coset`**: `collect_coset` on the tree's arities and backend. -/
@@ -378,6 +387,7 @@ theorem coset_spec {B Leaf P AK HK L : Type} {N : Std.Usize}
   unfold tree.open.Tree.coset
   simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
     rust_primitives.sequence.seq_to_slice, bind_tc_ok]
+  erw [bind_ok]
   exact collect_coset_spec_reached inst self.layer_backend self.arities message layers flags q sel
     hflags_len hflags hlayers hsel
 
@@ -417,8 +427,10 @@ theorem check_trapdoor_spec (t : Sha256Tree) (d : Nat)
   unfold tree.open.Tree.check_trapdoor tree.tree.Tree.shape
   simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
     rust_primitives.sequence.seq_to_slice, bind_tc_ok]
+  erw [bind_ok]
   step with layer_shape_pow2 _ flags n d har hfl hn as ⟨ shape, hsh ⟩
-  rw [check_layer_lengths_spec _ _ layerLen (layer_len_spec t.layer_backend)]
+  erw [bind_ok]
+  erw [check_layer_lengths_spec _ _ layerLen (layer_len_spec t.layer_backend)]
   simp only [WP.spec_ok]
   have hlen : shape.val.length = d := by
     have := congrArg List.length hsh; simpa using this
