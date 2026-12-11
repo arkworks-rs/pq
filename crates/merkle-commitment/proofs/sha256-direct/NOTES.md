@@ -47,3 +47,25 @@ Pure definitions moved, unchanged, into files that import no proof:
 - `FipsSpec.lean`: the hand-typed FIPS 180-4, from `Fips180.lean`.
 
 The z-lean and FIPS proofs depend only on these files.
+
+## Results (final theorems, `ZLeanMain.lean` and `FipsMain.lean`)
+
+Against z-lean (`ArkMc`), for family F: `commit_z`, `open_z`,
+`open_invalid_z`, `verify_z` (every input), `complete_z` (from
+`ArkMc.complete`), `contract_complete_z` (`ArkMc.contract_complete`),
+`level_hash_fips`. Against fips-180-4-lean: `compressFn_fips`,
+`sha256Bytes_fips`, `sha256Bytes_fips'`. Axioms of each: `propext`,
+`Classical.choice`, `Quot.sound`.
+
+## Not done, and why
+
+- **Random-oracle results** (`arkMc_implements_non_hiding`: binding and
+  extractability in the ROM). Its configuration type is `RomConfig κ`, whose
+  digests are `List.Vector Bool κ` with a byte encoding; ours are 32-byte
+  arrays. Applying it needs a lemma carrying the byte config across the
+  bit/byte bijection. Not written; the application is not machine-checked.
+- **Plain binding** (`ArkMc.complete_and_binding_of_collisionFree`) needs SHA-256
+  to have no collision on the level domain, which is false (147-byte inputs,
+  32-byte outputs). Not instantiated: it would be vacuous.
+- **A4 concrete comparison**: skipped, since `verify_eq` is proved for every
+  input.
