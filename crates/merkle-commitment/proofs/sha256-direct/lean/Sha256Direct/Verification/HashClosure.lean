@@ -127,7 +127,8 @@ theorem closure_spec (c : Collection) (pre : Array Std.U8 83#usize) (n lvl : Nat
     LayerRef.Insts.CoreConvertFromSharedASliceArrayU832.from, for_queried_eq, hash_input,
     SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput.borrow_layer,
     core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-    core.option.Option.Insts.CoreOpsTry_traitTryTOptionInfallible.branch, bind_tc_ok]
+    core.option.Option.Insts.CoreOpsTry_traitTryTOptionInfallible.branch, bind_tc_ok, bind_ok,
+    uncurry_apply_pair]
   change (do
     let t ← hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.hash_layer
           c.binary (qsep pre n lvl ps) ws
@@ -150,11 +151,12 @@ theorem closure_spec (c : Collection) (pre : Array Std.U8 83#usize) (n lvl : Nat
       omega
     obtain ⟨y, hy, hyv⟩ := exists_of_spec (for_node_spec (qsep pre n lvl ps) v
       (childCount ws.val v.val) (by simp) hidx hc)
-    rw [hy]; congr 1; apply Subtype.ext
+    rw [hy]; congr 1; apply Aeneas.Std.Array.ext
+    simp only [nodeSep, Array.from_val]
     rw [hyv, childCount_val]; rfl
   · intro v hv
     have hb : (qsep pre n lvl ps).buf.val.length = 83 := by simp
-    show ((qsep pre n lvl ps).buf.val.take 74 ++ spec.le 8 _ ++ spec.le 1 _).take 64 = _
+    simp only [nodeSep, Array.from_val]
     rw [List.append_assoc, List.take_append_of_le_length (by simp [hb]), List.take_take]
     rfl
   refine ⟨out, rfl, ?_⟩
@@ -174,8 +176,8 @@ theorem closure_eq (c : Collection) (pre : Array Std.U8 83#usize) (n lvl : Nat)
 /-- The hypotheses of `closure_spec` are satisfiable: two windows, one parent. -/
 example : ∃ (ws : Slice Digest) (ps : Slice Std.Usize),
     ws.val.length = 2 * ps.val.length ∧ ws.val.length + 18 ≤ Std.Usize.max :=
-  ⟨⟨[default, default], by simp; scalar_tac⟩, ⟨[0#usize], by simp; scalar_tac⟩, by simp,
-    by simp; scalar_tac⟩
+  ⟨Slice.from [default, default] (by simp; scalar_tac), Slice.from [0#usize] (by simp; scalar_tac),
+    by simp [Slice.from_val], by simp [Slice.from_val]; scalar_tac⟩
 
 /-- The arity-2 SHA-256 node's `arity()` is 2. -/
 theorem binary_arity_eq (h : hashers.sha256_byte_layout.Sha256Node 2#usize 147#usize) :
@@ -213,6 +215,7 @@ theorem reconstruct_parents_eq (c : Collection) (a : AdapterKey) (xs pf : alloc.
     SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput.borrow_layer,
     hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.arity]
   simp only [clo, cloInst, digestClone, binInst]
+  repeat erw [bind_ok]
   congr 1
   funext r
   rcases r with _ | ⟨v, ix, w⟩ <;>
