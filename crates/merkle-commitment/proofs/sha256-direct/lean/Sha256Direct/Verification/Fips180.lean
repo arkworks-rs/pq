@@ -6,35 +6,22 @@ open RustM ControlFlow Error
 open Std.Do
 set_option linter.unusedSimpArgs false
 
-/-! # FIPS 180-4 SHA-256, and the extracted compression function
+/-! # Internal: the extracted compression function against a local FIPS 180-4 model
 
-**The specification in this file is hand-transcribed from FIPS 180-4**
-(Secure Hash Standard, August 2015, https://doi.org/10.6028/NIST.FIPS.180-4),
-independently of the Rust code and of its extraction:
+**Internal lemma, not the specification.** The definitions this file proves
+against (`fips180.*`, in `FipsSpec.lean`) were transcribed by hand from FIPS
+180-4 in this repository; they are an intermediate step only. `FipsZ.lean`
+proves them equal to fips-180-4-lean's `SHS.SHA256`, and the final theorems
+(`FipsMain.lean`: `fipsmain.compressFn_fips`, `fipsmain.sha256Bytes_fips`)
+state the extracted code against fips-180-4-lean directly.
 
-* §4.1.2: the functions `Ch`, `Maj`, `Σ₀ = Sigma0`, `Σ₁ = Sigma1`,
-  `σ₀ = sigma0`, `σ₁ = sigma1` on 32-bit words (`BitVec 32`);
-* §4.2.2: the 64 constants `K`;
-* §5.1.1 / §5.2.1: padding and parsing of a byte message into 512-bit
-  blocks of 16 big-endian words;
-* §5.3.3: the initial hash value `H0`;
-* §6.2.2: the message schedule, the 64 rounds and the final addition
-  (`compress`), and the whole hash (`hash`).
-
-It is checked against the FIPS 180-2 Appendix B example "abc" (one block; as
-words and as bytes) and the digest of the empty message, by kernel evaluation
-(`decide +kernel`: the kernel reduces `decide p` to `true`; no
-`Lean.ofReduceBool`, no native code).
-
-Then `compressFn_eq` proves that the extracted `compress_block`
-(`ark_mc.sha_chain.compressFn`) is FIPS 180-4 `compress`, with states read as
-8 words and the block read as 16 big-endian words; it is proved loop by loop
-(`loop0_spec`: reading the block, `loop1_spec`: the schedule, `loop2_spec`:
-the rounds, `loop3_spec`: the final addition), with no `bv_decide`.
-
-Corollary `sha256Bytes_147_fips`: on a 147-byte input (the tree's node input)
-the extracted one-shot SHA-256 `sha256Bytes` is FIPS 180-4 `hash`. Only this
-length is stated; the tree hashes no other length on the covered path. -/
+Here `compressFn_eq` proves the extracted `compress_block`
+(`ark_mc.sha_chain.compressFn`) equal to `fips180.compress`, with states read
+as 8 words and the block as 16 big-endian words, loop by loop (`loop0_spec`:
+reading the block, `loop1_spec`: the schedule, `loop2_spec`: the rounds,
+`loop3_spec`: the final addition), with no `bv_decide`; and
+`sha256Bytes_147_fips` proves the extracted one-shot SHA-256 `sha256Bytes`
+equal to `fips180.hash` on 147-byte inputs (the tree's node input). -/
 
 
 /-! ## The extracted compression function is FIPS 180-4 `compress` -/
