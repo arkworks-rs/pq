@@ -59,13 +59,60 @@ Against z-lean (`ArkMc`), for family F: `commit_z`, `open_z`,
 
 ## Not done, and why
 
-- **Random-oracle results** (`arkMc_implements_non_hiding`: binding and
-  extractability in the ROM). Its configuration type is `RomConfig κ`, whose
-  digests are `List.Vector Bool κ` with a byte encoding; ours are 32-byte
-  arrays. Applying it needs a lemma carrying the byte config across the
-  bit/byte bijection. Not written; the application is not machine-checked.
+- **Random-oracle results**: done in the follow-up run (below, `RomMain.lean`).
 - **Plain binding** (`ArkMc.complete_and_binding_of_collisionFree`) needs SHA-256
   to have no collision on the level domain, which is false (147-byte inputs,
-  32-byte outputs). Not instantiated: it would be vacuous.
+  32-byte outputs). Not instantiated: it would be vacuous. Binding is proved
+  instead as a collision reduction (below, `Binding.lean`).
 - **A4 concrete comparison**: skipped, since `verify_eq` is proved for every
   input.
+
+# Follow-up run: binding and the random-oracle contract (branch `prove-binding`)
+
+## Timeline
+
+- Start 17:50 CET, 2026-12-11. Budget: 6 hours.
+- 17:54: copying `.lake` (8 GB) for a second worker filled the disk. The
+  partial copy was deleted; worker caches are now APFS clones (`cp -Rc`),
+  which take no extra space.
+- 18:04: everything below built, no `sorry`.
+
+## Results
+
+- `zmain.binding_collision` (`Binding.lean`): two openings that `verify`
+  accepts against one cap and that disagree at a shared index give two
+  different 147-byte strings with equal fips-180-4-lean `SHS.SHA256.sha256`.
+  Built on `ArkMc.bound.colliding_paths_bounded` (`BindingBound.lean`),
+  z-lean's `colliding_paths` with the child count bounded by the arity: z-lean's
+  `Collides` does not bound it, and without the bound the colliding vertices
+  are not known to be 147 bytes, the only length where the extracted hash is
+  proved to be FIPS SHA-256.
+- `rom.verify_rom`, `rom.verify_rom_claim` (`RomMain.lean`): the extracted
+  `verify` is z-lean's canonical oracle verification `ArkMc.romVerify` of
+  `rom.rcfg config d`, evaluated at `rom.shaBits` (the extracted SHA-256 behind
+  the bijections `zconv` and `bitdigest.β`), on non-empty batches with one salt
+  per index.
+- `rom.non_hiding_rom`: z-lean's `arkMc_implements_non_hiding` at `rcfg`:
+  binding error `q(q-1)/2^257`, extraction error `(q + capWidth)^2 * 3 / 2^256`.
+  Classical random-oracle model only.
+- `rom.shaBits_fips`: on 147-byte inputs `shaBits` is `SHS.SHA256.sha256`.
+- Glue: `ArkMc.transport.verify_map` (`Transport.lean`): z-lean's `verify`
+  commutes with a bijection of digests; `bitdigest.β` (`BitDigest.lean`):
+  32 bytes to 256 bits, bytes in order, each most significant bit first.
+
+Axioms of each: `propext`, `Classical.choice`, `Quot.sound` (`verify_map`:
+`propext`, `Quot.sound`).
+
+## Mismatches
+
+None. The empty batch differs as before: z-lean's `checkBatch` accepts it
+without verifying, the Rust rejects it; `verify_rom` is for non-empty batches.
+
+## Not done
+
+- Quantum random-oracle model: out of scope (owner's decision). VCV-io has a
+  QROM theorem for salted Merkle trees, stated for an address-free encoding,
+  salted leaves and one root, on Lean 4.36; not applicable as stated.
+- Salted (hiding) configurations, other arities and cap shapes, BLAKE3.
+- z-lean proves its bounds for its canonical verifier only (the header of
+  `Rom/RomVerify.lean`); `verify_rom` is what ties the Rust to that verifier.

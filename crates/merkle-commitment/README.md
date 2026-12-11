@@ -117,24 +117,25 @@ Every library hashes each symbol to a leaf digest, then builds the tree.
 
 ## Formal verification
 
-The library is generic: the caller chooses the hash, the arity of each level,
-the cap width and whether leaves are salted. A proof that the Rust code
-matches the specification in
+The library is generic over the hash, the arity of each level, the cap width
+and salting. A proof against the specification in
 [z-lean](https://github.com/z-tech/z-lean/tree/main/VectorCommitment) needs
-concrete code to extract, so each of those choices has to be fixed first.
+concrete code to extract, so those choices are fixed first.
 
 We have done this for `Sha256Config::arity2` in the portable build:
 
 - SHA-256 at every level, arity 2;
 - a single root (cap width 1);
-- exactly 2^depth symbols of 32 bytes, which makes the tree a perfect binary
-  tree with no padding and no promoted items;
+- exactly 2^depth symbols of 32 bytes (a perfect tree, no padding or promotion);
 - non-hiding (no salts).
 
 [`proofs/sha256-direct/lean`](proofs/sha256-direct/lean) proves from its
 [hax](https://github.com/cryspen/hax) extraction that commit, open and verify
 compute z-lean's (`9a3b678`) `ArkMc.commit`, `openProof` and `verify` (verify
-on every input), and the round trip from z-lean's `ArkMc.complete`.
+on every input), and the round trip from `ArkMc.complete`. Two accepted
+openings that disagree yield a SHA-256 collision, and verify is z-lean's
+random-oracle verifier with SHA-256 as the oracle, so z-lean's binding and
+extractability bounds apply in the classical random-oracle model.
 
 The contract is three algorithms, commit, open and check, with these
 properties:
@@ -153,9 +154,8 @@ The shipped portable hash functions:
   [fips-180-4-lean](https://github.com/remix7531/fips-180-4-lean)'s
   (`f30e5e2`) `SHS.SHA256`. The general-length hash is not covered.
 - **BLAKE3.** Not formalised: we have not identified a machine-checked
-  specification to prove it against (TODO). The portable implementation already
-  extracts to Lean and type-checks, so the proof can start once a target
-  exists.
+  specification to prove it against (TODO). The portable implementation
+  already extracts to Lean and type-checks.
 
 ## Guarantees and limits
 
