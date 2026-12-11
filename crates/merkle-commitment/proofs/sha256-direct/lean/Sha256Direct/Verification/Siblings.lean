@@ -154,8 +154,8 @@ theorem is_valid_query_spec (q : Slice Std.Usize) (w : Std.Usize)
   have hb' : ¬ (Slice.len q = 0#usize) := by
     intro h0; have := congrArg UScalar.val h0; simp only [Slice.len] at this; scalar_tac
   simp only [core.slice.Slice.is_empty, core.slice.Slice.len, rust_primitives.slice.slice_length,
-    bind_tc_ok, hb', decide_false, Bool.false_eq_true, if_false]
-  step as ⟨ hb0, x0, hx0 ⟩
+    bind_tc_ok, bind_ok, hb', decide_false, Bool.false_eq_true, ite_false]
+  step as ⟨ x0, hb0, hx0 ⟩
   apply loop.spec_decr_nat (fun p : Bool × Std.Usize => q.val.length - p.2.val)
     (fun p => p.1 = true ∧ 1 ≤ p.2.val ∧ p.2.val ≤ q.val.length)
   · rintro ⟨v, i⟩ ⟨hv, hi1, hi2⟩
@@ -165,14 +165,14 @@ theorem is_valid_query_spec (q : Slice Std.Usize) (w : Std.Usize)
     | true =>
     simp only
     unfold tree.verify.is_valid_query_loop.body
-    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
     split
     · rename_i hilt
       have hilt' : i.val < q.val.length := by scalar_tac
-      simp only [if_true]
+      simp only [ite_true]
       step as ⟨ i2, hi2' ⟩
-      step as ⟨ hb3, x3, hx3 ⟩
-      step as ⟨ hb4, x4, hx4 ⟩
+      step as ⟨ x3, hb3, hx3 ⟩
+      step as ⟨ x4, hb4, hx4 ⟩
       have hc := hinc i2.val (by omega)
       have hw := hlt i.val hilt'
       have e : i2.val + 1 = i.val := by omega
@@ -191,11 +191,11 @@ theorem is_valid_query_spec (q : Slice Std.Usize) (w : Std.Usize)
 
 theorem loop_cont_eq {α β : Type} (body : α → RustM (ControlFlow α β)) (x y : α)
     (h : body x = ok (cont y)) : loop body x = loop body y := by
-  rw [loop.eq_1, h]
+  rw [loop.eq_1, h]; erw [bind_ok]
 
 theorem loop_done_eq {α β : Type} (body : α → RustM (ControlFlow α β)) (x : α) (z : β)
     (h : body x = ok (done z)) : loop body x = ok z := by
-  rw [loop.eq_1, h]
+  rw [loop.eq_1, h]; erw [bind_ok]
 
 theorem inner_cont (tracked : Slice Std.Usize) (it it' : core.ops.range.Range Std.Usize)
     (sib sib' : alloc.vec.Vec Std.Usize) (path path' : Std.Usize)
@@ -205,7 +205,7 @@ theorem inner_cont (tracked : Slice Std.Usize) (it it' : core.ops.range.Range St
       tree.open.select_siblings_loop0_loop1 it' tracked sib' path' := by
   unfold tree.open.select_siblings_loop0_loop1
   rw [loop.eq_1]
-  simp only [h, bind_tc_ok]
+  simp only [h]; erw [bind_ok]
 
 theorem inner_done (tracked : Slice Std.Usize) (it : core.ops.range.Range Std.Usize)
     (sib sib' : alloc.vec.Vec Std.Usize) (path path' : Std.Usize)
@@ -214,7 +214,7 @@ theorem inner_done (tracked : Slice Std.Usize) (it : core.ops.range.Range Std.Us
     tree.open.select_siblings_loop0_loop1 it tracked sib path = ok (sib', path') := by
   unfold tree.open.select_siblings_loop0_loop1
   rw [loop.eq_1]
-  simp only [h, bind_tc_ok]
+  simp only [h]; erw [bind_ok]
 
 /-- `node == tracked[path]`: advance `path`. -/
 theorem body_hit (tracked : Slice Std.Usize) (st en : Std.Usize) (sib : alloc.vec.Vec Std.Usize)
@@ -230,11 +230,11 @@ theorem body_hit (tracked : Slice Std.Usize) (st en : Std.Usize) (sib : alloc.ve
       sib path ⦃ r => ∃ p' : Std.Usize, p'.val = path.val + 1 ∧
         r = cont ({ start := s', «end» := en }, sib, p') ⦄ := by
     unfold tree.open.select_siblings_loop0_loop1.body
-    simp only [hnext, bind_tc_ok, core.slice.Slice.len, rust_primitives.slice.slice_length,
+    simp only [hnext, bind_tc_ok, bind_ok, core.slice.Slice.len, rust_primitives.slice.slice_length,
       if_pos hp']
-    step as ⟨ hb, x, hx1 ⟩
+    step as ⟨ x, hb, hx1 ⟩
     have hxe : x = st := UScalar.eq_of_val_eq (by rw [hx1]; exact hx)
-    simp only [hxe, if_true]
+    simp only [hxe, ite_true]
     step as ⟨ p', hp'' ⟩
     exact ⟨p', hp'', rfl⟩
   obtain ⟨r, hr, p', hp'', rfl⟩ := level_spec.exists_of_spec hspec
@@ -254,13 +254,13 @@ theorem body_miss (tracked : Slice Std.Usize) (st en : Std.Usize) (sib : alloc.v
       sib path ⦃ r => ∃ sib' : alloc.vec.Vec Std.Usize, sib'.val = sib.val ++ [st] ∧
         r = cont ({ start := s', «end» := en }, sib', path) ⦄ := by
     unfold tree.open.select_siblings_loop0_loop1.body
-    simp only [hnext, bind_tc_ok, core.slice.Slice.len, rust_primitives.slice.slice_length]
+    simp only [hnext, bind_tc_ok, bind_ok, core.slice.Slice.len, rust_primitives.slice.slice_length]
     split
-    · step as ⟨ hb, x, hx1 ⟩
+    · step as ⟨ x, hb, hx1 ⟩
       have hp : path.val < tracked.val.length := by scalar_tac
       have hxe : ¬ x = st := by
         intro he; apply hx hp; rw [← hx1, he]
-      simp only [hxe, if_false]
+      simp only [hxe, ite_false]
       step with commit_proof.vec_push_spec as ⟨ sib', hsib' ⟩
       exact ⟨sib', hsib', rfl⟩
     · step with commit_proof.vec_push_spec as ⟨ sib', hsib' ⟩
@@ -273,7 +273,7 @@ theorem body_end (tracked : Slice Std.Usize) (st en : Std.Usize) (sib : alloc.ve
     tree.open.select_siblings_loop0_loop1.body tracked { start := st, «end» := en } sib path =
       ok (done (sib, path)) := by
   unfold tree.open.select_siblings_loop0_loop1.body
-  simp only [level_spec.range_next_ge { start := st, «end» := en } h, bind_tc_ok]
+  simp only [level_spec.range_next_ge { start := st, «end» := en } h, bind_tc_ok, bind_ok]
   rfl
 
 /-- The tracked indices from position `k` on, as naturals. -/
@@ -425,15 +425,15 @@ theorem outer_spec (tracked : Slice Std.Usize) (width remainder vertices : Std.U
     | false =>
     simp only
     unfold tree.open.select_siblings_loop0.body
-    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
     split
     · rename_i hlt
       have hlt' : t.val < tracked.val.length := by scalar_tac
       have hvt' := hvt hlt'
       have hx := validQuery_mem_lt _ _ hvt' tracked.val[t.val].val
         (by rw [rest_cons tracked _ hlt']; simp)
-      step as ⟨ hb, x, hx1 ⟩
-      simp only [Bool.false_eq_true, if_false]
+      step as ⟨ x, hb, hx1 ⟩
+      simp only [Bool.false_eq_true, ite_false]
       step as ⟨ i1, hi1 ⟩
       step as ⟨ st, hst ⟩
       step as ⟨ i2, hi2 ⟩
@@ -449,7 +449,7 @@ theorem outer_spec (tracked : Slice Std.Usize) (width remainder vertices : Std.U
         inner_eq tracked width.val t hlt' hvt' st en
           (by rw [hst, hi1, hx1]) (by omega) sib hS'
       rw [hinner]
-      simp only [bind_tc_ok]
+      simp only [bind_tc_ok, bind_ok]
       step as ⟨ i4, hi4 ⟩
       have hI : ind.val.length < Std.Usize.max := by
         have := congrArg List.length hind
@@ -483,15 +483,15 @@ theorem selected_spec {T : Type} [Inhabited T] (cl : core.clone.Clone T)
   · rintro ⟨sel, k⟩ ⟨hk, hsel⟩
     simp only at hk hsel
     unfold tree.open.select_siblings_loop1.body
-    simp only [alloc.vec.Vec.len, rust_primitives.sequence.seq_len, bind_tc_ok]
+    simp only [alloc.vec.Vec.len, rust_primitives.sequence.seq_len, bind_tc_ok, bind_ok]
     split
     · rename_i hlt'
       have hk' : k.val < siblings.val.length := by scalar_tac
       rw [commit_proof.vec_index_usize_eq _ _ hk']
-      simp only [bind_tc_ok]
+      simp only [bind_tc_ok, bind_ok]
       have hi := hlt _ (List.getElem_mem hk')
-      step as ⟨ hb, x, hx ⟩
-      simp only [hcl, bind_tc_ok]
+      step as ⟨ x, hb, hx ⟩
+      simp only [hcl, bind_tc_ok, bind_ok]
       have hsl : sel.val.length < Std.Usize.max := by
         have := congrArg List.length hsel; simp at this
         have := siblings.property; omega
@@ -521,35 +521,43 @@ theorem select_siblings_spec {T U : Type} [Inhabited T] (cl : core.clone.Clone T
       r.1.val = (sibs (tracked.val.map (·.val))).map (fun i => input.val.getD i default) ∧
       r.2.1 = .None ∧ r.2.2.val.map (·.val) = parents (tracked.val.map (·.val)) ⦄ := by
   unfold tree.open.select_siblings
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   step with is_valid_query_spec as ⟨ b, hb ⟩
-  simp only [hb, massert, if_true, bind_tc_ok, decide_true]
+  simp only [hb, massert, ite_true, bind_tc_ok, bind_ok, decide_true]
   step as ⟨ rem, hrem ⟩
   have hrem0 : rem.val = 0 := by rw [hrem]; simpa [Slice.len] using he
   step as ⟨ i, hi ⟩
   have hrem' : ¬ rem > 0#usize := by scalar_tac
-  simp only [hrem', if_false, bind_tc_ok]
+  simp only [hrem', ite_false, bind_tc_ok, bind_ok]
   step with commitloop.from_bool_spec as ⟨ i1, hi1 ⟩
   step as ⟨ vert, hvert ⟩
   have hdv : Slice.len digests = vert := by
     apply UScalar.eq_of_val_eq; simp only [Slice.len] at hi ⊢; simp at hi1; scalar_tac
-  simp only [hdv, massert, if_true, bind_tc_ok, decide_true]
+  simp only [hdv, massert, ite_true, bind_tc_ok, bind_ok, decide_true]
   simp only [alloc.vec.Vec.new, alloc.vec.Vec.with_capacity, rust_primitives.sequence.seq_empty,
-    bind_tc_ok]
-  step with outer_spec tracked (Slice.len input) rem vert
-    (by simpa [Slice.len] using he) (by rw [rest_zero]; simpa [Slice.len] using hv)
-    as ⟨ c1, sib1, ind1, hc1, hsib1, hind1 ⟩
-  · rfl
-  · rfl
-  simp only [alloc.vec.Vec.len, rust_primitives.sequence.seq_len, bind_tc_ok]
+    bind_tc_ok, bind_ok]
+  repeat erw [bind_ok]
+  obtain ⟨⟨c1, sib1, ind1⟩, hy_eq, hc1, hsib1, hind1⟩ := level_spec.exists_of_spec
+    (outer_spec tracked (Slice.len input) rem vert
+      (by simpa [Slice.len] using he) (by rw [rest_zero]; simpa [Slice.len] using hv)
+      (Slice.new Std.Usize : alloc.vec.Vec Std.Usize) (Slice.new Std.Usize : alloc.vec.Vec Std.Usize)
+      (by simp [Slice.new_val]) (by simp [Slice.new_val]))
+  simp only at hc1 hsib1 hind1
+  erw [hy_eq, bind_ok, uncurry_apply_pair]
+  simp only [alloc.vec.Vec.len, rust_primitives.sequence.seq_len, bind_tc_ok, bind_ok]
   have hlt : ∀ i ∈ sib1.val, i.val < input.val.length := by
     intro i hi
     have := sibs_lt _ _ hv he i.val (by
       rw [← rest_zero, ← hsib1]; exact List.mem_map.mpr ⟨i, hi, rfl⟩)
     exact this
-  step with selected_spec cl hcl input sib1 hlt as ⟨ sel, hsel ⟩
-  · rfl
-  refine ⟨?_, by rw [hind1, rest_zero]⟩
+  obtain ⟨sel, hy_eq2, hsel⟩ := level_spec.exists_of_spec
+    (selected_spec cl hcl input sib1 hlt (Slice.new T : alloc.vec.Vec T) (by simp [Slice.new_val]))
+  simp only [uncurry_apply_pair]
+  erw [bind_ok, hy_eq2, bind_ok]
+  refine (Aeneas.Std.WP.spec_ok _).mpr ⟨?_, rfl, ?_⟩
+  rotate_left
+  · simp only; rw [hind1, rest_zero]
+  simp only
   rw [hsel, ← rest_zero, ← hsib1, List.map_map]
   rfl
 
@@ -571,7 +579,7 @@ theorem select_siblings_digest_spec (input digests : Slice Digest)
         s.val = (sibs (tracked.val.map (·.val))).map (fun i => input.val.getD i default) ∧
         ix.val.map (·.val) = parents (tracked.val.map (·.val)) := by
   obtain ⟨⟨s, c, ix⟩, hr, hs, hc, hix⟩ := level_spec.exists_of_spec
-    (select_siblings_spec digestClone (fun _ => rfl) digestClone input digests carry_input
+    (select_siblings_spec digestClone (fun x => arr_clone_ok x) digestClone input digests carry_input
       tracked hv he hd)
   simp only at hs hc hix
   subst hc
@@ -595,16 +603,18 @@ theorem layer_select_siblings_spec (c : Collection) (xs ds : alloc.vec.Vec Diges
   simp only [Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.select_siblings,
     Collection.select_siblings_dispatch, open_input, Layer.as_layer_ref,
     alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
-    rust_primitives.sequence.seq_to_slice, bind_tc_ok,
+    rust_primitives.sequence.seq_to_slice, bind_tc_ok, bind_ok,
     LayerRef.Insts.CoreConvertFromSharedASliceArrayU832,
     LayerRef.Insts.CoreConvertFromSharedASliceArrayU832.from,
     borrow_layer_as_slice_like,
     SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput,
     SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput.borrow_layer]
+  repeat erw [bind_ok]
   rw [show core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone = digestClone
     from rfl, hr]
-  simp only [bind_tc_ok, core.convert.Into.Blanket.into, Layer.Insts.CoreConvertFromVecArrayU832.from]
-  rfl
+  simp only [bind_tc_ok, bind_ok, core.convert.Into.Blanket.into, Layer.Insts.CoreConvertFromVecArrayU832.from]
+  simp only [uncurry_apply_pair]
+  erw [bind_ok]
 
 /-! ## The hypotheses are satisfiable
 
