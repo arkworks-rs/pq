@@ -1,9 +1,14 @@
 use crate::core::{floorplan::Floorplan, placement::PlacementOracle, separator::Separator};
 
+/// Bounds on an adapter key. Naming them separately lets the Lean extractor
+/// distinguish its trait fields from the identical bounds on a hasher key.
+pub trait AdapterKeyBounds: Copy + PartialEq {}
+impl<T: Copy + PartialEq> AdapterKeyBounds for T {}
+
 /// Connects the tree algorithm to configured adapters and hashers.
 /// Generated implementations validate wiring and dispatch hashing calls.
 pub trait LayerBackend<const N: usize>: CapVerifier<Self::Layer, Self::Layer> {
-    type AdapterKey: Copy + PartialEq;
+    type AdapterKey: AdapterKeyBounds;
     type HasherKey: Copy + PartialEq;
     type Layer: Clone;
 

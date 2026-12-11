@@ -149,7 +149,11 @@ macro_rules! __collection_impl {
                 let (siblings, carried, indices) = $crate::tree::open::select_siblings(
                     input, values, carry_input, tracked, arity, carry,
                 );
-                (siblings.into(), carried.map(Into::into), indices)
+                let carried = match carried {
+                    Some(layer) => Some(layer.into()),
+                    None => None,
+                };
+                (siblings.into(), carried, indices)
             })
         }
 
@@ -274,11 +278,15 @@ macro_rules! __collection_impl {
                 }
                 match error { Some(level) => Err(level), None => Ok(()) }
             }
+            // A well-formed tree reaches each hasher only with its adapter's
+            // alphabet. `unwrap` rather than `expect`: a message string
+            // becomes Aeneas's `toStr`, whose length proof uses `native_decide`.
+            #[allow(clippy::unwrap_used, reason = "well-formed layers always reach their adapter and hasher")]
             fn adapt_and_hash_range(&self, adapter: AdapterKey, hasher: HasherKey, arrivals: &Layer, range: core::ops::Range<usize>, separator: &$crate::Separator<'_, $sep>) -> Layer {
                 let input = arrivals.slice(range);
                 match hasher {
                     $( HasherKey::$hasher => hash_input(self, adapter, &self.$hasher, input, separator)
-                        .expect("well-formed layer reaches its adapter and hasher").into(), )+
+                        .unwrap().into(), )+
                 }
             }
         }

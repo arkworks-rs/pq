@@ -1,0 +1,37 @@
+name = "Sha256Direct"
+version = "0.1.0"
+defaultTargets = ["Sha256Direct"]
+
+[[lean_lib]]
+name = "Sha256Direct"
+
+[[require]]
+name = "aeneas"
+git = "https://github.com/pereq-dev/aeneas"
+rev = "2b9e3ea4662b48c19262be759dbb704f20c24364"
+subDir = "backends/lean"
+
+[[require]]
+name = "hax"
+git = "https://github.com/cryspen/hax-lean"
+rev = "v0.3.42"
+# The portable SHA-256 that ark-mc calls (`ark_hashers::sha256`), extracted by
+# the `sha256-portable` scenario of crates/hashers/hax.toml.
+[[require]]
+name = "Sha256Portable"
+path = "../../../../hashers/proofs/sha256-portable/lean"
+
+[[require]]
+name = "sumcheck"
+git = "https://github.com/z-tech/z-lean"
+rev = "9a3b678842b359ad00c875cb9472db87aa11a143"
+
+[[require]]
+name = "«fips-pub-180-4»"
+git = "https://github.com/remix7531/fips-180-4-lean"
+rev = "f30e5e23f296e4fe41fa63a0d75cf0c447ec1b36"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.35.0"

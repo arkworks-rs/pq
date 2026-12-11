@@ -153,20 +153,24 @@ where
     /// Arrival width and vertex count of every level for a message of this
     /// length, index 0 being the top level.
     pub(crate) fn shape(&self, flags: &[bool], message_len: usize) -> Vec<(usize, usize)> {
-        let d = self.arities.len();
-        let mut shape = alloc::vec![(0, 0); d];
-        let mut width = message_len;
-        let mut j = d;
-        while j > 0 {
-            j -= 1;
-            let a = self.arities[j];
-            let remainder = width % a;
-            let vertices = width / a + usize::from(remainder > 0 && !flags[j]);
-            shape[j] = (width, vertices);
-            width = vertices + if flags[j] { remainder } else { 0 };
-        }
-        shape
+        layer_shape(&self.arities, flags, message_len)
     }
+}
+
+fn layer_shape(arities: &[usize], flags: &[bool], message_len: usize) -> Vec<(usize, usize)> {
+    let d = arities.len();
+    let mut shape = alloc::vec![(0, 0); d];
+    let mut width = message_len;
+    let mut j = d;
+    while j > 0 {
+        j -= 1;
+        let a = arities[j];
+        let remainder = width % a;
+        let vertices = width / a + usize::from(remainder > 0 && !flags[j]);
+        shape[j] = (width, vertices);
+        width = vertices + if flags[j] { remainder } else { 0 };
+    }
+    shape
 }
 
 impl<'a, const N: usize, B: LayerBackend<N>, MessageLayer, Placement>
@@ -191,25 +195,8 @@ where
         {
             return Err(TreeError::IllFormed { level });
         }
-        let d = floorplan.depth();
-        let mut arities = Vec::with_capacity(d);
-        let mut carry_allowed = Vec::with_capacity(d);
-        let mut level = 0;
-        while level < d {
-            arities.push(floorplan.arity(layer_backend, level));
-            // Promotion at this level is allowed when the tree stays well
-            // formed with it as the only carrying level.
-            let mut only_here = alloc::vec![false; d];
-            only_here[level] = true;
-            let only_here: &[bool] = &only_here;
-            carry_allowed.push(
-                level > 0
-                    && layer_backend
-                        .is_well_formed_tree(floorplan, &only_here, MessageLayer::default().into())
-                        .is_ok(),
-            );
-            level += 1;
-        }
+        let (arities, carry_allowed) =
+            direct_levels::<N, B, MessageLayer>(layer_backend, floorplan);
         Ok(Self {
             cap_width,
             layer_backend,
@@ -262,6 +249,48 @@ where
             carry_allowed: internal.carry_allowed,
             max_message_len: internal.max_message_len,
         })
+    }
+}
+
+fn direct_levels<const N: usize, B: LayerBackend<N>, M: Default + Into<B::Layer>>(
+    layer_backend: &B,
+    floorplan: &Floorplan<B::AdapterKey, B::HasherKey>,
+) -> (Vec<usize>, Vec<bool>) {
+    let d = floorplan.depth();
+    let mut arities = Vec::with_capacity(d);
+    let mut carry_allowed = Vec::with_capacity(d);
+    let mut level = 0;
+    while level < d {
+        arities.push(floorplan.arity(layer_backend, level));
+        // Promotion at this level is allowed when the tree stays well
+        // formed with it as the only carrying level.
+        let mut only_here = alloc::vec![false; d];
+        only_here[level] = true;
+        let only_here: &[bool] = &only_here;
+        carry_allowed.push(
+            level > 0
+                && layer_backend
+                    .is_well_formed_tree(floorplan, &only_here, M::default().into())
+                    .is_ok(),
+        );
+        level += 1;
+    }
+    (arities, carry_allowed)
+}
+
+/// Arrivals at a level: the promoted tail with its digests, the last completed
+/// layer, or the message at the bottom of the tree.
+pub(super) fn arrivals_at<'a, L>(
+    carried: &'a Option<L>,
+    completed: &'a [L],
+    message: &'a L,
+) -> &'a L {
+    match carried {
+        Some(layer) => layer,
+        None => match completed.last() {
+            Some(layer) => layer,
+            None => message,
+        },
     }
 }
 

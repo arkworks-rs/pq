@@ -165,29 +165,17 @@ where
         let Some(flags) = self.placement_for(len) else {
             return false;
         };
-        let mut items: B::Layer = opening.values.clone().into();
-        let mut width = len;
-        let mut indices = q.to_vec();
-        for j in (0..d).rev() {
-            let (adapter, hasher) = self.floorplan.levels()[j];
-            let separator = Separator::for_layer(&self.separator_prefix, len, j as u16);
-            let Some((next, next_indices, next_width)) = self.layer_backend.reconstruct_parents(
-                adapter,
-                hasher,
-                &items,
-                &opening.coset[d - 1 - j],
-                &indices,
-                width,
-                flags[j],
-                &separator,
-            ) else {
-                return false;
-            };
-            items = next;
-            indices = next_indices;
-            width = next_width;
-        }
-        self.layer_backend.verify_cap(cap, &items, &indices, width)
+        verify_levels(
+            self.layer_backend,
+            self.floorplan.levels(),
+            &self.separator_prefix,
+            &flags,
+            cap,
+            len,
+            q,
+            opening.values.clone().into(),
+            &opening.coset,
+        )
     }
 }
 
@@ -253,6 +241,49 @@ where
         }
         self.layer_backend.verify_cap(cap, &items, &indices, width)
     }
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a plain function rather than a struct of arguments, the form the Lean extraction models"
+)]
+fn verify_levels<const N: usize, B: LayerBackend<N> + CapVerifier<Cap, B::Layer>, Cap: ?Sized>(
+    backend: &B,
+    levels: &[(B::AdapterKey, B::HasherKey)],
+    prefix: &[u8; N],
+    flags: &[bool],
+    cap: &Cap,
+    len: usize,
+    q: &[usize],
+    initial: B::Layer,
+    coset: &[B::Layer],
+) -> bool {
+    let d = levels.len();
+    let mut items: B::Layer = initial;
+    let mut width = len;
+    let mut indices = q.to_vec();
+    let mut j = d;
+    while j > 0 {
+        j -= 1;
+        let (adapter, hasher) = levels[j];
+        let separator = Separator::for_layer(prefix, len, j as u16);
+        let Some((next, next_indices, next_width)) = backend.reconstruct_parents(
+            adapter,
+            hasher,
+            &items,
+            &coset[d - 1 - j],
+            &indices,
+            width,
+            flags[j],
+            &separator,
+        ) else {
+            return false;
+        };
+        items = next;
+        indices = next_indices;
+        width = next_width;
+    }
+    backend.verify_cap(cap, &items, &indices, width)
 }
 
 #[cfg(test)]

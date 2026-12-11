@@ -3,8 +3,8 @@ aeneas = "nightly-2026.09.03-6852e64"
 charon = "nightly-2026.09.02"
 
 [versions]
-lean = "leanprover/lean4:v4.31.0"
-hax-lean-lib = "v0.3.17"
+lean = "leanprover/lean4:v4.35.0"
+hax-lean-lib = "v0.3.42"
 
 # Commit, open and verify of `Sha256Config::arity2(pid, sid, depth, 1)` on
 # messages of exactly 2^depth 32-byte symbols, through the monomorphic entry
@@ -20,3 +20,8 @@ include = [
     "ark_mc::extraction::sha256_arity2::open",
     "ark_mc::extraction::sha256_arity2::verify",
 ]
+
+[scenario.sha256-direct]
+backend = "lean"
+features = ["sha256"]
+include = ["ark_mc::extraction::direct"]

@@ -23,7 +23,7 @@ impl<'a, const N: usize, B: LayerBackend<N>, Leaf, P: PlacementOracle> Tree<'a, 
     fn commit_above<Cap: TryFrom<B::Layer>>(
         &self,
         message: &B::Layer,
-        lower: Vec<B::Layer>,
+        mut lower: Vec<B::Layer>,
     ) -> Result<CommitOutput<Cap, (), B::Layer>, TreeError> {
         let message_len = self.layer_backend.layer_len(message);
         let flags = self
@@ -34,60 +34,24 @@ impl<'a, const N: usize, B: LayerBackend<N>, Leaf, P: PlacementOracle> Tree<'a, 
             return Err(TreeError::Trapdoor);
         }
         let shape = self.shape(&flags, message_len);
-        let mut layer_len = message_len;
-        for (done, layer) in lower.iter().enumerate() {
-            let level = depth - 1 - done;
-            if flags[level] || self.layer_backend.layer_len(layer) != shape[level].1 {
-                return Err(TreeError::Trapdoor);
-            }
-            layer_len = shape[level].1;
-        }
-        let start = depth - lower.len();
+        let layer_len = lower_width(self.layer_backend, &lower, &flags, &shape, message_len)?;
         let mut layers = Vec::with_capacity(depth);
-        layers.extend(lower);
-        let mut trapdoor = Trapdoor {
+        layers.append(&mut lower);
+        let layers = hash_levels(
+            self.layer_backend,
+            self.floorplan.levels(),
+            &self.arities,
+            &self.separator_prefix,
+            message,
+            message_len,
+            &flags,
+            layer_len,
+            layers,
+        )?;
+        let trapdoor = Trapdoor {
             salts: Vec::new(),
             layers,
         };
-        let mut carried = None;
-        for level in (0..start).rev() {
-            let arrivals = carried
-                .as_ref()
-                .or_else(|| trapdoor.layers.last())
-                .unwrap_or(message);
-            let (adapter, hasher) = self.floorplan.levels()[level];
-            let separator = Separator::for_layer(&self.separator_prefix, message_len, level as u16);
-            let arity = self.arities[level];
-            let carry = flags[level];
-            let remainder = layer_len % arity;
-            let hashed_len = if carry {
-                layer_len - remainder
-            } else {
-                layer_len
-            };
-            let digests = self.layer_backend.adapt_and_hash_range(
-                adapter,
-                hasher,
-                arrivals,
-                0..hashed_len,
-                &separator,
-            );
-            let parent_count = hashed_len / arity + usize::from(hashed_len % arity != 0);
-            if self.layer_backend.layer_len(&digests) != parent_count {
-                return Err(TreeError::HasherOutput { level });
-            }
-            let next = if carry && remainder > 0 {
-                Some(
-                    self.layer_backend
-                        .append_tail(digests.clone(), arrivals, hashed_len),
-                )
-            } else {
-                None
-            };
-            trapdoor.layers.push(digests);
-            carried = next;
-            layer_len = parent_count + if carry { remainder } else { 0 };
-        }
         let top = trapdoor
             .layers
             .last()
@@ -256,6 +220,76 @@ impl<'a, const N: usize, B: LayerBackend<N>, A, H, P: PlacementOracle>
             trapdoor: Trapdoor { salts, layers },
         })
     }
+}
+
+fn lower_width<const N: usize, B: LayerBackend<N>>(
+    backend: &B,
+    lower: &[B::Layer],
+    flags: &[bool],
+    shape: &[(usize, usize)],
+    message_len: usize,
+) -> Result<usize, TreeError> {
+    let depth = shape.len();
+    let mut layer_len = message_len;
+    let mut done = 0;
+    while done < lower.len() {
+        let layer = &lower[done];
+        let level = depth - 1 - done;
+        if flags[level] || backend.layer_len(layer) != shape[level].1 {
+            return Err(TreeError::Trapdoor);
+        }
+        layer_len = shape[level].1;
+        done += 1;
+    }
+    Ok(layer_len)
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a plain function rather than a struct of arguments, the form the Lean extraction models"
+)]
+fn hash_levels<const N: usize, B: LayerBackend<N>>(
+    backend: &B,
+    levels: &[(B::AdapterKey, B::HasherKey)],
+    arities: &[usize],
+    prefix: &[u8; N],
+    message: &B::Layer,
+    message_len: usize,
+    flags: &[bool],
+    mut layer_len: usize,
+    mut layers: Vec<B::Layer>,
+) -> Result<Vec<B::Layer>, TreeError> {
+    let mut carried = None;
+    let mut level = levels.len() - layers.len();
+    while level > 0 {
+        level -= 1;
+        let arrivals = super::tree::arrivals_at(&carried, &layers, message);
+        let (adapter, hasher) = levels[level];
+        let separator = Separator::for_layer(prefix, message_len, level as u16);
+        let arity = arities[level];
+        let carry = flags[level];
+        let remainder = layer_len % arity;
+        let hashed_len = if carry {
+            layer_len - remainder
+        } else {
+            layer_len
+        };
+        let digests =
+            backend.adapt_and_hash_range(adapter, hasher, arrivals, 0..hashed_len, &separator);
+        let parent_count = hashed_len / arity + usize::from(hashed_len % arity != 0);
+        if backend.layer_len(&digests) != parent_count {
+            return Err(TreeError::HasherOutput { level });
+        }
+        let next = if carry && remainder > 0 {
+            Some(backend.append_tail(digests.clone(), arrivals, hashed_len))
+        } else {
+            None
+        };
+        layers.push(digests);
+        carried = next;
+        layer_len = parent_count + if carry { remainder } else { 0 };
+    }
+    Ok(layers)
 }
 
 #[cfg(test)]

@@ -106,10 +106,16 @@ impl<'a, const SEP_LEN_BYTES: usize> Separator<'a, SEP_LEN_BYTES> {
         let mut buf = self.buf;
         let p = SEP_LEN_BYTES - 9;
         buf[p..p + 8].copy_from_slice(&(index as u64).to_le_bytes());
-        // `Option::expect`, not `Result::expect`: the Lean extraction has no
-        // model of `Debug` for `TryFromIntError`.
-        #[allow(clippy::ok_expect)]
-        let count = u8::try_from(count).ok().expect("validated arity");
+        // The arity is validated (at most 255) when the tree is built.
+        // `Option::unwrap`, not `expect` or `Result::unwrap`: the Lean
+        // extraction has no model of `Debug` for `TryFromIntError`, and a
+        // message string becomes Aeneas's `toStr`, whose length proof uses
+        // `native_decide`.
+        #[allow(
+            clippy::unwrap_used,
+            reason = "arity validated at construction; see above"
+        )]
+        let count = u8::try_from(count).ok().unwrap();
         buf[p + 8] = count;
         buf
     }
