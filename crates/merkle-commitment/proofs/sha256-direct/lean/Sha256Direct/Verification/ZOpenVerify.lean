@@ -287,7 +287,7 @@ theorem openBlocks_fst2 (f : Nat → ArkMc.Id) : ∀ (c k : Nat) (is : List Nat)
         have c1 : [2 * k].contains (2 * k + 1) = false := by rw [contains_eq]; simp
         rw [c1, flags_congr [2 * k] [] f (2 * (k + 1)) (2 * c) (fun m hm => mem_cons_ge _ _ _ (by omega)),
           openBlocks_fst2 f c (k + 1) [] (by simp) (by simp)]
-        simp [c1, ArkMc.emit, sibs, sib]
+        simp [ArkMc.emit, sibs, sib]
       by_cases hj : j = 2 * k + 1
       · -- `2k, 2k+1` paired
         subst hj
@@ -299,7 +299,7 @@ theorem openBlocks_fst2 (f : Nat → ArkMc.Id) : ∀ (c k : Nat) (is : List Nat)
           openBlocks_fst2 f c (k + 1) rest' hs.of_cons.of_cons (fun x hx => ⟨by
             have := hgt' x hx; omega, by have := hrr x (by simp [hx]); omega⟩),
           sibs_paired (2 * k) rest' (by omega)]
-        simp [c1, ArkMc.emit]
+        simp [ArkMc.emit]
       · -- `2k` alone
         have hj' : 2 * k + 2 ≤ j := by have := hgt j (by simp); omega
         have hall : ∀ x ∈ j :: rest', 2 * k + 2 ≤ x := by
@@ -319,7 +319,7 @@ theorem openBlocks_fst2 (f : Nat → ArkMc.Id) : ∀ (c k : Nat) (is : List Nat)
           sibs_cons_of (2 * k) (j :: rest') (fun j' h => by
             simp only [List.head?_cons, Option.some.injEq] at h; subst h; simp [paired]; omega)]
         have hsib : sib (2 * k) = 2 * k + 1 := by simp [sib]
-        simp [c1, ArkMc.emit, hsib]
+        simp [ArkMc.emit, hsib]
     · -- `2k+1`
       have h1 : i = 2 * k + 1 := by omega
       subst h1
@@ -330,9 +330,9 @@ theorem openBlocks_fst2 (f : Nat → ArkMc.Id) : ∀ (c k : Nat) (is : List Nat)
           (fun m hm => mem_cons_ge _ _ _ (by omega)),
         openBlocks_fst2 f c (k + 1) rest hs.of_cons (fun x hx => ⟨by
           have := hgt x hx; omega, by have := hrr x (by simp [hx]); omega⟩),
-        sibs_cons_of (2 * k + 1) rest (fun j' _ => by simp [paired] <;> omega)]
-      have hsib : sib (2 * k + 1) = 2 * k := by simp [sib] <;> omega
-      simp [c0, ArkMc.emit, hsib]
+        sibs_cons_of (2 * k + 1) rest (fun j' _ => by simp [paired])]
+      have hsib : sib (2 * k + 1) = 2 * k := by simp [sib]
+      simp [ArkMc.emit, hsib]
 
 end
 
@@ -419,7 +419,8 @@ theorem values_eq (msg : List Digest) (q : List Nat) (hr : ∀ i ∈ q, i < msg.
 
 /-- **Open.** z-lean's `openProof` and `values` of `config` on a message of
 `2^d` digests, for a valid query, are this repository's `open`: the coset level
-by level, and the queried values. -/
+by level, and the queried values. (`hd` is not used: the equality also holds
+for `d = 0`.) -/
 theorem open_eq (H : List Std.U8 → Digest) (pid sid : Digest) (d cw : Nat) (hd : 1 ≤ d)
     (msg : List Digest) (hmsg : msg.length = 2 ^ d) (q : List Nat)
     (hq : ov_spec.validQuery q (2 ^ d) = true) :
@@ -434,5 +435,327 @@ theorem open_eq (H : List Std.U8 → Digest) (pid sid : Digest) (d cw : Nat) (hd
     exact openUp_eq H pid sid d cw msg.length d msg q hmsg hs hr
   · simp only [ov_spec.open]
     exact values_eq msg q (fun i hi => by rw [hmsg]; exact hr i hi)
+
+/-! ## Verify, one level -/
+
+theorem lookup_head {β : Type} (m : Nat) (P : List Nat) (y : β) (Y : List β) :
+    ((m :: P).zip (y :: Y)).lookup m = some y := by
+  simp [List.zip_cons_cons]
+
+theorem opt_head {β : Type} (k : Nat) (P : List Nat) (y : β) (Y : List β) (c : Nat) :
+    opt (k :: P) (y :: Y) k (c + 1) = some y :: opt P Y (k + 1) c := by
+  rw [opt_succ, opt_skip _ _ _ _ _ _ (by omega), lookup_head]
+
+theorem opt_none {β : Type} (k : Nat) (P : List Nat) (Y : List β) (c : Nat) (h : ∀ p ∈ P, p ≠ k) :
+    opt P Y k (c + 1) = none :: opt P Y (k + 1) c := by
+  rw [opt_succ, lookup_none k P Y h]
+
+/-- One run of z-lean's `verifyBlocks` over the dense option form of a sorted
+index list `is` (values `X`) on blocks `k, …, k + c - 1`: it consumes the first
+`(sibs is).length` stream digests, and gives the dense form of `parents is`
+with the digests `hashPairs … (windowsOf is X s)`; it fails exactly when the
+stream is too short. -/
+theorem verifyBlocks_eq (H : List Std.U8 → Digest) (pid sid : Digest) (d cw n j : Nat) :
+    ∀ (c k : Nat) (is : List Nat) (X s : List Digest),
+      is.Pairwise (· < ·) → (∀ i ∈ is, 2 * k ≤ i ∧ i < 2 * k + 2 * c) → X.length = is.length →
+      ArkMc.verifyBlocks (L H) ((config H pid sid d cw).sep n j) k
+          (ArkMc.chunks 2 (opt is (X.map digest) (2 * k) (2 * c))) (s.map digest) =
+        if (sibs is).length ≤ s.length then
+          some (opt (parents is)
+              ((hashPairs H (pid.val ++ sid.val) n j (parents is) (windowsOf is X s)).map digest) k c,
+            (s.drop (sibs is).length).map digest)
+        else none
+  | 0, k, is, X, s, _, hr, hx => by
+    have h0 : is = [] := List.eq_nil_iff_forall_not_mem.mpr (fun i hi => by have := hr i hi; omega)
+    subst h0
+    have : X = [] := List.eq_nil_of_length_eq_zero (by simpa using hx)
+    subst this
+    simp [chunks2_nil, ArkMc.verifyBlocks, sibs]
+  | c + 1, k, is, X, s, hs, hr, hx => by
+    rw [show 2 * (c + 1) = 2 * c + 1 + 1 by omega, opt_succ is _ (2 * k) (2 * c + 1),
+      opt_succ is _ (2 * k + 1) (2 * c), chunks2, show 2 * k + 1 + 1 = 2 * (k + 1) by omega]
+    by_cases hA : ∀ x ∈ is, 2 * k + 2 ≤ x
+    · -- block `k` is untouched
+      rw [lookup_none (2 * k) is _ (fun p hp => by have := hA p hp; omega),
+        lookup_none (2 * k + 1) is _ (fun p hp => by have := hA p hp; omega)]
+      simp only [ArkMc.verifyBlocks, List.any_cons, List.any_nil, Option.isSome_none, Bool.or_false,
+        Bool.false_eq_true, ite_false]
+      rw [verifyBlocks_eq H pid sid d cw n j c (k + 1) is X s hs
+          (fun i hi => ⟨by have := hA i hi; omega, by have := hr i hi; omega⟩) hx,
+        opt_none k (parents is) _ c (fun p hp => by
+          obtain ⟨i, hi, rfl⟩ := (mem_parents is p).mp hp; have := hA i hi; omega)]
+      split_ifs <;> simp
+    rcases is with _ | ⟨i, rest⟩
+    · exact absurd (fun x hx => absurd hx List.not_mem_nil) hA
+    have hgt : ∀ x ∈ rest, i < x := fun x hx => List.rel_of_pairwise_cons hs hx
+    have hi2 : i < 2 * k + 2 := by
+      by_contra hc
+      exact hA (fun x hx => by
+        rcases List.mem_cons.mp hx with rfl | hx
+        · omega
+        · have := hgt x hx; omega)
+    have hik := (hr i (by simp)).1
+    have hrr : ∀ x ∈ rest, x < 2 * k + 2 * (c + 1) := fun x hx => (hr x (by simp [hx])).2
+    rcases X with _ | ⟨x, X'⟩
+    · simp at hx
+    have hx' : X'.length = rest.length := by simpa using hx
+    simp only [List.map_cons]
+    by_cases h0 : i = 2 * k
+    · subst h0
+      by_cases hB : rest.head? = some (2 * k + 1)
+      · -- `2k, 2k+1`: both children known
+        rcases rest with _ | ⟨j', rest'⟩
+        · simp at hB
+        simp only [List.head?_cons, Option.some.injEq] at hB
+        subst hB
+        rcases X' with _ | ⟨x1, X''⟩
+        · simp at hx'
+        have hx'' : X''.length = rest'.length := by simpa using hx'
+        have hgt' : ∀ x ∈ rest', 2 * k + 1 < x := fun x hx =>
+          List.rel_of_pairwise_cons hs.of_cons hx
+        simp only [List.map_cons]
+        rw [lookup_head, lookup_skip (2 * k + 1) (2 * k) _ _ _ (by omega), lookup_head,
+          opt_skip _ _ _ _ _ _ (by omega), opt_skip _ _ _ _ _ _ (by omega)]
+        simp only [ArkMc.verifyBlocks, List.any_cons, Option.isSome_some, Bool.true_or, ite_true,
+          ArkMc.fill, Option.map_some, Option.bind_some]
+        rw [verifyBlocks_eq H pid sid d cw n j c (k + 1) rest' X'' s hs.of_cons.of_cons
+            (fun i hi => ⟨by have := hgt' i hi; omega, by have := hrr i (by simp [hi]); omega⟩) hx'',
+          sibs_paired _ _ (by omega), parents_paired _ _ (by omega),
+          windowsOf_paired _ _ _ _ (by omega)]
+        simp only [List.headD_cons, List.tail_cons]
+        rw [show 2 * k / 2 = k by omega, hashPairs_cons, List.map_cons, opt_head]
+        split_ifs <;> simp [level_hash]
+      · -- `2k` alone: its sibling comes from the stream
+        have hall : ∀ x ∈ rest, 2 * k + 2 ≤ x := by
+          intro x hx
+          rcases rest with _ | ⟨j', rest'⟩
+          · simp at hx
+          simp only [List.head?_cons, Option.some.injEq] at hB
+          rcases List.mem_cons.mp hx with rfl | hx
+          · have := hgt x (by simp); omega
+          · have := List.rel_of_pairwise_cons hs.of_cons hx; have := hgt j' (by simp); omega
+        have hun : ∀ j', rest.head? = some j' → ¬ paired (2 * k) j' := by
+          intro j' hj' hp; obtain ⟨-, rfl⟩ := hp; exact hB hj'
+        rw [lookup_head, lookup_skip _ _ _ _ _ (by omega),
+          lookup_none (2 * k + 1) rest _ (fun p hp => by have := hall p hp; omega),
+          opt_skip _ _ _ _ _ _ (by omega), sibs_cons_of _ _ hun, parents_cons_of _ _ hun,
+          windowsOf_cons_of _ _ _ _ hun]
+        rcases s with _ | ⟨p, s'⟩
+        · simp [ArkMc.verifyBlocks, ArkMc.fill]
+        simp only [List.map_cons, ArkMc.verifyBlocks, List.any_cons, Option.isSome_some,
+          Bool.true_or, ite_true, ArkMc.fill, Option.map_some, Option.bind_some]
+        rw [verifyBlocks_eq H pid sid d cw n j c (k + 1) rest X' s' hs.of_cons
+            (fun i hi => ⟨by have := hall i hi; omega, by have := hrr i hi; omega⟩) hx']
+        have hsib : sib (2 * k) = 2 * k + 1 := by simp [sib]
+        simp only [List.headD_cons, List.tail_cons, single, show 2 * k % 2 = 0 by omega, ite_true,
+          List.cons_append, List.nil_append]
+        rw [show 2 * k / 2 = k by omega, hashPairs_cons, List.map_cons, opt_head]
+        split_ifs with h1 h2 h2
+        · simp [level_hash]
+        · simp at h2; omega
+        · simp at h2; omega
+        · rfl
+    · -- `2k+1` alone
+      have h1 : i = 2 * k + 1 := by omega
+      subst h1
+      have hall : ∀ x ∈ rest, 2 * k + 2 ≤ x := fun x hx => by have := hgt x hx; omega
+      have hun : ∀ j', rest.head? = some j' → ¬ paired (2 * k + 1) j' := by
+        intro j' _ hp; obtain ⟨h, -⟩ := hp; omega
+      rw [lookup_none (2 * k) ((2 * k + 1) :: rest) _ (fun p hp => by
+            rcases List.mem_cons.mp hp with rfl | hp
+            · omega
+            · have := hall p hp; omega),
+        lookup_head, opt_skip _ _ _ _ _ _ (by omega), sibs_cons_of _ _ hun,
+        parents_cons_of _ _ hun, windowsOf_cons_of _ _ _ _ hun]
+      rcases s with _ | ⟨p, s'⟩
+      · simp [ArkMc.verifyBlocks, ArkMc.fill]
+      simp only [List.map_cons, ArkMc.verifyBlocks, List.any_cons, Option.isSome_some,
+        Option.isSome_none, Bool.false_or, Bool.true_or, ite_true, ArkMc.fill, Option.map_some,
+        Option.bind_some]
+      rw [verifyBlocks_eq H pid sid d cw n j c (k + 1) rest X' s' hs.of_cons
+          (fun i hi => ⟨by have := hall i hi; omega, by have := hrr i hi; omega⟩) hx']
+      simp only [List.headD_cons, List.tail_cons, single, show (2 * k + 1) % 2 = 1 by omega]
+      rw [show (2 * k + 1) / 2 = k by omega]
+      simp only [one_ne_zero, ite_false, List.cons_append, List.nil_append]
+      rw [hashPairs_cons, List.map_cons, opt_head]
+      split_ifs with h1 h2 h2
+      · simp [level_hash]
+      · simp at h2; omega
+      · simp at h2; omega
+      · rfl
+
+/-- One level of z-lean's verify (`stepVerify`, closing, arity 2) on the dense
+option form of a sorted query is `verifyLevel`'s recomputation: it succeeds
+exactly when the level's stream has one digest per sibling. -/
+theorem stepVerify_eq (H : List Std.U8 → Digest) (pid sid : Digest) (d cw n j W : Nat)
+    (hW : W % 2 = 0) (is : List Nat) (X s : List Digest) (hs : is.Pairwise (· < ·))
+    (hr : ∀ i ∈ is, i < W) (hx : X.length = is.length) :
+    ArkMc.stepVerify (L H) ((config H pid sid d cw).sep n j) false (opt is (X.map digest) 0 W)
+        (s.map digest) =
+      if s.length = (sibs is).length then
+        some (opt (parents is)
+          ((hashPairs H (pid.val ++ sid.val) n j (parents is) (windowsOf is X s)).map digest) 0 (W / 2))
+      else none := by
+  obtain ⟨c, rfl⟩ : ∃ c, W = 2 * c := ⟨W / 2, by omega⟩
+  have h := verifyBlocks_eq H pid sid d cw n j c 0 is X s hs
+    (fun i hi => ⟨by omega, by have := hr i hi; omega⟩) hx
+  simp only [Nat.mul_zero] at h
+  simp only [ArkMc.stepVerify, ArkMc.split, Bool.false_eq_true, ite_false, List.append_nil]
+  rw [show (L H).arity = 2 from rfl, h, show 2 * c / 2 = c by omega]
+  by_cases h1 : (sibs is).length ≤ s.length
+  · by_cases h2 : s.length = (sibs is).length
+    · simp [h2]
+    · have : ¬ s.length ≤ (sibs is).length := by omega
+      simp [h1, h2, this]
+  · have h2 : s.length ≠ (sibs is).length := by omega
+    simp [h1, h2]
+
+/-! ## Verify, every level -/
+
+/-- z-lean's `verifyUp` along `l` closing levels, from the dense option form of
+a valid query `is` of width `2^l` with values `X`, and a coset of `l` levels:
+it fails exactly when `ov_spec.verifyUp` does, and otherwise both reach the
+single top digest `y`, at index `0`. -/
+theorem verifyUp_eq (H : List Std.U8 → Digest) (pid sid : Digest) (d cw n : Nat) :
+    ∀ (l : Nat) (is : List Nat) (X : List Digest) (cs : List (List Digest)),
+      is ≠ [] → is.Pairwise (· < ·) → (∀ i ∈ is, i < 2 ^ l) → X.length = is.length →
+      cs.length = l →
+      (ov_spec.verifyUp H (pid.val ++ sid.val) n l (2 ^ l) is X cs = none ∧
+        ArkMc.verifyUp (config H pid sid d cw) n ((List.range l).reverse.map fun j => (j, L H, false))
+          (opt is (X.map digest) 0 (2 ^ l)) (cs.map (·.map digest)) = none) ∨
+      ∃ y, ov_spec.verifyUp H (pid.val ++ sid.val) n l (2 ^ l) is X cs = some ([y], [0], 1) ∧
+        ArkMc.verifyUp (config H pid sid d cw) n ((List.range l).reverse.map fun j => (j, L H, false))
+          (opt is (X.map digest) 0 (2 ^ l)) (cs.map (·.map digest)) = some [some (digest y)]
+  | 0, is, X, cs, hne, hs, hr, hx, hc => by
+    have : cs = [] := List.eq_nil_of_length_eq_zero hc
+    subst this
+    have his : is = [0] := by
+      rcases is with _ | ⟨i, rest⟩
+      · exact absurd rfl hne
+      have hi := hr i (by simp)
+      rcases rest with _ | ⟨j, rest'⟩
+      · simp at hi; simp [hi]
+      · have h1 := hr j (by simp)
+        have h2 := List.rel_of_pairwise_cons hs (List.mem_cons_self (a := j) (l := rest'))
+        simp at h1 hi; omega
+    subst his
+    rcases X with _ | ⟨y, _ | ⟨y', X'⟩⟩ <;> simp at hx
+    right
+    exact ⟨y, rfl, by simp [ArkMc.verifyUp, opt]⟩
+  | l + 1, is, X, cs, hne, hs, hr, hx, hc => by
+    rcases cs with _ | ⟨c, cs⟩
+    · simp at hc
+    have hc' : cs.length = l := by simpa using hc
+    have hq : validQuery is (2 ^ (l + 1)) = true := (validQuery_iff _ _).mpr ⟨hne, hs, hr⟩
+    rw [plan_succ]
+    simp only [List.map_cons, ArkMc.verifyUp, ov_spec.verifyUp, ov_spec.verifyLevel]
+    rw [stepVerify_eq H pid sid d cw n l (2 ^ (l + 1)) (by rw [Nat.pow_succ]; simp) is X c hs hr hx,
+      show 2 ^ (l + 1) / 2 = 2 ^ l by rw [Nat.pow_succ]; simp]
+    by_cases hlen : c.length = (sibs is).length
+    · simp only [hq, hx, hlen, and_self, ite_true, Option.bind_some]
+      exact verifyUp_eq H pid sid d cw n l (parents is) _ cs (parents_ne_nil is hne)
+        (parents_pairwise is hs) (parents_lt is (2 ^ l) (by rw [← Nat.pow_succ']; exact hr))
+        (by simp) hc'
+    · left
+      simp [hlen]
+
+theorem verifyUp_len (c : ArkMc.Config ArkMc.Id) (n : Nat) :
+    ∀ (plan : List (Nat × ArkMc.Level ArkMc.Id × Bool)) (p : List (Option ArkMc.Id))
+      (ss : List (List ArkMc.Id)), ss.length ≠ plan.length → ArkMc.verifyUp c n plan p ss = none
+  | [], _, [], h => absurd rfl h
+  | [], _, _ :: _, _ => rfl
+  | _ :: _, _, [], _ => rfl
+  | (j, L, b) :: rest, p, s :: ss, h => by
+    simp only [ArkMc.verifyUp]
+    cases hs : ArkMc.stepVerify L (c.sep n j) b p s with
+    | none => rfl
+    | some p' =>
+      simp only [Option.bind_some]
+      exact verifyUp_len c n rest p' ss (by simpa using h)
+
+/-! ## The configuration is valid -/
+
+theorem nextWidth_two (m : Nat) : ArkMc.nextWidth 2 false (2 * m) = m := by
+  simp only [ArkMc.nextWidth, ArkMc.split, Bool.false_eq_true, ite_false, List.length_nil,
+    Nat.add_zero]
+  induction m with
+  | zero => simp [chunks2_nil]
+  | succ m ih =>
+    rw [show 2 * (m + 1) = 2 * m + 1 + 1 by omega, List.replicate_succ, List.replicate_succ, chunks2]
+    simp [ih]
+
+theorem topWidth_eq (H : List Std.U8 → Digest) (pid sid : Digest) (d cw : Nat) :
+    (config H pid sid d cw).topWidth (2 ^ d) = 1 := by
+  simp only [ArkMc.Config.topWidth]
+  rw [show (config H pid sid d cw).carry (2 ^ d) = List.replicate d false from rfl, plan_eq]
+  suffices h : ∀ l, List.foldl (fun w e => ArkMc.nextWidth e.2.1.arity e.2.2 w) (2 ^ l)
+      ((List.range l).reverse.map fun j => (j, L H, false)) = 1 from h d
+  intro l
+  induction l with
+  | zero => rfl
+  | succ l ih =>
+    rw [plan_succ, List.foldl_cons]
+    simp only
+    rw [show (L H).arity = 2 from rfl, Nat.pow_succ, Nat.mul_comm, nextWidth_two]
+    exact ih
+
+/-- `config` is a valid shape for `2^d` symbols (`d ≥ 1`, cap width `≥ 1`). -/
+theorem config_valid (H : List Std.U8 → Digest) (pid sid : Digest) (d cw : Nat) (hd : 1 ≤ d)
+    (hcw : 1 ≤ cw) : (config H pid sid d cw).valid (2 ^ d) = true := by
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  simp only [ArkMc.Config.valid, topWidth_eq]
+  simp [config, ArkMc.Config.depth, hcw, List.replicate_succ, ArkMc.sha256Level]
+
+/-! ## Verify -/
+
+theorem capMatches_eq (y : Digest) (cap : List Digest) :
+    ArkMc.capMatches [some (digest y)] (cap.map digest) = capCheck cap [y] [0] 1 := by
+  rcases cap with _ | ⟨c0, _ | ⟨c1, rest⟩⟩
+  · simp [ArkMc.capMatches, capCheck]
+  · simp only [ArkMc.capMatches, capCheck, List.map_cons, List.map_nil, List.length_cons,
+      List.length_nil, List.zip_cons_cons, List.zip_nil_left, List.all_cons, List.all_nil,
+      Option.all_some, List.isEmpty_cons, List.getElem?_cons_zero]
+    simp only [beq_self_eq_true, Bool.true_and, Bool.and_true, Bool.not_false]
+    rw [Bool.eq_iff_iff]
+    simp only [beq_iff_eq, Option.some.injEq]
+    exact ⟨fun h => (digest_injective h).symm, fun h => by rw [h]⟩
+  · simp [ArkMc.capMatches, capCheck]
+
+/-- **Verify.** z-lean's `verify` of `config` (`d ≥ 1` levels, cap width
+`cw ≥ 1`) on `2^d` symbols is this repository's `verify` of an unsalted opening
+(`q.length` salts), for every cap, query, values and coset. -/
+theorem verify_eq (H : List Std.U8 → Digest) (pid sid : Digest) (d cw : Nat) (hd : 1 ≤ d)
+    (hcw : 1 ≤ cw) (cap : List Digest) (q : List Nat) (values : List Digest)
+    (coset : List (List Digest)) :
+    ArkMc.verify (config H pid sid d cw) (cap.map digest) (2 ^ d) q (values.map digest)
+        (coset.map (·.map digest)) =
+      ov_spec.verify H (pid.val ++ sid.val) d cap (2 ^ d) q values q.length coset := by
+  have hv := config_valid H pid sid d cw hd hcw
+  have hcarry : (config H pid sid d cw).carry (2 ^ d) = List.replicate d false := rfl
+  have hzq : (!q.isEmpty && decide (q.Pairwise (· < ·)) && q.all (· < 2 ^ d)) =
+      validQuery q (2 ^ d) := by
+    rw [Bool.eq_iff_iff, validQuery_iff]
+    simp
+  simp only [ArkMc.verify, hv, hcarry, plan_eq, Bool.true_and, initial_eq, List.length_map, hzq,
+    ov_spec.verify, beq_self_eq_true, Bool.and_true]
+  by_cases hq : validQuery q (2 ^ d) = true
+  swap
+  · simp [hq]
+  obtain ⟨hne, hs, hr⟩ := (validQuery_iff _ _).mp hq
+  by_cases hc : coset.length = d
+  swap
+  · rw [verifyUp_len _ _ _ _ _ (by simpa using hc)]
+    simp [hc]
+  by_cases hl : values.length = q.length
+  swap
+  · obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+    rcases coset with _ | ⟨c0, cs⟩
+    · simp at hc
+    simp [hl, ov_spec.verifyUp, ov_spec.verifyLevel]
+  rcases verifyUp_eq H pid sid d cw (2 ^ d) d q values coset hne hs hr hl hc with
+    ⟨h1, h2⟩ | ⟨y, h1, h2⟩
+  · rw [h1, h2]; simp
+  · rw [h1, h2]
+    simp [hq, hl, hc, capMatches_eq]
 
 end ark_mc.zlean
