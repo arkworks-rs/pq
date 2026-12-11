@@ -59,21 +59,125 @@ theorem toLEBytes_map_eq_le (w : Nat) (b : BitVec w) :
     simp [le]
 
 
+/-- A byte list whose `i`-th entry is byte `i` of `v` is `le`. -/
+theorem eq_le_of_getElem (w : Nat) : ∀ (l : List Std.U8) (v : Nat) (_ : l.length = w),
+    (∀ i (hi : i < w), (l[i]'(by omega)).val = v / 256 ^ i % 256) → l = le w v := by
+  induction w with
+  | zero => intro l v hl _; simp only [le]; exact List.eq_nil_of_length_eq_zero hl
+  | succ w ih =>
+    intro l v hl h
+    match l, hl with
+    | a :: t, hl =>
+      simp only [le]
+      congr 1
+      · apply UScalar.eq_equiv _ _ |>.mpr
+        have := h 0 (by omega)
+        simp only [List.getElem_cons_zero, pow_zero, Nat.div_one] at this
+        simp [this, UScalar.ofNat, UScalar.ofNatCore]
+        rfl
+      · apply ih t (v / 256) (by simpa using hl)
+        intro i hi
+        have := h (i + 1) (by omega)
+        simp only [List.getElem_cons_succ] at this
+        rw [this, Nat.div_div_eq_div_mul, pow_succ, Nat.mul_comm]
+
+/-- `rust_primitives::slice::array_from_fn_go` with a closure that does not change its state. -/
+theorem array_from_fn_go_spec' {T F : Type}
+    (inst : CoreModels.core.ops.function.FnMut F Std.Usize T)
+    (c : F) (P : Nat → T → Prop) (n : Nat)
+    (h : ∀ k < n, inst.call_mut c ⟨BitVec.ofNat _ k⟩ ⦃ r => P k r.1 ∧ r.2 = c ⦄) :
+    CoreModels.rust_primitives.slice.array_from_fn_go inst c n
+      ⦃ r => r.2 = c ∧ ∃ hl : r.1.length = n, ∀ i (hi : i < n), P i (r.1[i]'(by omega)) ⦄ := by
+  induction n with
+  | zero =>
+    simp only [CoreModels.rust_primitives.slice.array_from_fn_go, Aeneas.Std.WP.spec_ok]
+    exact ⟨by simp, rfl, fun i hi => absurd hi (by omega)⟩
+  | succ n ih =>
+    simp only [CoreModels.rust_primitives.slice.array_from_fn_go]
+    apply Aeneas.Std.WP.spec_bind (ih fun k hk => h k (by omega))
+    rintro ⟨l, c'⟩ ⟨hc, hl, hP⟩
+    dsimp only at hc hl hP ⊢
+    subst hc
+    apply Aeneas.Std.WP.spec_bind (h n (by omega))
+    rintro ⟨t, c''⟩ ⟨ht, hc⟩
+    simp only [Aeneas.Std.WP.spec_ok]
+    refine ⟨hc, by simp [hl], fun i hi => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | heq
+    · rw [List.getElem_append_left (by omega)]; exact hP i hlt
+    · subst heq; rw [List.getElem_append_right (by omega)]; simpa [hl] using ht
+
+/-- `rust_primitives::slice::array_from_fn` with a closure that does not change its state. -/
+theorem array_from_fn_spec' {T F : Type} (N : Std.Usize)
+    (inst : CoreModels.core.ops.function.FnMut F Std.Usize T)
+    (c : F) (P : Nat → T → Prop)
+    (h : ∀ k < N.val, inst.call_mut c ⟨BitVec.ofNat _ k⟩ ⦃ r => P k r.1 ∧ r.2 = c ⦄) :
+    CoreModels.rust_primitives.slice.array_from_fn N inst c
+      ⦃ a => ∀ i (hi : i < N.val), P i (a.val[i]'(by have := a.property; omega)) ⦄ := by
+  unfold CoreModels.rust_primitives.slice.array_from_fn
+  apply Aeneas.Std.WP.spec_bind (array_from_fn_go_spec' inst c P N.val h)
+  rintro ⟨l, c'⟩ ⟨_, hl, hP⟩
+  dsimp only at hl hP ⊢
+  rw [dite_eq_left_of_eq_true (eq_true hl), Aeneas.Std.WP.spec_ok]
+  intro i hi; simpa [Array.from_val] using hP i hi
+
+theorem usize_ofNat_cast_u32 (k : Nat) (hk : k < 256) :
+    (UScalar.cast .U32 (⟨BitVec.ofNat _ k⟩ : Std.Usize)).val = k := by
+  rw [UScalar.cast_val_eq]
+  have : (⟨BitVec.ofNat _ k⟩ : Std.Usize).val = k := by
+    show (BitVec.ofNat _ k).toNat = k
+    rw [BitVec.toNat_ofNat]; apply Nat.mod_eq_of_lt
+    calc k < 2 ^ 8 := by omega
+      _ ≤ _ := Nat.pow_le_pow_right (by norm_num)
+        (by rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h])
+  rw [this]; simp [UScalarTy.numBits]; omega
+
+theorem u64_to_le_bytes_closure_spec (x : Std.U64) (k : Nat) (hk : k < 8) :
+    CoreModels.core.num.U64.to_le_bytes.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8.call_mut
+      x ⟨BitVec.ofNat _ k⟩ ⦃ r => r.1.val = x.val / 256 ^ k % 256 ∧ r.2 = x ⦄ := by
+  unfold CoreModels.core.num.U64.to_le_bytes.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8.call_mut
+  simp only [lift, bind_ok]
+  have hj := usize_ofNat_cast_u32 k (by omega)
+  generalize UScalar.cast .U32 (⟨BitVec.ofNat _ k⟩ : Std.Usize) = j at hj ⊢
+  step as ⟨ i1, hi1 ⟩
+  step as ⟨ i2, hi2 ⟩
+  step as ⟨ i3, hi3 ⟩
+  all_goals
+    simp only [UScalar.cast_val_eq, hi3, Nat.shiftRight_eq_div_pow, hi2, hi1, hj,
+      UScalarTy.numBits]
+    rw [Nat.mod_eq_of_lt (by omega : 8 * k < 64), pow_mul]
+    norm_num
+
+theorem u16_to_le_bytes_closure_spec (x : Std.U16) (k : Nat) (hk : k < 2) :
+    CoreModels.core.num.U16.to_le_bytes.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8.call_mut
+      x ⟨BitVec.ofNat _ k⟩ ⦃ r => r.1.val = x.val / 256 ^ k % 256 ∧ r.2 = x ⦄ := by
+  unfold CoreModels.core.num.U16.to_le_bytes.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8.call_mut
+  simp only [lift, bind_ok]
+  have hj := usize_ofNat_cast_u32 k (by omega)
+  generalize UScalar.cast .U32 (⟨BitVec.ofNat _ k⟩ : Std.Usize) = j at hj ⊢
+  step as ⟨ i1, hi1 ⟩
+  step as ⟨ i2, hi2 ⟩
+  step as ⟨ i3, hi3 ⟩
+  all_goals
+    simp only [UScalar.cast_val_eq, hi3, Nat.shiftRight_eq_div_pow, hi2, hi1, hj,
+      UScalarTy.numBits]
+    rw [Nat.mod_eq_of_lt (by omega : 8 * k < 16), pow_mul]
+    norm_num
+
 theorem u64_to_le_bytes_spec (x : Std.U64) :
     CoreModels.core.num.U64.to_le_bytes x ⦃ a => a.val = le 8 x.val ⦄ := by
-  simp only [CoreModels.core.num.U64.to_le_bytes,
-    CoreModels.rust_primitives.arithmetic.to_le_bytes_u64, WP.spec_ok,
-    Std.core.num.U64.to_le_bytes]
-  rw [toLEBytes_map_eq_le]
-  rfl
+  unfold CoreModels.core.num.U64.to_le_bytes
+  apply Aeneas.Std.WP.spec_mono (array_from_fn_spec' 8#usize _ x (fun k (b : Std.U8) => b.val = x.val / 256 ^ k % 256)
+    (fun k hk => u64_to_le_bytes_closure_spec x k (by simpa using hk)))
+  intro a ha
+  exact eq_le_of_getElem 8 a.val x.val (by simp) (fun i hi => ha i (by simpa using hi))
 
 theorem u16_to_le_bytes_spec (x : Std.U16) :
     CoreModels.core.num.U16.to_le_bytes x ⦃ a => a.val = le 2 x.val ⦄ := by
-  simp only [CoreModels.core.num.U16.to_le_bytes,
-    CoreModels.rust_primitives.arithmetic.to_le_bytes_u16, WP.spec_ok,
-    Std.core.num.U16.to_le_bytes]
-  rw [toLEBytes_map_eq_le]
-  rfl
+  unfold CoreModels.core.num.U16.to_le_bytes
+  apply Aeneas.Std.WP.spec_mono (array_from_fn_spec' 2#usize _ x (fun k (b : Std.U8) => b.val = x.val / 256 ^ k % 256)
+    (fun k hk => u16_to_le_bytes_closure_spec x k (by simpa using hk)))
+  intro a ha
+  exact eq_le_of_getElem 2 a.val x.val (by simp) (fun i hi => ha i (by simpa using hi))
 
 theorem mapM_clone_u8 (l : List Std.U8) :
     l.mapM CoreModels.core.U8.Insts.CoreMarkerCopy.cloneCloneInst.clone = ok l := by
@@ -82,7 +186,7 @@ theorem mapM_clone_u8 (l : List Std.U8) :
   | cons x xs ih =>
     simp only [List.mapM_cons] at ih ⊢
     simp [CoreModels.core.U8.Insts.CoreCloneClone.clone, ih]
-    rfl
+    exact map_pure _ _
 
 /-- `copy_from_slice` on bytes returns the source when the lengths agree. -/
 theorem copy_from_slice_u8_spec (s src : Slice Std.U8) (h : s.val.length = src.val.length) :
@@ -94,12 +198,11 @@ theorem copy_from_slice_u8_spec (s src : Slice Std.U8) (h : s.val.length = src.v
   rw [if_pos hl]
   split
   · rename_i cloned hc
-    rw [mapM_clone_u8] at hc
-    simp only [RustM.ok.injEq] at hc
-    subst hc
-    simp
-  · rename_i e hc; rw [mapM_clone_u8] at hc; cases hc
-  · rename_i hc; rw [mapM_clone_u8] at hc; cases hc
+    rw [mapM_clone_u8, RustM.match.ok] at hc
+    cases hc
+    simp [Aeneas.Std.WP.spec_ok, Slice.val_from]
+  · rename_i e hc; rw [mapM_clone_u8, RustM.match.ok] at hc; cases hc
+  · rename_i hc; rw [mapM_clone_u8, RustM.match.ok] at hc; cases hc
 
 
 /-- `rust_primitives::slice::slice_slice_mut`: the subslice `[b, e)` and its write-back. -/
@@ -110,8 +213,8 @@ theorem slice_slice_mut_spec {T : Type} (s : Slice T) (b e : Std.Usize)
       ∀ ss : Slice T, (back ss).val = s.val.setSlice! b.val ss.val ⦄ := by
   unfold CoreModels.rust_primitives.slice.slice_slice_mut Slice.subslice
   split
-  · simp only [bind_tc_ok, WP.spec_ok, WP.uncurry'_pair]
-    refine ⟨?_, fun ss => trivial⟩
+  · simp only [bind_ok, Aeneas.Std.WP.spec_ok, WP.uncurry'_pair, Slice.from_val]
+    refine ⟨?_, fun ss => by simp⟩
     rw [List.slice_length]; omega
   · rename_i h; exact absurd ⟨h1, by simpa [Slice.length] using h2⟩ h
 
@@ -135,17 +238,18 @@ theorem array_index_mut_range_spec {T : Type} {N : Std.Usize} (a : Array T N) (b
         (back ss).val = a.val.take b.val ++ ss.val ++ a.val.drop e.val ⦄ := by
   have ha := a.property
   unfold CoreModels.core.Array.Insts.CoreOpsIndexIndexMut.index_mut
-  apply WP.spec_bind (Pₘ := fun p => p.1.val = a.val ∧
+  apply Aeneas.Std.WP.spec_bind (Pₘ := fun p => p.1.val = a.val ∧
     ∀ s' : Slice T, s'.val.length = N.val → (p.2 s').val = s'.val)
   · simp only [CoreModels.core.array.Array.as_mut_slice,
-      CoreModels.rust_primitives.slice.array_as_mut_slice, WP.spec_ok, Array.to_slice_mut,
-      Array.to_slice]
+      CoreModels.rust_primitives.slice.array_as_mut_slice, Aeneas.Std.WP.spec_ok,
+      Array.to_slice_mut, Array.to_slice, Slice.from_val]
     exact ⟨trivial, fun s' hs' => Array.from_slice_val _ _ hs'⟩
   rintro ⟨s, back⟩ ⟨hs, hback⟩
   dsimp only at hs hback
-  apply WP.spec_bind (slice_slice_mut_spec s b e h1 (by rw [hs]; omega))
+  apply Aeneas.Std.WP.spec_bind (slice_slice_mut_spec s b e h1 (by rw [hs]; omega))
   rintro ⟨t, tback⟩ ⟨ht, htback⟩
-  simp only
+  refine (Aeneas.Std.WP.spec_ok _).mpr ?_
+  simp only [WP.uncurry'_pair]
   refine ⟨ht, fun ss hss => ?_⟩
   rw [hback _ (by rw [htback]; simp [hs]), htback, hs]
   exact setSlice!_eq _ _ _ _ h1 (by omega) hss
@@ -162,17 +266,18 @@ theorem array_index_mut_range_to_spec {T : Type} {N : Std.Usize} (a : Array T N)
         (back ss).val = ss.val ++ a.val.drop e.val ⦄ := by
   have ha := a.property
   unfold CoreModels.core.Array.Insts.CoreOpsIndexIndexMut.index_mut
-  apply WP.spec_bind (Pₘ := fun p => p.1.val = a.val ∧
+  apply Aeneas.Std.WP.spec_bind (Pₘ := fun p => p.1.val = a.val ∧
     ∀ s' : Slice T, s'.val.length = N.val → (p.2 s').val = s'.val)
   · simp only [CoreModels.core.array.Array.as_mut_slice,
-      CoreModels.rust_primitives.slice.array_as_mut_slice, WP.spec_ok, Array.to_slice_mut,
-      Array.to_slice]
+      CoreModels.rust_primitives.slice.array_as_mut_slice, Aeneas.Std.WP.spec_ok,
+      Array.to_slice_mut, Array.to_slice, Slice.from_val]
     exact ⟨trivial, fun s' hs' => Array.from_slice_val _ _ hs'⟩
   rintro ⟨s, back⟩ ⟨hs, hback⟩
   dsimp only at hs hback
-  apply WP.spec_bind (slice_slice_mut_spec s 0#usize e (by simp) (by rw [hs]; omega))
+  apply Aeneas.Std.WP.spec_bind (slice_slice_mut_spec s 0#usize e (by simp) (by rw [hs]; omega))
   rintro ⟨t, tback⟩ ⟨ht, htback⟩
-  simp only
+  refine (Aeneas.Std.WP.spec_ok _).mpr ?_
+  simp only [WP.uncurry'_pair]
   refine ⟨by simpa using ht, fun ss hss => ?_⟩
   rw [hback _ (by rw [htback]; simp [hs]), htback, hs]
   have := setSlice!_eq a.val ss.val 0 e.val (by omega) (by omega) (by simpa using hss)
@@ -213,7 +318,7 @@ theorem u8_try_from_usize_ok (c : Std.Usize) (h : c.val < 256) :
     simp [UScalar.cast_val_eq, Std.core.num.U8.MIN]
   refine ⟨UScalar.cast .U8 c, by simp [UScalar.cast_val_eq]; omega, ?_⟩
   unfold CoreModels.core.U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
-  simp only [lift, bind_tc_ok]
+  simp only [lift, bind_tc_ok, bind_ok]
   rw [if_neg (by scalar_tac), if_neg (by scalar_tac)]
 
 /-- `&a[..e]` on an array. -/
@@ -228,7 +333,7 @@ theorem array_index_range_to_spec {T : Type} {N : Std.Usize} (a : Array T N) (e 
   unfold CoreModels.core.Array.Insts.CoreOpsIndexIndex.index
   simp only [CoreModels.core.Slice.Insts.CoreOpsIndexIndex.index,
     CoreModels.core.array.Array.as_slice, CoreModels.rust_primitives.slice.array_as_slice,
-    bind_tc_ok, CoreModels.core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get,
+    bind_tc_ok, bind_ok, CoreModels.core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get,
     CoreModels.rust_primitives.slice.slice_length, CoreModels.rust_primitives.slice.slice_slice]
   rw [if_pos (by simp [Array.to_slice, Slice.len]; scalar_tac)]
   unfold Slice.subslice
@@ -281,7 +386,7 @@ theorem index_spec {S : Std.Usize} (sep : core_1.separator.Separator S) (positio
     rw [hs] at h ⊢
     have := ix.property
     step as ⟨ i, hi ⟩
-    step as ⟨ hlt, v, hv ⟩
+    step as ⟨ v, hlt, hv ⟩
     have hlt' : i.val < ix.val.length := by simpa [Slice.length] using hlt
     rw [hv, ← hi, List.getD_eq_getElem _ _ hlt']
 
@@ -342,7 +447,7 @@ theorem prefix_spec (S : Std.Usize) {T : Std.Usize} (pid sid : Array Std.U8 T)
   step as ⟨ i1, hi1 ⟩
   split
   · rename_i hne
-    simp only [WP.spec_ok]
+    simp only [Aeneas.Std.WP.spec_ok]
     intro h
     simp only [bne_iff_ne, ne_eq] at hne
     exact hne (by scalar_tac)
@@ -417,16 +522,16 @@ theorem separator_production_layout (pid sid : Array Std.U8 32#usize)
             le 8 position.val ++ le 1 count.val ⦄ ⦄ ⦄ := by
   have hpid := pid.property
   have hsid := sid.property
-  apply WP.spec_mono (prefix_spec 83#usize pid sid (by scalar_tac))
+  apply Aeneas.Std.WP.spec_mono (prefix_spec 83#usize pid sid (by scalar_tac))
   rintro (_ | b) hb
   · exact absurd (by simp) hb
   refine ⟨b, rfl, ?_⟩
   obtain ⟨-, hbv⟩ := hb
-  apply WP.spec_mono (for_layer_spec b n level (by simp))
+  apply Aeneas.Std.WP.spec_mono (for_layer_spec b n level (by simp))
   rintro sep ⟨hbuf, hind, hfirst⟩
   have hpre : indexPre sep position.val := by
     simp only [indexPre, hind, hfirst, Nat.zero_add]; scalar_tac
-  apply WP.spec_mono (for_node_spec sep position count (by simp) hpre hc)
+  apply Aeneas.Std.WP.spec_mono (for_node_spec sep position count (by simp) hpre hc)
   intro r hr
   have hval : indexVal sep position.val = position.val := by simp [indexVal, hind, hfirst]
   rw [hr, hval, hbuf, hbv]
