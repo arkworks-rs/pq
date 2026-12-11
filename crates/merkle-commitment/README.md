@@ -117,77 +117,90 @@ Every library hashes each symbol to a leaf digest, then builds the tree.
 
 ## Formal verification
 
-The library is generic over the hash, the arity of each level, the cap width
-and salting. A proof against the specification in
-[z-lean](https://github.com/z-tech/z-lean/tree/main/VectorCommitment) needs
-concrete code to extract, so those choices are fixed first.
+Two separate things are checked in Lean:
 
-We have done this for `Sha256Config::arity2` in the portable build:
+1. [z-lean](https://github.com/z-tech/z-lean/tree/main/VectorCommitment)
+   defines a model of the construction, `ArkMc`, and proves properties of
+   that model.
+2. For one configuration, the Rust code is extracted to Lean and argued
+   equivalent to that model.
+
+### From the Rust code to the model
+
+[hax](https://github.com/cryspen/hax) extracts the Rust code to Lean. This is
+done for `Sha256Config::arity2` in the portable build only, in
+[`proofs/sha256-direct/lean`](proofs/sha256-direct/lean):
 
 - SHA-256 at every level, arity 2;
 - a single root (cap width 1);
-- exactly 2^depth symbols of 32 bytes (a perfect tree, no padding or promotion);
+- exactly 2^depth symbols of 32 bytes, with depth at least 1 (a perfect tree,
+  no padding or promotion);
 - non-hiding (no salts).
 
-[`proofs/sha256-direct/lean`](proofs/sha256-direct/lean) proves from its
-[hax](https://github.com/cryspen/hax) extraction that commit, open and verify
-compute z-lean's (`9a3b678`) `ArkMc.commit`, `openProof` and `verify` (verify
-on every input), and the round trip from `ArkMc.complete`. Two accepted
-openings that disagree yield a SHA-256 collision, and verify is z-lean's
-random-oracle verifier with SHA-256 as the oracle, so z-lean's binding and
-extractability bounds apply in the classical random-oracle model.
+The proofs argue that the extracted commit, open and verify are equivalent
+to the Lean contract in z-lean (`9a3b678`). The extraction itself is trusted,
+not proved, and nothing is shown about the compiled library. Other arities,
+cap widths and message lengths, salted trees, the `hardware` and `parallel`
+features, and BLAKE3 have no such proof.
 
-The contract is three algorithms, commit, open and check, with these
-properties:
+The hash functions:
 
-| Property | Meaning |
-|---|---|
-| Completeness | An honest opening of a committed message is accepted. |
-| Position binding | Two accepted openings of one commitment cannot disagree at an index. |
-| Extractability | From a commitment one can recover the message that any accepted opening is consistent with. |
-| Hiding | With salted leaves, a commitment and its openings reveal nothing about unopened positions. |
-| Equivocation | The simulator publishes a commitment before learning the requested positions and values, then produces an opening whose view is close to an honest one in the stated experiment. |
-
-The shipped portable hash functions:
-
-- **SHA-256.** The extracted compression and 147-byte node hash equal
-  [fips-180-4-lean](https://github.com/remix7531/fips-180-4-lean)'s
+- **SHA-256.** The extracted compression function and 147-byte node hash
+  equal [fips-180-4-lean](https://github.com/remix7531/fips-180-4-lean)'s
   (`f30e5e2`) `SHS.SHA256`. The general-length hash is not covered.
-- **BLAKE3.** Not formalised: we have not identified a machine-checked
+- **BLAKE3.** No proof: we have not identified a machine-checked
   specification to prove it against (TODO). The portable implementation
-  already extracts to Lean and type-checks.
+  extracts to Lean and type-checks, which shows nothing about what it
+  computes.
+
+### What z-lean proves about the model
+
+These are statements about `ArkMc` in Lean, not about the Rust code. The
+only link to the Rust code is the configuration above, which is non-hiding,
+so the hiding and equivocation rows are not connected to any Rust code.
+
+| Property | Meaning | Proved for the model under |
+|---|---|---|
+| Completeness | An honest opening is accepted. | nothing; it holds for any hash function |
+| Position binding | Two accepted openings of one commitment do not disagree at an index. | collision resistance: openings that disagree contain a collision |
+| Extractability | The committed message can be recovered from the adversary's hash queries, and accepted openings agree with it. | random oracle |
+| Hiding (salted) | A commitment and its openings reveal almost nothing about unopened positions. | random oracle |
+| Equivocation (salted) | A simulator commits first and opens later without knowing the message in advance. | programmable random oracle, and only in the restricted form below |
+
+Every random-oracle result is in the classical random-oracle model, with an
+error bound that grows with the number of oracle queries. A result of this
+kind says something about SHA-256 or BLAKE3 only under the usual heuristic
+that the hash behaves like a random oracle, which cannot be proved.
+
+**Equivocation is proved only in a restricted form.** In
+[`progEquivocation_tight`](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Hiding/Equivocation.lean#L567-L574)
+the message and the opened positions are fixed in advance, and the simulator
+chooses the oracle's answers. Under the theorem's hypotheses, an observer
+making `q` oracle calls distinguishes the simulation with advantage at most
+`n q / 2^s` (`n` symbols, `s` salt bits).
+
+The usual property is stronger and is not proved for this construction.
+Chiesa–Yogev's [Lemma 18.7.1](https://github.com/hash-based-snargs-book/hash-based-snargs-book/blob/305fa3d9d19ee6dba135de64b3156d1760df8426/snargs-book.tex#L14443-L14478)
+proves it for the classical salted binary tree: the adversary picks the
+opened positions after seeing the root, and the simulator only queries the
+oracle. For `ArkMc`, z-lean shows that one such statement is false:
+[`equivocation_rom_false`](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Counterexamples/EquivocationCounter.lean#L266-L283)
+rules out a simulator that only queries the oracle and achieves error
+`n q / 2^s + V q / 2^κ` (`V` internal vertices). Its witness is a one-symbol
+tree with no internal level, a shape the Rust constructors reject. Whether
+such a simulator exists with a larger error is open.
 
 ## Guarantees and limits
 
 - **Limits.** Fewer than 65 535 levels, arities from 1 to 255, and for BLAKE3
   at most 2^56 symbols. Outside them, commit and open return
   `TreeError::InvalidPlacement` and verification returns `false`.
-- **No panics in verification.** Malformed input is rejected, not panicked on;
-  `tests/vectors.rs` checks this and `docs/PANIC_INVENTORY.md` lists the
-  remaining panic sites.
+- **Panics in verification.** Verification is meant to reject malformed input
+  without panicking. This is tested (`tests/vectors.rs`), not proved, except
+  for the configuration above; `docs/PANIC_INVENTORY.md` lists the remaining
+  panic sites.
 - **Not constant time.** The tree hashes public data except salts, whose
   handling has not been reviewed for side channels.
 - **`unsafe`.** Only in `ark-hardware`, which no proof covers. The portable
   path is the reference, and the frozen vectors match with and without
   `hardware`.
-- **Security proofs.** [z-lean](https://github.com/z-tech/z-lean/tree/main/VectorCommitment)
-  proves the construction meets the vector commitment contract, under these
-  assumptions:
-
-| Property | Model or assumption for the stated guarantee | Why |
-|---|---|---|
-| Completeness | nothing | Holds for any hash function. |
-| Position binding | collision resistance | Two accepted openings that disagree contain a collision. |
-| Extractability | random oracle | The extractor reads the message from the adversary's hash queries. |
-| Hiding (salted) | random oracle | A salted leaf digest must look uniformly random. |
-| Equivocation (salted ArkMc) | programmable random oracle | For a fixed message and opening batch, the Lean simulator publishes the cap first and later supplies a proof and oracle answers. Its distinguishing error against `q`-call observers is at most `n q / 2^s` (`n` symbols, `s` salt bits) under the theorem's hypotheses ([`progEquivocation_tight`](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Hiding/Equivocation.lean#L567-L574)). |
-
-Chiesa–Yogev's [Lemma 18.7.1](https://github.com/hash-based-snargs-book/hash-based-snargs-book/blob/305fa3d9d19ee6dba135de64b3156d1760df8426/snargs-book.tex#L14443-L14478)
-gives a different guarantee for the classical salted binary tree: the
-adversary picks the opened positions after seeing the root, and an inefficient
-simulator that only queries the same random oracle achieves a
-regularity-dependent error. For ArkMc,
-[`equivocation_rom_false`](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Counterexamples/EquivocationCounter.lean#L266-L283)
-rules out a read-only simulator with the uniform error
-`n q / 2^s + V q / 2^κ` (`V` internal vertices), by a one-symbol witness with
-no internal level; a larger, regularity-dependent error is not excluded.
