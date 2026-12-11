@@ -25,3 +25,4 @@ import Sha256Direct.Verification.OvSpec
 import Sha256Direct.Verification.ZConv
 import Sha256Direct.Verification.ZLean
 import Sha256Direct.Verification.FipsSpec
+import Sha256Direct.Verification.ZOpenVerify
