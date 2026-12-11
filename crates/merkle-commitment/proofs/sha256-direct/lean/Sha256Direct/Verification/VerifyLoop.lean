@@ -43,18 +43,21 @@ def verifyFold {L : Type}
     | .Some (next, nextIndices, nextWidth) => verifyFold recon cv cs next nextIndices nextWidth
 
 /-- The query as the vector `q.to_vec()` returns. -/
-def toVec (q : Slice Std.Usize) : alloc.vec.Vec Std.Usize := ⟨q.val, q.property⟩
+def toVec (q : Slice Std.Usize) : alloc.vec.Vec Std.Usize := Slice.from q.val q.property
 
 theorem to_vec_spec (q : Slice Std.Usize) :
     alloc.slice.Slice.to_vec core.Usize.Insts.CoreCloneClone q = ok (toVec q) := by
   simp only [alloc.slice.Slice.to_vec, alloc.slice.Dummy.to_vec,
     rust_primitives.sequence.seq_empty, rust_primitives.sequence.seq_extend,
-    alloc.vec.from_seq, bind_tc_ok]
+    alloc.vec.from_seq]
   rw [level_spec.mapM_ok_eq core.Usize.Insts.CoreCloneClone.clone (fun x => rfl)]
   have h : ((Slice.new Std.Usize).val ++ q.val).length ≤ Std.Usize.max := by
-    simp [Slice.new]; exact q.property
-  simp only [h, ↓reduceDIte, bind_tc_ok]
-  simp [toVec, Slice.new]
+    simp only [Slice.new_val, List.nil_append]; exact q.property
+  erw [bind_ok]
+  rw [RustM.match.ok]
+  simp only [h, ↓reduceDIte]
+  erw [bind_ok]
+  congr 1
 
 /-- `verify_levels` returns `ok` of the pure fold `verifyFold`, for any
 backend, under hypotheses on the backend calls the loop actually makes.
@@ -103,7 +106,7 @@ theorem verify_levels_spec_inv {B Cap AK HK L : Type} {N : Std.Usize}
       ok (verifyFold recon cv coset.val initial (toVec q) len) := by
   apply level_spec.eq_ok_of_spec
   unfold tree.verify.verify_levels tree.verify.verify_levels_loop
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, to_vec_spec, bind_tc_ok]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, to_vec_spec, bind_tc_ok, bind_ok]
   have hd : (Slice.len levels).val = levels.val.length := by simp [Slice.len]
   set full := verifyFold recon cv coset.val initial (toVec q) len with hfull
   apply loop.spec_decr_nat
@@ -119,17 +122,18 @@ theorem verify_levels_spec_inv {B Cap AK HK L : Type} {N : Std.Usize}
       simp only [gt_iff_lt] at hpos
       have hpos' : 0 < j.val := by scalar_tac
       simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
-        rust_primitives.sequence.seq_to_slice, lift, bind_tc_ok]
+        rust_primitives.sequence.seq_to_slice, lift, bind_tc_ok, bind_ok]
       step as ⟨ j1, hj1 ⟩
       have hj1lt : j1.val < levels.val.length := by omega
-      step as ⟨ hb1, p, hp ⟩
+      step as ⟨ p, hb1, hp ⟩
       obtain ⟨a, h⟩ := p
-      simp only [hsep j1 hj1lt, bind_tc_ok]
+      simp only [hsep j1 hj1lt, bind_tc_ok, bind_ok]
       step as ⟨ i1, hi1 ⟩
       step as ⟨ i2, hi2 ⟩
       have hi2v : i2.val = levels.val.length - j.val := by scalar_tac
-      step as ⟨ hb2, t, ht ⟩
-      step as ⟨ hb3, b, hb ⟩
+      step as ⟨ t, hb2, ht ⟩
+      erw [bind_ok]
+      step as ⟨ b, hb3, hb ⟩
       have hjj : j1.val + 1 = j.val := by omega
       have hPj' : P (j1.val + 1) items indices width := by rw [hjj]; exact hPj
       have htc : coset.val[levels.val.length - 1 - j1.val]'(by omega) = t := by
@@ -137,7 +141,7 @@ theorem verify_levels_spec_inv {B Cap AK HK L : Type} {N : Std.Usize}
       have hr := hrec j1.val hj1lt items indices width hPj'
       have hpr := hpres j1.val hj1lt items indices width
       simp only [← hp, ← hb, htc] at hr hpr
-      simp only [hr, bind_tc_ok]
+      simp only [hr, bind_tc_ok, bind_ok]
       have hdrop : coset.val.drop (levels.val.length - j.val) =
           t :: coset.val.drop (levels.val.length - j1.val) := by
         rw [ht, List.drop_eq_getElem_cons (by omega)]
@@ -153,12 +157,15 @@ theorem verify_levels_spec_inv {B Cap AK HK L : Type} {N : Std.Usize}
         intro hinv
         simp only at hinv
         simp only [WP.spec_ok]
-        refine ⟨by simp only; omega, hpr nx ni nw hPj' hrc, hinv, by simp only; omega⟩
+        simp only [uncurry_apply_pair, WP.uncurry'_pair, Aeneas.Std.WP.spec_ok]
+        refine ⟨by omega, hpr nx ni nw hPj' hrc, hinv, by omega⟩
     · rename_i hz
       have hj0 : j.val = 0 := by scalar_tac
       rw [hj0] at hPj
       simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
-        rust_primitives.sequence.seq_to_slice, bind_tc_ok, hcv _ _ _ hPj, WP.spec_ok]
+        rust_primitives.sequence.seq_to_slice, bind_tc_ok, bind_ok]
+      erw [bind_ok]
+      rw [hcv _ _ _ hPj, bind_ok, Aeneas.Std.WP.spec_ok]
       rw [← hinv, hj0, Nat.sub_zero, List.drop_of_length_le (by omega)]
       rfl
   · refine ⟨by simp [hd], by simpa [hd] using hP, ?_⟩
