@@ -42,7 +42,8 @@ theorem checked_output_ok (a : AdapterKey) (h : HasherKey) (arr : Layer) (c : Bo
       SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput.borrow_layer,
       core.option.Option.is_some, alloc.vec.Vec.Insts.CoreDefaultDefault.default,
       Layer.Insts.CoreConvertFromVecArrayU832.from, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
-      alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice]
+      alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice, bind_ok] <;>
+    (erw [bind_ok, bind_ok]; exact ⟨_, rfl⟩)
 
 open hashers.sha256_byte_layout.collection in
 /-- The well-formedness loop of the SHA-256 collection never finds an error:
@@ -66,20 +67,25 @@ theorem iwft_loop_spec {P : Type} (pinst : core_1.placement.PlacementOracle P)
     simp only [core.option.Option.is_none, core_1.floorplan.Floorplan.impl.levels, bind_tc_ok]
     split
     · rename_i hpos
-      simp only [Aeneas.Std.core.option.Option.is_none, Option.isNone_none, if_true]
+      simp only [core.option.Option.is_some, bind_ok, decide_true, ite_true]
       step as ⟨ l1, hl1 ⟩
       simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
         rust_primitives.sequence.seq_to_slice, bind_tc_ok]
-      step as ⟨ hlt, p, hp ⟩
+      erw [bind_ok]
+      have hlt : l1.val < fp.levels.val.length := by scalar_tac
+      have hidx : Slice.index_usize (fp.levels : Slice _) l1 = ok (fp.levels.val[l1.val]) := by
+        simp only [Slice.index_usize]; erw [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hlt]
+      erw [hidx, bind_ok]
+      generalize fp.levels.val[l1.val] = p
       obtain ⟨ak, hk⟩ := p
       have hpl : pinst.place pl l1 ⦃ _ => True ⦄ := by
         obtain ⟨b, hb⟩ := hplace l1 (by scalar_tac)
-        rw [hb, WP.spec_ok]; trivial
+        rw [hb, Aeneas.Std.WP.spec_ok]; trivial
       step with hpl as ⟨ b ⟩
       obtain ⟨nx, hnx⟩ := checked_output_ok ak hk a b
-      simp only [hnx, bind_tc_ok, WP.spec_ok]
-      refine ⟨trivial, by scalar_tac, by scalar_tac⟩
-    · simp [WP.spec_ok]
+      rw [hnx]; erw [bind_ok]
+      refine (Aeneas.Std.WP.spec_ok _).mpr ⟨rfl, by scalar_tac, by scalar_tac⟩
+    · simp [Aeneas.Std.WP.spec_ok]
   · exact ⟨rfl, hl⟩
 
 open hashers.sha256_byte_layout.collection in
@@ -98,26 +104,33 @@ theorem iwft_spec {P : Type} (pinst : core_1.placement.PlacementOracle P) (c : C
     intro h; apply hne
     have := congrArg UScalar.val h
     simp [Slice.len] at this; exact this
-  simp only [h0, decide_false, Bool.false_eq_true, if_false]
+  erw [bind_ok, bind_ok]
+  rw [decide_eq_false h0]
+  simp only [Bool.false_eq_true, ite_false]
+  erw [bind_ok]
   step with iwft_loop_spec pinst fp pl _ rfl hplace arr (Slice.len fp.levels) (by scalar_tac) as ⟨ e, he ⟩
-  simp [he, WP.spec_ok]
+  subst he
+  exact (Aeneas.Std.WP.spec_ok _).mpr rfl
 
 theorem vec_index_usize_eq {T : Type} (v : alloc.vec.Vec T) (i : Std.Usize)
     (h : i.val < v.val.length) :
     alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
       (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT T) v i = ok (v.val[i.val]) := by
-  obtain ⟨lv, hlv⟩ := v
-  have h' : i < Slice.len ⟨lv, hlv⟩ := by simp [Slice.len] at h ⊢; scalar_tac
-  simp [alloc.vec.Vec.Insts.CoreOpsIndexIndex.index, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
-    alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice,
-    core.Slice.Insts.CoreOpsIndexIndex.index, core.Usize.Insts.CoreSliceIndexSliceIndexSliceT.index,
+  have h' : (v.val)[i.val]? = some v.val[i.val] := List.getElem?_eq_getElem h
+  have h'' : i < Slice.len (v : Slice T) := by simp [Slice.len]; scalar_tac
+  unfold alloc.vec.Vec.Insts.CoreOpsIndexIndex.index alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref
+    alloc.vec.Vec.as_slice rust_primitives.sequence.seq_to_slice
+  erw [bind_ok]
+  simp [core.Slice.Insts.CoreOpsIndexIndex.index, core.Usize.Insts.CoreSliceIndexSliceIndexSliceT.index,
     core.Usize.Insts.CoreSliceIndexSliceIndexSliceT.get, rust_primitives.slice.slice_length,
-    rust_primitives.slice.slice_index, Slice.index_usize, h, h']
+    rust_primitives.slice.slice_index, Slice.index_usize, h, h', h'', bind_ok, Slice.getElem?_Usize_eq]
+  erw [Slice.getElem?_Usize_eq, h']
 
 theorem vec_push_spec {T : Type} (v : alloc.vec.Vec T) (x : T) (h : v.val.length < Std.Usize.max) :
     alloc.vec.Vec.push v x ⦃ r => r.val = v.val ++ [x] ⦄ := by
   have h' : (v.val ++ [x]).length ≤ Std.Usize.max := by simp; omega
-  simp [alloc.vec.Vec.push, rust_primitives.sequence.seq_push, h, h', WP.spec_ok]
+  rw [vec_push_eq _ _ h']
+  exact (Aeneas.Std.WP.spec_ok _).mpr (by simp [Slice.from_val])
 
 open hashers.sha256_byte_layout.collection in
 theorem floorplan_arity_binary (c : Collection)
@@ -128,12 +141,11 @@ theorem floorplan_arity_binary (c : Collection)
       ok 2#usize := by
   unfold core_1.floorplan.Floorplan.arity
   rw [vec_index_usize_eq _ _ hl]
-  obtain ⟨⟨lv, hlv⟩⟩ := fp
-  simp only at hl hb ⊢
-  generalize lv[level.val] = p at hb ⊢
+  generalize fp.levels.val[level.val] = p at hb ⊢
   obtain ⟨a, t⟩ := p
   simp only at hb
   subst hb
+  erw [bind_ok]
   rfl
 
 open hashers.sha256_byte_layout.collection in
@@ -154,6 +166,7 @@ theorem direct_levels_spec (c : Collection)
     alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty, bind_tc_ok]
   have hD : (Slice.len fp.levels).val = d := by simp [Slice.len, hlen]
   generalize Slice.len fp.levels = S at *
+  repeat erw [bind_ok]
   apply loop.spec_decr_nat
     (fun p : alloc.vec.Vec Std.Usize × alloc.vec.Vec Bool × Std.Usize => d - p.2.2.val)
     (fun p => p.1.val = List.replicate p.2.2.val 2#usize ∧ p.2.1.val.length = p.2.2.val ∧
@@ -170,19 +183,37 @@ theorem direct_levels_spec (c : Collection)
       step with from_elem_false_spec as ⟨ oh, hoh ⟩
       have hohl : lv.val < oh.val.length := by simp [hoh, hD]; omega
       rw [vec_index_mut_usize_eq oh lv hohl]
-      simp only [bind_tc_ok, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
-        rust_primitives.sequence.seq_to_slice]
-      have hoh2 : (Slice.set oh lv true).val.length = d := by simp [hoh, hD]
+      generalize hP : ((oh.val[lv.val], fun x => Slice.set oh lv x) :
+        Bool × (Bool → alloc.vec.Vec Bool)) = P
+      rcases P with ⟨t, back⟩
+      have hback := (Prod.mk.inj hP).2
+      clear hP
+      erw [bind_ok, uncurry_apply_pair]
+      simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
+          alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice]
+      erw [bind_ok]
+      have hoh2 : (back true).val.length = d := by
+        rw [← hback]; erw [Slice.set_val_eq]; simp [hoh, hD]
+      generalize back true = oh2 at hoh2 ⊢
       split
       · simp only [alloc.vec.Vec.Insts.CoreDefaultDefault.default, alloc.vec.Vec.new,
           rust_primitives.sequence.seq_empty, core.convert.Into.Blanket.into,
-          Layer.Insts.CoreConvertFromVecArrayU832.from, bind_tc_ok]
-        step with iwft_spec as ⟨ r, hr ⟩
-        · intro i hi
-          simp only [Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.place]
-          have hi'' : i.val < (oh.val.set lv.val true).length := by simp [hoh, hD]; omega
-          exact ⟨(oh.val.set lv.val true)[i.val], by simp [Slice.index_usize, Slice.set, Slice.setAtNat, List.getElem?_eq_getElem hi'']⟩
-        simp only [hr, core.result.Result.is_ok, bind_tc_ok]
+          Layer.Insts.CoreConvertFromVecArrayU832.from, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
+          alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice, bind_tc_ok]
+        repeat erw [bind_ok]
+        have hne : fp.levels.val ≠ [] := by
+          rw [hfp]; intro h; have := congrArg List.length h; simp at this; omega
+        have hpl : ∀ i : Std.Usize, i.val < fp.levels.val.length → ∃ b,
+            Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.place (oh2 : Slice Bool) i = ok b := by
+          intro i hi
+          have hi'' : i.val < oh2.val.length := by omega
+          refine ⟨oh2.val[i.val], ?_⟩
+          simp only [Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.place, Slice.index_usize]
+          erw [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hi'']
+        erw [ark_mc.level_spec.eq_ok_of_spec (iwft_spec Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle
+          c fp (oh2 : Slice Bool) _ hne hpl), bind_ok]
+        simp only [core.result.Result.is_ok]
+        erw [bind_ok]
         step with vec_push_spec as ⟨ ca1, hca1 ⟩
         step as ⟨ lv1, hlv1 ⟩
         refine ⟨?_, ?_, by omega, by omega⟩
@@ -193,10 +224,10 @@ theorem direct_levels_spec (c : Collection)
         refine ⟨?_, ?_, by omega, by omega⟩
         · rw [har1, har, hlv1, List.replicate_succ']
         · simp [hca1, hca, hlv1]
-    · simp only [WP.spec_ok]
+    · simp only [Aeneas.Std.WP.spec_ok]
       have : lv.val = d := by scalar_tac
       exact ⟨by rw [har, this], by rw [hca, this]⟩
-  · simp [Slice.new]
+  · simp [Slice.new_val]
 
 open hashers.sha256_byte_layout.collection in
 /-- Step 1. `Sha256Config::tree` for a floorplan of `d ≥ 1` arity-2 SHA-256
@@ -219,7 +250,7 @@ theorem config_tree_spec (config : hashers.sha256_byte_layout.Sha256Config) (d :
   · exact absurd (by simp) ho
   obtain ⟨-, hb⟩ := ho
   simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok]
+    core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok, bind_ok]
   unfold tree.tree.TreeABDirectLeafLayerPlacementClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.direct
   have hne : config.floorplan.levels.val ≠ [] := by
     rw [hfp]; intro h; have := congrArg List.length h; simp at this; omega
@@ -229,15 +260,23 @@ theorem config_tree_spec (config : hashers.sha256_byte_layout.Sha256Config) (d :
     simp only [Slice.len] at this
     exact List.eq_nil_of_length_eq_zero (by simpa using this)
   simp only [core_1.floorplan.Floorplan.is_empty, alloc.vec.Vec.is_empty,
-    rust_primitives.sequence.seq_len, bind_tc_ok, h0, decide_false, Bool.false_eq_true, if_false,
+    rust_primitives.sequence.seq_len, bind_tc_ok, bind_ok,
     alloc.vec.Vec.Insts.CoreDefaultDefault.default, alloc.vec.Vec.new,
     rust_primitives.sequence.seq_empty, core.convert.Into.Blanket.into,
     Layer.Insts.CoreConvertFromVecArrayU832.from]
-  step with iwft_spec as ⟨ r, hr ⟩
-  simp only [hr]
+  rw [decide_eq_false h0]
+  simp only [Bool.false_eq_true, ite_false]
+  repeat erw [bind_ok]
+  have hpl : ∀ i : Std.Usize, i.val < config.floorplan.levels.val.length → ∃ b,
+      core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle.place () i = ok b := by
+    intro i _
+    exact ⟨false, rfl⟩
+  erw [ark_mc.level_spec.eq_ok_of_spec (iwft_spec _ config.collection config.floorplan () _ hne hpl), bind_ok]
+  dsimp only
   step with direct_levels_spec _ _ d hfp as ⟨ ar, ca, har, hca ⟩
-  simp only [core_1.leaf_layer.DirectLeafLayer.new, bind_tc_ok, WP.spec_ok]
-  exact ⟨_, rfl, har, hca, rfl, rfl, rfl, hb, by simp [core.num.Usize.MAX]⟩
+  simp only [core_1.leaf_layer.DirectLeafLayer.new, bind_tc_ok, bind_ok]
+  erw [bind_ok]
+  exact (Aeneas.Std.WP.spec_ok _).mpr ⟨_, rfl, har, hca, rfl, rfl, rfl, hb, by simp [core.num.Usize.MAX]⟩
 
 open ark_mc.commitloop
 
@@ -301,12 +340,16 @@ theorem hash_levels_spec_bounded {B AK HK L : Type} {N : Std.Usize}
         rust_primitives.sequence.seq_to_slice, lift, bind_tc_ok]
       step as ⟨ l1, hl1 ⟩
       have hl1lt : l1.val < levels.val.length := by scalar_tac
-      step with ark_mc.commitloop.arrivals_at_spec as ⟨ arr, harr ⟩
-      step as ⟨ hb1, p, hp ⟩
+      erw [bind_ok]
+      obtain ⟨arr, harr_eq, harr⟩ := ark_mc.level_spec.exists_of_spec
+        (ark_mc.commitloop.arrivals_at_spec none (ls : Slice L) message)
+      erw [harr_eq, bind_ok]
+      replace harr : arr = ls.val.getLast?.getD message := harr
+      step as ⟨ p, hb1, hp ⟩
       obtain ⟨a, h⟩ := p
       simp only [hsep l1 hl1lt, bind_tc_ok]
-      step as ⟨ hb2, ar, har ⟩
-      step as ⟨ hb3, cr, hcr ⟩
+      step as ⟨ ar, hb2, har ⟩
+      step as ⟨ cr, hb3, hcr ⟩
       have hcrf : cr = false := hflags _ (by rw [hcr]; apply List.getElem_mem)
       have har1 : 1 ≤ ar.val := harity _ (by rw [har]; apply List.getElem_mem)
       simp only [hcrf, Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
@@ -356,9 +399,10 @@ theorem hash_levels_spec_bounded {B AK HK L : Type} {N : Std.Usize}
       have hpush : (ls.val ++ [hashRange a h arr w.val (sepAt l1.val)]).length ≤ Usize.max := by
         have := levels.property
         rw [List.length_append, List.length_singleton]; omega
-      simp only [alloc.vec.Vec.push, rust_primitives.sequence.seq_push, hpush, ↓reduceDIte,
-        bind_tc_ok]
+      have hbne : (pc != pc) = false := by simp
+      erw [bind_ok, hbne, if_neg Bool.false_ne_true, vec_push_eq _ _ hpush, bind_ok]
       step as ⟨ w', hw' ⟩
+      simp only [Slice.from_val]
       have hw'v : w'.val = spec.ceilDiv w.val ar.val := by rw [hw', ← ho, hpc_eq]; simp
       have hlast : (ls.val ++ [hashRange a h arr w.val (sepAt l1.val)]).getLast?.getD message =
           hashRange a h arr w.val (sepAt l1.val) := by simp
@@ -371,7 +415,7 @@ theorem hash_levels_spec_bounded {B AK HK L : Type} {N : Std.Usize}
           List.getElem?_eq_getElem (show l1.val < arities.val.length by omega), ← hp, ← har]
         simp
     · rename_i hz
-      simp only [WP.spec_ok]
+      simp only [Aeneas.Std.WP.spec_ok]
       refine ⟨ls, rfl, ?_⟩
       have : lv.val = 0 := by scalar_tac
       simp only [full] at hacc
@@ -441,29 +485,46 @@ theorem commit_direct_spec_bounded {B Leaf P Cap AK HK L E : Type} {N : Std.Usiz
   have hnot : ¬ ((Slice.new L).len > Slice.len self.floorplan.levels) := by
     have : (Slice.new L).len.val = 0 := by simp [Slice.len, hnew]
     scalar_tac
+  erw [bind_ok (Slice.new L : alloc.vec.Vec L), bind_ok (Slice.new L : alloc.vec.Vec L),
+    bind_ok (len message), hplace, bind_ok]
+  simp only [bind_ok]
   simp only [hnot, ↓reduceIte, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
-    alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice, bind_tc_ok, hshape]
-  step with ark_mc.commitloop.lower_width_empty_spec as ⟨ r1, hr1 ⟩
-  simp only [hr1, alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
-    alloc.vec.Vec.append, rust_primitives.sequence.seq_concat, bind_tc_ok,
+    alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice, bind_tc_ok, bind_ok, hshape]
+  repeat erw [bind_ok]
+  erw [hshape]
+  repeat erw [bind_ok]
+  erw [ark_mc.level_spec.eq_ok_of_spec (ark_mc.commitloop.lower_width_empty_spec inst self.layer_backend
+    (Slice.new L) (flags : Slice Bool) (shape : Slice _) (len message) hnew), bind_ok]
+  simp only [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+    alloc.vec.Vec.append, rust_primitives.sequence.seq_concat, bind_tc_ok, bind_ok,
     core_1.floorplan.Floorplan.impl.levels, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
     alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice]
   have hcat : ((Slice.new L).val ++ (Slice.new L).val).length ≤ Usize.max := by
     rw [hnew]; simp
-  simp only [hcat, ↓reduceDIte, bind_tc_ok]
-  step with hash_levels_spec_bounded (hashRange := hashRange) (len := len) (sepAt := sepAt)
-    as ⟨ r2, v, hr2, hv ⟩
-  have hlen2 : r2.val.length = self.floorplan.levels.val.length := by
+  repeat erw [bind_ok]
+  erw [uncurry_apply_pair]
+  repeat erw [bind_ok]
+  erw [uncurry_apply_pair]
+  repeat erw [bind_ok]
+  obtain ⟨r2, hr2eq, v, hr2, hv⟩ := ark_mc.level_spec.exists_of_spec
+    (hash_levels_spec_bounded inst self.layer_backend (self.floorplan.levels : Slice _)
+      (self.arities : Slice _) self.separator_prefix message (len message) (flags : Slice Bool)
+      (Slice.from _ hcat) hashRange len sepAt (by simp [Slice.from_val, hnew]) harities_len hflags_len
+      hflags harity hlen hsep hhash hout rfl)
+  erw [hr2eq, bind_ok]
+  subst hr2
+  simp only [bind_ok]
+  have hlen2 : v.val.length = self.floorplan.levels.val.length := by
     rw [hv, spec.hashLevels]
     exact spec.hashLevelsFrom_length _ _ _ _ _ _ _ le_rfl (by omega)
-  have hne : r2.val ≠ [] := List.ne_nil_of_length_pos (by omega)
-  have hlast : r2.val.getLast? = some (r2.val.getLast hne) := List.getLast?_eq_some_getLast hne
-  obtain ⟨hcl, htry⟩ := htop (r2.val.getLast hne) (by rw [← hv]; exact hlast)
-  simp only [hr2, bind_tc_ok]
-  step with ark_mc.commitloop.slice_last_spec as ⟨ o1, ho1 ⟩
-  simp only [ho1, hlast, bind_tc_ok, hcl, htry, core.result.Result.map_err]
-  simp only [WP.spec_ok]
-  exact ⟨_, rfl, hv, rfl, rfl⟩
+  have hne : v.val ≠ [] := List.ne_nil_of_length_pos (by omega)
+  have hlast : v.val.getLast? = some (v.val.getLast hne) := List.getLast?_eq_some_getLast hne
+  obtain ⟨hcl, htry⟩ := htop (v.val.getLast hne) (by rw [← hv]; exact hlast)
+  repeat erw [bind_ok]
+  erw [ark_mc.level_spec.eq_ok_of_spec (ark_mc.commitloop.slice_last_spec (v : Slice L)), bind_ok]
+  rw [hlast]
+  simp only [bind_ok, hcl, htry, core.result.Result.map_err]
+  exact (Aeneas.Std.WP.spec_ok _).mpr ⟨_, rfl, hv, rfl, Slice.new_val _⟩
 
 
 /-! ## The concrete SHA-256 layer backend (step 2) -/
@@ -489,8 +550,8 @@ theorem layerVal_length_le (x : Layer) : (layerVal x).length ≤ Std.Usize.max :
 /-- The 83 separator bytes `for_node(v, k)` returns: the layer bytes, the
 global index of `v` (8 bytes) and the child count `k` (1 byte). -/
 def nodeSep (sep : core_1.separator.Separator 83#usize) (v k : Nat) : Array Std.U8 83#usize :=
-  ⟨sep.buf.val.take 74 ++ spec.le 8 (spec.indexVal sep v) ++ spec.le 1 k, by
-    have := sep.buf.property; simp [spec.le_length, this]⟩
+  Array.from (sep.buf.val.take 74 ++ spec.le 8 (spec.indexVal sep v) ++ spec.le 1 k) (by
+    have := sep.buf.property; simp [spec.le_length, this])
 
 /-- One level of `Sha256Node<2, 147>` hashing as a pure function: vertex `v`
 hashes `for_node(v, k_v) ‖ children ‖ 0…0` with the extracted SHA-256. -/
@@ -506,8 +567,8 @@ theorem hashDigests_length (sep : core_1.separator.Separator 83#usize) (xs : Lis
 and hasher keys are ignored: it is only used with the arity-2 key). -/
 def hashRange (_a : AdapterKey) (_h : HasherKey) (x : Layer) (_w : Nat)
     (sep : core_1.separator.Separator 83#usize) : Layer :=
-  .Digests ⟨hashDigests sep (layerVal x), by
-    have := layerVal_length_le x; rw [hashDigests_length]; omega⟩
+  .Digests (Slice.from (hashDigests sep (layerVal x)) (by
+    have := layerVal_length_le x; rw [hashDigests_length]; omega))
 
 theorem layer_len_spec (c : Collection) (x : Layer) :
     Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.layer_len c x =
@@ -519,6 +580,7 @@ theorem layer_len_spec (c : Collection) (x : Layer) :
       alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
       rust_primitives.sequence.seq_to_slice, LayerRef.len, core.slice.Slice.len,
       rust_primitives.slice.slice_length, layerLen]
+    erw [bind_ok]
 
 /-- The child count of vertex `v` (at most 2) as a `usize`. -/
 def childCount (xs : List Digest) (v : Nat) : Std.Usize :=
@@ -549,7 +611,10 @@ theorem adapt_binary_eq (c : Collection) (a : AdapterKey) (x : Layer) (w : Std.U
   simp only [Layer.slice, alloc.vec.Vec.Insts.CoreOpsIndexIndex.index,
     alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
     rust_primitives.sequence.seq_to_slice, bind_tc_ok]
-  step as ⟨ s, hs ⟩
+  erw [bind_ok]
+  obtain ⟨s, hs_eq, hs⟩ := exists_of_spec (slice_index_range_spec (xs : Slice Digest) 0#usize w
+    (by scalar_tac) (by scalar_tac))
+  erw [hs_eq, bind_ok]
   have hsv : s.val = xs.val := by rw [hs, hwv]; simp
   simp only [hash_input,
     SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput.borrow_layer,
@@ -571,28 +636,31 @@ theorem adapt_binary_eq (c : Collection) (a : AdapterKey) (x : Layer) (w : Std.U
       omega
     obtain ⟨y, hy, hyv⟩ := exists_of_spec (for_node_spec sep v (childCount s.val v.val)
       (by simp) hidx hc)
-    rw [hy]; congr 1; apply Subtype.ext
+    rw [hy]; congr 1; apply Aeneas.Std.Array.ext
+    simp only [nodeSep, Array.from_val]
     rw [hyv, childCount_val]; rfl
   · intro v hv
     have hb : sep.buf.val.length = 83 := by simp
-    show (sep.buf.val.take 74 ++ spec.le 8 _ ++ spec.le 1 _).take 64 = _
+    simp only [nodeSep, Array.from_val]
     rw [List.append_assoc, List.take_append_of_le_length (by simp [hb]), List.take_take]
     rfl
   simp only [core.option.Option.unwrap, core.convert.Into.Blanket.into,
-    Layer.Insts.CoreConvertFromVecArrayU832.from, bind_tc_ok, WP.spec_ok]
+    Layer.Insts.CoreConvertFromVecArrayU832.from, bind_tc_ok, Aeneas.Std.WP.spec_ok]
+  erw [bind_ok]
+  refine (Aeneas.Std.WP.spec_ok _).mpr ?_
   simp only [hashRange, layerVal]
   congr 1
-  apply Subtype.ext
-  rw [show (show Slice Digest from out) = out from rfl] at hout
+  apply Slice.ext
+  rw [Slice.from_val]
   rw [hout, hsv]
   rfl
 
 /-- The layer separator `for_layer(n, l)` builds from the prefix `pre`:
 `pre[..64] ‖ n(8) ‖ l(2) ‖ pre[74..]`, no queried indices, offset 0. -/
 def sepAt (pre : Array Std.U8 83#usize) (n l : Nat) : core_1.separator.Separator 83#usize :=
-  { buf := ⟨pre.val.take 64 ++ spec.le 8 n ++ spec.le 2 l ++ pre.val.drop 74, by
+  { buf := Array.from (pre.val.take 64 ++ spec.le 8 n ++ spec.le 2 l ++ pre.val.drop 74) (by
       have : pre.val.length = 83 := by simp
-      simp [spec.le_length, this]⟩
+      simp [spec.le_length, this])
     indices := .None
     first := 0#usize }
 
@@ -613,8 +681,8 @@ theorem for_layer_eq (pre : Array Std.U8 83#usize) (n l : Std.Usize) (hl : l.val
   have hf' : first = 0#usize := UScalar.eq_of_val_eq (by simp [hf])
   subst hf'
   simp only [sepAt, core_1.separator.Separator.mk.injEq, and_true]
-  apply Subtype.ext
-  rw [hb, cast_u16_val l hl]
+  apply Aeneas.Std.Array.ext
+  rw [hb, Array.from_val, cast_u16_val l hl]
   rfl
 
 /-- `Layer::clone` returns its argument (`Vec::clone` of digests). -/
@@ -625,8 +693,7 @@ theorem layer_clone_eq (x : Layer) : Layer.Insts.CoreCloneClone.clone x = ok x :
     alloc.vec.Vec.Insts.CoreCloneClone.clone_loop
   simp only [rust_primitives.sequence.seq_empty, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
     alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice, core.slice.Slice.iter,
-    rust_primitives.sequence.seq_from_slice, bind_tc_ok]
-  apply eq_ok_of_spec
+    rust_primitives.sequence.seq_from_slice, bind_tc_ok, bind_ok]
   have hl : (loop (fun x => alloc.vec.Vec.Insts.CoreCloneClone.clone_loop.body
       (core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone) x.1 x.2)
       ((v : Slice Digest), Slice.new Digest)) ⦃ r => r.val = v.val ⦄ := by
@@ -636,42 +703,56 @@ theorem layer_clone_eq (x : Layer) : Layer.Insts.CoreCloneClone.clone x = ok x :
       simp only at hinv
       unfold alloc.vec.Vec.Insts.CoreCloneClone.clone_loop.body
       simp only [core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
-        rust_primitives.sequence.seq_len, bind_tc_ok]
-      split
-      · rename_i h0
-        have : it.val = [] := by
+        rust_primitives.sequence.seq_len, bind_tc_ok, bind_ok]
+      by_cases h0 : Slice.len it = 0#usize
+      · have : it.val = [] := by
           have := congrArg UScalar.val h0
           simp only [Slice.len] at this
           exact List.eq_nil_of_length_eq_zero (by simpa using this)
-        simp only [bind_tc_ok]
-        apply (WP.spec_ok _).mpr
+        simp only [h0, ite_true]
+        erw [bind_ok, uncurry_apply_pair]
+        apply (Aeneas.Std.WP.spec_ok _).mpr
         simp [← hinv, this]
-      · rename_i h0
-        have hne : 0 < it.val.length := by
+      · have hne : 0 < it.val.length := by
           rcases Nat.eq_zero_or_pos it.val.length with h | h
           · exfalso; apply h0; apply UScalar.eq_of_val_eq; simp [Slice.len, h]
           · exact h
-        simp only [rust_primitives.sequence.seq_remove, hne, _root_.dite_true, bind_tc_ok,
-          core.Array.Insts.CoreCloneClone, core.Array.Insts.CoreCloneClone.clone]
+        simp only [h0, ite_false]
         have h0' : (0#usize).val < it.val.length := by simpa using hne
-        have hv := v.property
-        have hpush : (acc.val ++ [it.val[0]]).length ≤ Std.Usize.max := by
+        simp only [rust_primitives.sequence.seq_remove, h0', dite_eq_left_of_eq_true (eq_true h0')]
+        erw [bind_ok, uncurry_apply_pair, bind_ok, uncurry_apply_pair]
+        split
+        · rename_i heq; cases heq
+        rename_i _ x heq
+        cases heq
+        have hcl : ∀ x : Digest, core.Array.Insts.CoreCloneClone.clone core.U8.Insts.CoreCloneClone x =
+            ok x := fun x => arr_clone_ok x
+        erw [hcl, bind_ok]
+        have hpush : (acc.val ++ [it.val.get ⟨(0#usize).val, h0'⟩]).length ≤ Std.Usize.max := by
           have := congrArg List.length hinv
+          have hv := v.property
           simp only [List.length_append] at this
           simp; omega
-        simp only [h0', _root_.dite_true, bind_tc_ok, rust_primitives.sequence.seq_push]
-        have hlt : acc.val.length < Std.Usize.max := by simp at hpush; omega
-        simp [hpush, hlt, WP.spec_ok]
+        have hsp : rust_primitives.sequence.seq_push acc (it.val.get ⟨(0#usize).val, h0'⟩) =
+            ok (Slice.from _ hpush) := by
+          have : acc.val.length < Usize.max := by simp at hpush; omega
+          simp [rust_primitives.sequence.seq_push, this]
+          rfl
+        erw [hsp, bind_ok]
+        apply (Aeneas.Std.WP.spec_ok _).mpr
         refine ⟨?_, by simp; omega⟩
         rw [← hinv]
-        obtain ⟨l, hl⟩ := it
-        cases l with
-        | nil => simp at hne
-        | cons x xs => simp
-    · simp [Slice.new]
-  step with hl as ⟨ r, hr ⟩
-  congr 1
-  exact Subtype.ext hr
+        simp only [Slice.from_val]
+        rw [List.append_assoc]; congr 1
+        obtain ⟨x, xs, hx⟩ := List.exists_cons_of_length_pos hne
+        simp [hx]
+    · simp [Slice.new_val]
+  obtain ⟨r, hr_eq, hr⟩ := exists_of_spec hl
+  repeat erw [bind_ok]
+  erw [hr_eq, bind_ok]
+  congr 2
+  rw [Slice.ext _ _ hr]
+  erw [bind_ok]
 
 /-- The commitment conversion `Vec<Digest>: TryFrom<Layer>` (blanket over
 `From<Layer> for Vec<Digest>`, trusted model) returns the layer's digests. -/
@@ -758,10 +839,11 @@ theorem tree_commit_direct_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
     unfold tree.tree.Tree.shape
     simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
       rust_primitives.sequence.seq_to_slice, bind_tc_ok]
-    exact WP.spec_mono (layer_shape_pow2 t.arities flags _ d har (by rw [hfl, harl]) hlenm)
+    erw [bind_ok]
+    exact Aeneas.Std.WP.spec_mono (layer_shape_pow2 t.arities flags _ d har (by rw [hfl, harl]) hlenm)
       (fun _ _ => trivial)
   obtain ⟨sh, hsh, -⟩ := exists_of_spec hshape
-  apply WP.spec_mono (commit_direct_spec_bounded
+  apply Aeneas.Std.WP.spec_mono (commit_direct_spec_bounded
     Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
     core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle
     (core.convert.TryFromTUInfallible.Blanket
@@ -786,14 +868,13 @@ theorem tree_commit_direct_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
     intro l hl x w hw hwle
     cases x with
     | Digests v =>
-    obtain ⟨vl, hvl⟩ := v
     simp only [layerLen] at hw
-    have hwv : w.val = vl.length := by rw [← hw]; simp [Slice.len]
+    have hwv : w.val = v.val.length := by rw [← hw]; simp [Slice.len]
     have hal : (t.arities.val[l]'(by omega)).val = 2 := harr _ (List.getElem_mem _)
     rw [hal]
-    have : ∀ a b, (layerLen (hashRange a b (.Digests ⟨vl, hvl⟩) w.val
-        (sepAt t.separator_prefix (2 ^ d) l))).val = (vl.length + 1) / 2 := by
-      intro a b; simp [hashRange, layerLen, layerVal, Slice.len, hashDigests_length]
+    have : ∀ a b, (layerLen (hashRange a b (.Digests v) w.val
+        (sepAt t.separator_prefix (2 ^ d) l))).val = (v.val.length + 1) / 2 := by
+      intro a b; simp [hashRange, layerLen, layerVal, Slice.len, hashDigests_length, Slice.from_val]
     rw [this, commitloop.spec.ceilDiv]
     split <;> omega
   case htop =>
@@ -891,11 +972,11 @@ theorem hashLevelsFrom_eq_up (pre : Array Std.U8 83#usize) (ids : List Std.U8)
     simp only [commitloop.spec.hashLevelsFrom,
       List.getElem?_replicate_of_lt (show l < d by omega), hcd, List.map_cons]
     have ih := hashLevelsFrom_eq_up pre ids hids n d l (by omega)
-      ⟨hashDigests (sepAt pre n l) xs.val, by
+      (Slice.from (hashDigests (sepAt pre n l) xs.val) (by
         have := layerVal_length_le (.Digests xs); rw [hashDigests_length]; simp [layerVal] at this
-        omega⟩ hlen (acc ++ [commit_spec.level sha256Bytes ids n l xs.val])
+        omega)) (by rw [Slice.from_val]; exact hlen) (acc ++ [commit_spec.level sha256Bytes ids n l xs.val])
     simp only [commit_spec.up]
-    simp only [hashRange, layerVal] at ih ⊢
+    simp only [hashRange, layerVal, Slice.from_val] at ih ⊢
     rw [← hlev] at ih ⊢
     rw [← ih]
     simp
@@ -945,16 +1026,16 @@ theorem commit_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat)
       out.trapdoor.layers.val.map layerVal = (commit_spec.commit sha256Bytes
         (config.protocol_id.val ++ config.session_id.val) d msg.val).1 ⦄ := by
   unfold extraction.direct.commit
-  step with config_tree_spec config d hd hfp as ⟨ t, r, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
+  step with config_tree_spec config d hd hfp as ⟨ r, t, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
   simp only [hr, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok]
+    core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok, bind_ok]
   have hids : t.separator_prefix.val.take 64 = config.protocol_id.val ++ config.session_id.val := by
     have h1 : config.protocol_id.val.length = 32 := by simp
     have h2 : config.session_id.val.length = 32 := by simp
     rw [hpre, List.take_append_of_le_length (by simp [h1, h2])]
     exact List.take_of_length_le (by simp [h1, h2])
   obtain ⟨hl, ht⟩ := treeLayers_spec t d hd har (hfpt ▸ hfp) msg hmsg _ hids
-  apply WP.spec_mono (tree_commit_direct_spec t d hd har hca (hcw ▸ hcap) (hfpt ▸ hfp) msg hmsg
+  apply Aeneas.Std.WP.spec_mono (tree_commit_direct_spec t d hd har hca (hcw ▸ hcap) (hfpt ▸ hfp) msg hmsg
     (by rw [htmax, ← hmsg]; exact msg.property))
   rintro r ⟨out, h1, h2, h3⟩
   refine ⟨out, h1, ?_, by rw [h2, hl]⟩
@@ -970,12 +1051,12 @@ example : ∃ (config : hashers.sha256_byte_layout.Sha256Config) (msg : alloc.ve
     config.floorplan.levels.val = List.replicate 1 (AdapterKey.Identity, HasherKey.binary) ∧
     1 ≤ config.cap_width.val ∧ msg.val.length = 2 ^ 1 :=
   ⟨{ collection := ⟨(), (), ()⟩
-     floorplan := ⟨⟨[(AdapterKey.Identity, HasherKey.binary)], by simp; scalar_tac⟩⟩
+     floorplan := ⟨Slice.from [(AdapterKey.Identity, HasherKey.binary)] (by simp; scalar_tac)⟩
      protocol_id := Array.repeat 32#usize 0#u8
      session_id := Array.repeat 32#usize 0#u8
      cap_width := 1#usize },
-   ⟨[Array.repeat 32#usize 0#u8, Array.repeat 32#usize 0#u8], by simp; scalar_tac⟩,
-   by simp, by simp, by simp⟩
+   Slice.from [Array.repeat 32#usize 0#u8, Array.repeat 32#usize 0#u8] (by simp; scalar_tac),
+   by simp [Slice.from_val], by simp, by simp [Slice.from_val]⟩
 
 end main
 
