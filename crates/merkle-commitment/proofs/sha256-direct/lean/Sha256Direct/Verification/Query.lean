@@ -47,7 +47,7 @@ theorem is_valid_query_spec (q : Slice Std.Usize) (len : Std.Usize) :
     tree.verify.is_valid_query q len ⦃ b => b = validQuery (q.val.map (·.val)) len.val ⦄ := by
   unfold tree.verify.is_valid_query tree.verify.is_valid_query_loop
   simp only [core.slice.Slice.is_empty, core.slice.Slice.len, rust_primitives.slice.slice_length,
-    bind_tc_ok]
+    bind_tc_ok, bind_ok]
   split
   · rename_i h
     have : q.val = [] := by
@@ -58,7 +58,7 @@ theorem is_valid_query_spec (q : Slice Std.Usize) (len : Std.Usize) :
       rcases Nat.eq_zero_or_pos q.val.length with h0 | h0
       · exfalso; apply h; simp; scalar_tac
       · exact h0
-    step as ⟨ hb0, x0, hx0 ⟩
+    step as ⟨ x0, hb0, hx0 ⟩
     set l := q.val.map (·.val) with hldef
     have hl : l.length = q.val.length := by simp [l]
     have hget : ∀ k (hk : k < q.val.length), l[k]'(by omega) = (q.val[k]).val := by
@@ -71,7 +71,7 @@ theorem is_valid_query_spec (q : Slice Std.Usize) (len : Std.Usize) :
     · rintro ⟨valid, i⟩ ⟨hi1, hi2, ht, hf⟩
       simp only at hi1 hi2 ht hf
       unfold tree.verify.is_valid_query_loop.body
-      simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+      simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
       split
       · rename_i hlt
         have hlt' : i.val < q.val.length := by scalar_tac
@@ -79,8 +79,8 @@ theorem is_valid_query_spec (q : Slice Std.Usize) (len : Std.Usize) :
         · rename_i hv
           obtain ⟨hlast, hdrop⟩ := ht hv
           step as ⟨ i2, hi2v ⟩
-          step as ⟨ hba, a, ha ⟩
-          step as ⟨ hbb, b, hbv0 ⟩
+          step as ⟨ a, hba, ha ⟩
+          step as ⟨ b, hbb, hbv0 ⟩
           have hd := validQuery_drop_succ l len.val (i.val - 1) (by omega)
           have hi1' : i.val - 1 + 1 = i.val := by omega
           simp only [hi1'] at hd
@@ -156,11 +156,11 @@ theorem is_valid_query_spec (q : Slice Std.Usize) (len : Std.Usize) :
 /-- `[u8; 32]::clone` returns its argument. -/
 theorem digest_clone_eq (x : Array Std.U8 32#usize) :
     (core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone).clone x = ok x := by
-  simp [core.Array.Insts.CoreCloneClone.clone]
+  exact arr_clone_ok x
 
 theorem digest_clone_eq' (x : Array Std.U8 32#usize) :
     core.Array.Insts.CoreCloneClone.clone core.U8.Insts.CoreCloneClone x = ok x := by
-  simp [core.Array.Insts.CoreCloneClone.clone]
+  exact arr_clone_ok x
 
 /-- `queried_values` at the digest type, with every query index in range:
 the values at the queried positions, in query order. -/
@@ -171,6 +171,7 @@ theorem queried_values_spec (message : Slice (Array Std.U8 32#usize)) (q : Slice
   unfold tree.open.queried_values tree.open.queried_values_loop
   simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, alloc.vec.Vec.with_capacity,
     alloc.vec.Vec.new, rust_primitives.sequence.seq_empty, bind_tc_ok]
+  repeat erw [bind_ok]
   let f := fun i : Std.Usize => message.val.getD i.val default
   apply loop.spec_decr_nat
     (fun p : alloc.vec.Vec (Array Std.U8 32#usize) × Std.Usize => q.val.length - p.2.val)
@@ -178,13 +179,13 @@ theorem queried_values_spec (message : Slice (Array Std.U8 32#usize)) (q : Slice
   · rintro ⟨vs, j⟩ ⟨hj, hvs⟩
     simp only at hj hvs
     unfold tree.open.queried_values_loop.body
-    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
     split
     · rename_i hlt
       have hlt' : j.val < q.val.length := by scalar_tac
-      step as ⟨ hb1, i1, hi1 ⟩
+      step as ⟨ i1, hb1, hi1 ⟩
       have hin : i1.val < message.val.length := hq _ (by rw [hi1]; apply List.getElem_mem)
-      step as ⟨ hb2, t, ht ⟩
+      step as ⟨ t, hb2, ht ⟩
       simp only [digest_clone_eq', bind_tc_ok]
       have hvl : vs.val.length < Std.Usize.max := by
         have := q.property; rw [hvs]; simp; omega
@@ -199,6 +200,6 @@ theorem queried_values_spec (message : Slice (Array Std.U8 32#usize)) (q : Slice
       have : j.val = q.val.length := by scalar_tac
       simp only [WP.spec_ok, hvs, this, List.take_length]
       rfl
-  · simp [Slice.new]
+  · simp [Slice.new_val]
 
 end ark_mc.ov_query

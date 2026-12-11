@@ -139,7 +139,7 @@ theorem is_valid_query_spec (indices : Slice Std.Usize) (width : Std.Usize) :
       r = validQuery (indices.val.map (·.val)) width.val ⦄ := by
   unfold tree.verify.is_valid_query
   simp only [core.slice.Slice.is_empty, core.slice.Slice.len,
-    rust_primitives.slice.slice_length, bind_tc_ok]
+    rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   set is := indices.val.map (·.val) with his
   have hlen : is.length = indices.val.length := by simp [is]
   have hget : ∀ k (h : k < indices.val.length), indices.val[k].val = is.getD k 0 := by
@@ -158,7 +158,7 @@ theorem is_valid_query_spec (indices : Slice Std.Usize) (width : Std.Usize) :
       rcases Nat.eq_zero_or_pos indices.val.length with h | h
       · exfalso; apply h0; apply UScalar.eq_of_val_eq; simp [Slice.len, h]
       · exact h
-    step as ⟨ hb0, i0, hi0 ⟩
+    step as ⟨ i0, hb0, hi0 ⟩
     unfold tree.verify.is_valid_query_loop
     apply loop.spec_decr_nat (fun p : Bool × Std.Usize => indices.val.length - p.2.val)
       (fun p => 1 ≤ p.2.val ∧ p.2.val ≤ indices.val.length ∧
@@ -167,15 +167,15 @@ theorem is_valid_query_spec (indices : Slice Std.Usize) (width : Std.Usize) :
     · rintro ⟨valid, i⟩ ⟨h1, h2, hv⟩
       simp only at h1 h2 hv
       unfold tree.verify.is_valid_query_loop.body
-      simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+      simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
       split
       · rename_i hlt
         have hlt' : i.val < indices.val.length := by simpa [Slice.len] using hlt
         split
         · rename_i hvt
           step as ⟨ i2, hi2 ⟩
-          step as ⟨ hb3, i3, hi3 ⟩
-          step as ⟨ hb4, i4, hi4 ⟩
+          step as ⟨ i3, hb3, hi3 ⟩
+          step as ⟨ i4, hb4, hi4 ⟩
           obtain ⟨hv1, hv2⟩ := hv.1 hvt
           have e3 : i3.val = is.getD (i.val - 1) 0 := by
             rw [hi3, hget _ hb3, hi2]
@@ -279,11 +279,11 @@ theorem end_loop_spec (indices : Slice Std.Usize) (start count t : Std.Usize)
       ∀ k, t.val ≤ k → k < e.val → (indices.val.map (·.val)).getD k 0 < start.val + count.val)
   · rintro e ⟨h1, h2, h3⟩
     unfold tree.verify.reconstruct_parents_loop0_loop2.body
-    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
     split
     · rename_i hlt
       have hlt' : e.val < indices.val.length := by simpa [Slice.len] using hlt
-      step as ⟨ hb, i1, hi1 ⟩
+      step as ⟨ i1, hb, hi1 ⟩
       step as ⟨ i2, hi2 ⟩
       have hg : (indices.val.map (·.val)).getD e.val 0 = i1.val := by
         simp [List.getD_eq_getElem?_getD, hlt', hi1]
@@ -433,7 +433,10 @@ theorem gwinN_length (g a : Nat) (xs ps : List Digest) : (gwinN g a xs ps).lengt
 abbrev cl : core.clone.Clone Digest :=
   core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone
 
-theorem cl_clone (x : Digest) : cl.clone x = ok x := rfl
+theorem cl_clone (x : Digest) : cl.clone x = ok x := arr_clone_ok x
+
+theorem cl_clone' (x : Digest) :
+    core.Array.Insts.CoreCloneClone.clone core.U8.Insts.CoreCloneClone x = ok x := arr_clone_ok x
 
 /-- The node loop of one group (arity 2): reads the group's window from
 `items` and `proof`; `valid` ends false exactly when the proof runs out. -/
@@ -503,14 +506,14 @@ theorem nodes_spec (items proof : Slice Digest) (indices : Slice Std.Usize)
                 q.2.1.val ≤ proof.val.length) ∧
               (q.2.2.2.1 = false → proof.val.length < q.2.1.val) ⦄ := by
           intro hnt
-          simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+          simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
           have hcm : ci.val + 1 ≤ Std.Usize.max := by
             have := hTB1.2.1; simp only [hsucc, hnt, if_false] at this; omega
           split
           · rename_i hcl
             have hcl' : ci.val < proof.val.length := by simpa [Slice.len] using hcl
-            step as ⟨ hb, p0, hp0 ⟩
-            simp only [core.Array.Insts.CoreCloneClone.clone, bind_tc_ok]
+            step as ⟨ p0, hb, hp0 ⟩
+            erw [cl_clone', bind_ok]
             have hwl : w.val.length < Std.Usize.max := by
               have := congrArg List.length hw5
               simp [List.length_take, gwinN_length] at this; omega
@@ -544,7 +547,7 @@ theorem nodes_spec (items proof : Slice Digest) (indices : Slice Std.Usize)
         split
         · rename_i hpe
           have hpe' : path.val < e.val := by scalar_tac
-          step as ⟨ hb, i, hi ⟩
+          step as ⟨ i, hb, hi ⟩
           step as ⟨ i1, hi1 ⟩
           have hxi : i.val = x path.val := by
             simp [hx, hi, List.getD_eq_getElem?_getD, show path.val < indices.val.length by omega]
@@ -554,13 +557,13 @@ theorem nodes_spec (items proof : Slice Digest) (indices : Slice Std.Usize)
               rw [← hiff]; refine ⟨by omega, ?_⟩
               rw [← h2, ← hxi, heq, hi1, hstart]
             step as ⟨ path2, hpath2 ⟩
-            simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+            simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
             have hti : ti < Slice.len items := by
               have := trk_lt g a node.val hg hlt' htr
               simp only [Slice.len]; scalar_tac
             simp only [hti, if_true]
-            step as ⟨ hb2, xi, hxi2 ⟩
-            simp only [core.Array.Insts.CoreCloneClone.clone, bind_tc_ok]
+            step as ⟨ xi, hb2, hxi2 ⟩
+            erw [cl_clone', bind_ok]
             have hwl : w.val.length < Std.Usize.max := by
               have := congrArg List.length hw5
               simp [List.length_take, gwinN_length] at this; omega
@@ -732,14 +735,14 @@ theorem walk_spec (items proof : Slice Digest) (carried : core.option.Option (Sl
     cases carry
     case true => simp at hcarry
     unfold tree.verify.reconstruct_parents_loop0.body
-    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
     split
     · rename_i htn
       have htn' : t.val < indices.val.length := by simpa [Slice.len] using htn
       split
       · rename_i hvt
         obtain ⟨hti, hci, hwin, hsib, hpar, hnid⟩ := hv hvt
-        step as ⟨ hb, index, hindex ⟩
+        step as ⟨ index, hb, hindex ⟩
         try simp only [Bool.false_eq_true, if_false]
         set a := is.getD t.val 0 with ha
         have hia : index.val = a := by
@@ -871,7 +874,7 @@ theorem reconstruct_parents_spec {T2 : Type}
   have hisl : is.length = indices.val.length := by simp [is]
   unfold tree.verify.reconstruct_parents
   have h2 : ¬ (2#usize : Std.Usize) = 0#usize := by decide
-  simp only [h2, if_false, core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+  simp only [h2, if_false, core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   split
   · rename_i hne
     simp only [WP.spec_ok]
@@ -896,14 +899,15 @@ theorem reconstruct_parents_spec {T2 : Type}
       have hrem0 : ¬ rem > 0#usize := by
         have : rem.val = 0 := by rw [hrem]; simpa using hw2
         scalar_tac
-      simp only [hrem0, if_false, bind_tc_ok]
+      simp only [hrem0, if_false, bind_tc_ok, bind_ok]
       step with commitloop.from_bool_spec as ⟨ i3, hi3 ⟩
       step as ⟨ vertices, hvert ⟩
       simp only [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new,
-        rust_primitives.sequence.seq_empty, bind_tc_ok]
+        rust_primitives.sequence.seq_empty, bind_tc_ok, bind_ok]
+      repeat erw [bind_ok]
       step with walk_spec items proof carried indices width rem vertices (Slice.new Std.Usize)
         (Slice.new Std.Usize) (Slice.new Digest) (Slice.new Digest) hw2 hq hlen
-        (by simp [Slice.new]) (by simp [Slice.new]) (by simp [Slice.new]) (by simp [Slice.new])
+        (by simp [Slice.new_val]) (by simp [Slice.new_val]) (by simp [Slice.new_val]) (by simp [Slice.new_val])
         as ⟨ carry1, nidx1, co1, w1, par1, ci, ti, valid, hres1, hres2 ⟩
       cases valid
       · simp only [Bool.false_eq_true, if_false, WP.spec_ok]
@@ -930,7 +934,7 @@ theorem reconstruct_parents_spec {T2 : Type}
             simp only [bne_iff_ne, ne_eq, not_not]; apply UScalar.eq_of_val_eq
             simp [Slice.len]; omega
           simp only [htin, if_false]
-          simp only [alloc.vec.Vec.is_empty, rust_primitives.sequence.seq_len, bind_tc_ok]
+          simp only [alloc.vec.Vec.is_empty, rust_primitives.sequence.seq_len, bind_tc_ok, bind_ok]
           have hpe : ¬ (Slice.len par1 = 0#usize) := by
             intro h
             have h' := congrArg UScalar.val h
@@ -939,7 +943,8 @@ theorem reconstruct_parents_spec {T2 : Type}
             rw [e1, e0] at h'; omega
           simp only [hpe, decide_false, Bool.false_eq_true, if_false]
           simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
-            rust_primitives.sequence.seq_to_slice, bind_tc_ok]
+            rust_primitives.sequence.seq_to_slice, bind_tc_ok, bind_ok]
+          repeat erw [bind_ok]
           rw [hhash w1 par1 hw1 hpar1]
           simp only [bind_tc_ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
             core.option.Option.Insts.CoreOpsTry_traitTryTOptionInfallible.branch]
@@ -947,14 +952,15 @@ theorem reconstruct_parents_spec {T2 : Type}
               proof.val.length = (sibs is).length := ⟨hq, by omega, hps⟩
           cases out with
           | none =>
-            simp only [bind_tc_ok,
+            simp only [bind_tc_ok, bind_ok,
               core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionInfallible.from_residual,
               WP.spec_ok]
             refine ⟨fun _ => trivial, fun _ _ _ => ⟨fun _ => trivial, ?_, ?_⟩⟩
             · intro v h; simp at h
             · intro v h; simp at h
           | some v =>
-            simp only [bind_tc_ok, alloc.vec.Vec.len, rust_primitives.sequence.seq_len]
+            simp only [bind_tc_ok, bind_ok, alloc.vec.Vec.len, rust_primitives.sequence.seq_len]
+            repeat erw [bind_ok]
             split
             · rename_i hvne
               simp only [WP.spec_ok]
@@ -973,7 +979,10 @@ theorem reconstruct_parents_spec {T2 : Type}
                 rw [hco1]; simpa using v.property
               simp only [alloc.vec.Vec.append, rust_primitives.sequence.seq_concat, happ,
                 _root_.dite_true, bind_tc_ok, rust_primitives.sequence.seq_empty, Bool.false_eq_true,
-                if_false]
+                if_false, bind_ok]
+              erw [uncurry_apply_pair]
+              repeat erw [bind_ok]
+              erw [uncurry_apply_pair]
               step as ⟨ i8, hi8 ⟩
               refine ⟨fun h => absurd hcond h, fun _ _ _ => ⟨fun h => by simp at h, ?_, ?_⟩⟩
               · intro v' h h'
@@ -983,7 +992,7 @@ theorem reconstruct_parents_spec {T2 : Type}
                 have : v = v' := by simpa using h
                 subst this
                 refine ⟨nidx1, i8, ?_, hnidx1, ?_⟩
-                · congr; simp [hco1]
+                · congr; apply Slice.ext; simp [hco1, Slice.from_val]
                 · rw [hi8, hvert, hi3, hi2]; simp
     · rename_i hbf
       simp only [WP.spec_ok]
