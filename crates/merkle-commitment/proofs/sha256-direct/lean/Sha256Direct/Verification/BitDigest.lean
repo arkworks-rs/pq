@@ -63,6 +63,14 @@ def β : ArkMc.Id ≃ ArkMc.Digest 256 where
   left_inv := ofBitsId_bits
   right_inv := bits_ofBitsId
 
+/-- `fipsz.bvBits` (a bit vector's bits, most significant first) is injective,
+so `rom.shaBits_fips` determines fips-180-4-lean's digest. -/
+theorem bvBits_injective {n : Nat} : Function.Injective (bvBits (n := n)) := fun x y h => by
+  apply BitVec.eq_of_getMsbD_eq
+  intro i hi
+  have := congrArg (fun l => l.getD i false) h
+  simpa [bvBits, hi] using this
+
 /-- The bits of a 32-byte digest are fips-180-4-lean's digest bits. -/
 theorem bits_digestToBytes (d : BitVec 256) :
     byteBitsOf ((digestToBytes d).map UInt8.ofBitVec) = bvBits d := by
