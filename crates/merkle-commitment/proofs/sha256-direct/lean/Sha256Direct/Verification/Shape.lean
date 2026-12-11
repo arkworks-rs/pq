@@ -61,6 +61,18 @@ theorem level_step_spec (width arity : Std.Usize) (carry : Bool) (ha : 0 < arity
 
 /-! ## placement_flags -/
 
+theorem vec_with_capacity_eq (T : Type) (c : Std.Usize) :
+    alloc.vec.Vec.with_capacity T c = @ok (alloc.vec.Vec T) (Slice.new T) := by
+  simp only [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty]
+  exact bind_ok _ _
+
+theorem vec_push_eq {T : Type} (v : alloc.vec.Vec T) (x : T)
+    (h : (v.val ++ [x]).length ≤ Usize.max) :
+    alloc.vec.Vec.push v x = @ok (alloc.vec.Vec T) (Slice.from (v.val ++ [x]) h) := by
+  unfold alloc.vec.Vec.push rust_primitives.sequence.seq_push
+  simp only [dite_eq_left_of_eq_true (eq_true h)]
+  exact bind_ok _ _
+
 theorem placement_flags_loop_spec {P : Type} (inst : core_1.placement.PlacementOracle P)
     (oracle : P) (depth : Std.Usize) (f : Nat → Bool)
     (hf : ∀ l : Std.Usize, l.val < depth.val → inst.place oracle l = ok (f l.val))
@@ -80,12 +92,9 @@ theorem placement_flags_loop_spec {P : Type} (inst : core_1.placement.PlacementO
     simp only at hlv hfl hinv
     split
     · rename_i hlt
-      rw [hf lv (by scalar_tac)]
-      simp only [bind_tc_ok, alloc.vec.Vec.push, rust_primitives.sequence.seq_push]
       have hpush : (fl.val ++ [f lv.val]).length ≤ Usize.max := by
         simp; scalar_tac
-      rw [dif_pos hpush]
-      simp only [bind_tc_ok]
+      rw [hf lv (by scalar_tac), bind_ok, vec_push_eq fl _ hpush]; erw [bind_ok]
       step as ⟨ lv2, hlv2 ⟩
       refine ⟨by scalar_tac, by simp; scalar_tac, ?_, by scalar_tac⟩
       rw [← hinv]
@@ -111,13 +120,12 @@ theorem placement_flags_spec {P : Type} (inst : core_1.placement.PlacementOracle
     core_1.placement.placement_flags inst oracle depth ⦃ r =>
       r.val = (List.range depth.val).map f ⦄ := by
   unfold core_1.placement.placement_flags
-  simp only [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new,
-    rust_primitives.sequence.seq_empty, bind_tc_ok]
+  rw [vec_with_capacity_eq]; erw [bind_ok]
   apply WP.spec_mono (placement_flags_loop_spec inst oracle depth f hf _ 0#usize
-    (by simp) (by simp [Slice.new]; scalar_tac))
+    (by simp) (by simp only [Slice.new_val]; simp; scalar_tac))
   intro r hr
   rw [hr]
-  simp [Slice.new, List.range_eq_range']
+  simp [Slice.new_val, List.range_eq_range']
 
 theorem placement_flags_hyp_minHashes (m : core_1.placement.MinHashes) (depth : Std.Usize) :
     ∀ l : Std.Usize, l.val < depth.val →
@@ -151,7 +159,7 @@ theorem arrivals_at_spec {L : Type} (carried : core.option.Option L) (completed 
   rcases carried with _ | layer
   · simp only [tree.tree.arrivals_at, arrivalsAt, core.slice.Slice.last,
       core.slice.Slice.is_empty, core.slice.Slice.len, rust_primitives.slice.slice_length,
-      bind_tc_ok]
+      bind_ok]
     split
     · rename_i h
       simp only [decide_eq_true_eq] at h
@@ -172,35 +180,55 @@ theorem arrivals_at_spec {L : Type} (carried : core.option.Option L) (completed 
 
 /-! ## layer_shape -/
 
+theorem slice_index_mut_core_eq {T : Type} (s : Slice T) (i : Std.Usize)
+    (h : i.val < s.val.length) :
+    core.Slice.Insts.CoreOpsIndexIndexMut.index_mut
+      (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT T) s i =
+      (ok (s.val[i.val], fun x => Slice.set s i x)) := by
+  have h' : (s.val)[i.val]? = some s.val[i.val] := List.getElem?_eq_getElem h
+  simp only [core.Slice.Insts.CoreOpsIndexIndexMut.index_mut,
+    core.Usize.Insts.CoreSliceIndexSliceIndexSliceT.get_unchecked_mut,
+    rust_primitives.slice.slice_index_mut, Slice.index_mut_usize, Slice.index_usize,
+    Slice.getElem?_Usize_eq, h']
+  exact bind_ok _ _
+
 theorem vec_index_mut_usize_eq {T : Type} (v : alloc.vec.Vec T) (i : Std.Usize)
     (h : i.val < v.val.length) :
     alloc.vec.Vec.Insts.CoreOpsIndexIndexMut.index_mut
       (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT T) v i =
       (ok (v.val[i.val], fun x => Slice.set v i x) : RustM (T × (T → alloc.vec.Vec T))) := by
-  simp [alloc.vec.Vec.Insts.CoreOpsIndexIndexMut.index_mut,
-    rust_primitives.sequence.seq_to_slice_mut,
-    core.Slice.Insts.CoreOpsIndexIndexMut.index_mut,
-    core.Usize.Insts.CoreSliceIndexSliceIndexSliceT.get_unchecked_mut,
-    rust_primitives.slice.slice_index_mut, Slice.index_mut_usize, Slice.index_usize, h]
+  unfold alloc.vec.Vec.Insts.CoreOpsIndexIndexMut.index_mut
+    rust_primitives.sequence.seq_to_slice_mut
+  erw [bind_ok]
+  change (do
+    let p ← core.Slice.Insts.CoreOpsIndexIndexMut.index_mut
+      (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT T) (v : Slice T) i
+    (ok (p.1, fun t1 => p.2 t1) : RustM (T × (T → alloc.vec.Vec T)))) = _
+  rw [slice_index_mut_core_eq _ _ h]
+  exact bind_ok _ _
 
 theorem from_elem_builtin_eq {T : Type} (x : T) (n : Std.Usize) :
-    alloc.vec.from_elem (BuiltinClone T) x n = ok ⟨List.replicate n.val x, by simp; scalar_tac⟩ := by
+    alloc.vec.from_elem (BuiltinClone T) x n = ok (Slice.from (List.replicate n.val x) (by simp; scalar_tac)) := by
   have hm : ∀ m, (List.replicate m x).mapM (BuiltinClone T).clone = ok (List.replicate m x) := by
     intro m
     induction m with
     | zero => rfl
     | succ m ih =>
       simp only [BuiltinClone] at ih ⊢
-      simp [List.replicate_succ, List.mapM_cons, ih]
+      simp only [List.replicate_succ, List.mapM_cons, ih, bind_tc_ok]
       rfl
   unfold alloc.vec.from_elem rust_primitives.sequence.seq_create
   by_cases h0 : n.val = 0
-  · simp [h0, Slice.new]
-  · simp only [h0, if_false, hm]
+  · simp only [h0, ite_true]
+    erw [bind_ok]
+    congr 1
+  · simp only [h0, ite_false, hm, RustM.match.ok]
     have : List.replicate (n.val - 1) x ++ [x] = List.replicate n.val x := by
       rw [← List.replicate_succ']; congr 1; omega
-    rw [this, dif_pos (by simp; scalar_tac)]
-    rfl
+    have hl : (List.replicate (n.val - 1) x ++ [x]).length ≤ Usize.max := by simp; scalar_tac
+    rw [dite_eq_left_of_eq_true (eq_true hl)]
+    erw [bind_ok]
+    congr 1; apply Slice.ext; simp only [Slice.from_val, this]
 
 namespace shape
 
@@ -288,7 +316,7 @@ theorem layer_shape_loop_spec (arities : Slice Std.Usize) (flags : Slice Bool)
     split
     · rename_i hpos
       step as ⟨ k1, hk1 ⟩
-      step as ⟨ hka, a, ha1 ⟩
+      step as ⟨ a, hka, ha1 ⟩
       have hapos : 0 < a.val := ha a (by rw [ha1]; exact List.getElem_mem _)
       step as ⟨ rem, hrem ⟩
       step as ⟨ q, hq ⟩
@@ -299,7 +327,12 @@ theorem layer_shape_loop_spec (arities : Slice Std.Usize) (flags : Slice Bool)
       have hnext := shapeNext_le w.val a.val flags.val[k1.val] hapos
       have hkk : k.val = k1.val + 1 := by scalar_tac
       rw [vec_index_mut_usize_eq s k1 hks]
-      simp only [hfl, bind_tc_ok, core.Usize.Insts.CoreConvertFromBool.from]
+      generalize hP : ((s.val[k1.val], fun x => Slice.set s k1 x) :
+        (Std.Usize × Std.Usize) × (Std.Usize × Std.Usize → alloc.vec.Vec (Std.Usize × Std.Usize))) = P
+      rcases P with ⟨t, back⟩
+      have hback := (Prod.mk.inj hP).2
+      clear hP
+      simp only [hfl, bind_ok, bind_tc_ok, core.Usize.Insts.CoreConvertFromBool.from]
       have h1 : q.val + rem.val ≤ w.val := by
         have := Nat.div_add_mod w.val a.val
         have : w.val / a.val ≤ a.val * (w.val / a.val) := Nat.le_mul_of_pos_left _ hapos
@@ -313,10 +346,13 @@ theorem layer_shape_loop_spec (arities : Slice Std.Usize) (flags : Slice Bool)
         have h2 : q.val + 1 ≤ w.val := by omega
         cases f
         all_goals
-          simp only [hr, ↓reduceIte, bind_tc_ok, decide_not, Bool.not_true, Bool.not_false,
+          simp only [hr, ↓reduceIte, bind_ok, bind_tc_ok, decide_not, Bool.not_true, Bool.not_false,
             Bool.false_eq_true, decide_true, decide_false]
           step as ⟨ v, hv ⟩
           step as ⟨ w1, hw1 ⟩
+          subst hback
+          beta_reduce
+          erw [Slice.set_val_eq]
           refine ⟨by omega, by simp [hs], ?_, by omega⟩
           rw [← hinv]
           refine hstep v w1 w rfl ?_ ?_
@@ -327,10 +363,13 @@ theorem layer_shape_loop_spec (arities : Slice Std.Usize) (flags : Slice Bool)
           omega
         cases f
         all_goals
-          simp only [hr, ↓reduceIte, bind_tc_ok, decide_not, Bool.not_true, Bool.not_false,
+          simp only [hr, ↓reduceIte, bind_ok, bind_tc_ok, decide_not, Bool.not_true, Bool.not_false,
             Bool.false_eq_true, decide_true, decide_false]
           step as ⟨ v, hv ⟩
           step as ⟨ w1, hw1 ⟩
+          subst hback
+          beta_reduce
+          erw [Slice.set_val_eq]
           refine ⟨by omega, by simp [hs], ?_, by omega⟩
           rw [← hinv]
           refine hstep v w1 w rfl ?_ ?_
@@ -357,8 +396,8 @@ theorem layer_shape_spec (arities : Slice Std.Usize) (flags : Slice Bool) (n : S
     tree.tree.layer_shape arities flags n ⦃ r =>
       r.val.map pairVal = layerShape (arities.val.map (·.val)) flags.val n.val ⦄ := by
   unfold tree.tree.layer_shape
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok,
-    from_elem_builtin_eq]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_ok]
+  rw [from_elem_builtin_eq]; erw [bind_ok]
   apply WP.spec_mono (layer_shape_loop_spec arities flags _ n arities.len
     (by simp) (by simp [hlen]) (by simp) ha)
   intro r hr
