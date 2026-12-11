@@ -131,11 +131,10 @@ We have done this for `Sha256Config::arity2` in the portable build:
   tree with no padding and no promoted items;
 - non-hiding (no salts).
 
-[`proofs/sha256-direct/lean`](proofs/sha256-direct/lean) proves, from its
-[hax](https://github.com/cryspen/hax) extraction, that commit, open and verify
-equal a pure Lean specification (verify on every input, malformed ones
-included) and that an honest commit, open, verify returns `true`. Other
-configurations follow the same steps.
+[`proofs/sha256-direct/lean`](proofs/sha256-direct/lean) proves from its
+[hax](https://github.com/cryspen/hax) extraction that commit, open and verify
+compute z-lean's (`9a3b678`) `ArkMc.commit`, `openProof` and `verify` (verify
+on every input), and the round trip from z-lean's `ArkMc.complete`.
 
 The contract is three algorithms, commit, open and check, with these
 properties:
@@ -150,9 +149,9 @@ properties:
 
 The shipped portable hash functions:
 
-- **SHA-256.** The extracted hash of the 147-byte node input is proved equal
-  to FIPS 180-4 SHA-256, as transcribed by hand into Lean and checked on the
-  standard's test vectors. The general-length hash is not covered.
+- **SHA-256.** The extracted compression and 147-byte node hash equal
+  [fips-180-4-lean](https://github.com/remix7531/fips-180-4-lean)'s
+  (`f30e5e2`) `SHS.SHA256`. The general-length hash is not covered.
 - **BLAKE3.** Not formalised: we have not identified a machine-checked
   specification to prove it against (TODO). The portable implementation already
   extracts to Lean and type-checks, so the proof can start once a target
