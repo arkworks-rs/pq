@@ -1,5 +1,6 @@
 import Sha256Direct.Extraction
-import Sha256Direct.Verification.OpenVerifySpec
+import Sha256Direct.Verification.OvSpec
+import Sha256Direct.Verification.Level
 import Sha256Direct.Verification.Cap
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc

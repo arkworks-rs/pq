@@ -1,4 +1,4 @@
-import Sha256Direct.Verification.OpenVerifySpec
+import Sha256Direct.Verification.OvSpec
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
 
