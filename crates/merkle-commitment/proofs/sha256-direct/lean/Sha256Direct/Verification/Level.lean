@@ -43,7 +43,7 @@ theorem range_next_spec (r : core.ops.range.Range Std.Usize) :
     core.Usize.Insts.CoreIterRangeStep.forward_checked, core.Usize.Insts.CoreCloneClone.clone,
     core.convert.TryFromUTInfallible.Blanket.try_from,
     core.convert.From.Blanket.from, core.num.Usize.checked_add, core.num.Usize.overflowing_add,
-    rust_primitives.arithmetic.overflowing_add_usize, bind_tc_ok]
+    rust_primitives.arithmetic.overflowing_add_usize, bind_tc_ok, bind_ok]
   have hov := UScalar.overflowing_add_eq r.start 1#usize
   rcases hp : UScalar.overflowing_add r.start 1#usize with ⟨res, ov⟩
   simp only [hp] at hov
@@ -51,9 +51,9 @@ theorem range_next_spec (r : core.ops.range.Range Std.Usize) :
   · have h : r.start.val < r.end.val := Nat.compare_eq_lt.mp hc
     have hmax : ¬ r.start.val + (1#usize).val > UScalar.max .Usize := by
       have := r.end.hBounds; simp [UScalar.max] at *; omega
-    simp only [hmax, if_false] at hov
-    simp only [h, if_true, hov.2, Bool.false_eq_true, if_false, WP.spec_ok, bind_tc_ok]
-    exact ⟨_, by simpa using hov.1, rfl⟩
+    simp only [hmax, ite_false] at hov
+    simp only [h, ite_true, hov.2, Bool.false_eq_true, ite_false, Aeneas.Std.WP.spec_ok, bind_tc_ok, bind_ok, hp]
+    simpa using hov.1
   · have h : ¬ r.start.val < r.end.val := by
       have := Nat.compare_eq_eq.mp hc; omega
     simp [h]
@@ -66,7 +66,7 @@ theorem mapM_ok_eq {T : Type} (f : T → RustM T) (hf : ∀ x, f x = ok x) (l : 
     l.mapM f = ok l := by
   induction l with
   | nil => rfl
-  | cons x xs ih => simp only [List.mapM_cons, hf, ih, bind_tc_ok]; rfl
+  | cons x xs ih => simp only [List.mapM_cons, hf, ih, bind_tc_ok, bind_ok]; rfl
 
 /-- `dest.copy_from_slice(src)` on bytes: `src`, when the lengths agree. -/
 theorem copy_from_slice_u8 (dest src : Slice Std.U8) (h : dest.val.length = src.val.length) :
@@ -74,13 +74,16 @@ theorem copy_from_slice_u8 (dest src : Slice Std.U8) (h : dest.val.length = src.
   simp only [core.slice.Slice.copy_from_slice, rust_primitives.slice.slice_clone_from_slice,
     core.U8.Insts.CoreMarkerCopy, core.U8.Insts.CoreCloneClone, core.U8.Insts.CoreCloneClone.clone]
   have hl : dest.length = src.length := by simp [Slice.length, h]
-  simp only [hl, if_true]
+  simp only [hl, ite_true]
   split
   · rename_i cloned heq
     rw [mapM_ok_eq core.U8.Insts.CoreCloneClone.clone (fun _ => rfl)] at heq
-    cases heq; rfl
-  · rename_i e heq; rw [mapM_ok_eq core.U8.Insts.CoreCloneClone.clone (fun _ => rfl)] at heq; cases heq
-  · rename_i heq; rw [mapM_ok_eq core.U8.Insts.CoreCloneClone.clone (fun _ => rfl)] at heq; cases heq
+    simp only [RustM.match.ok, MatchResult.ok.injEq] at heq
+    subst heq; simp
+  · rename_i e _ heq; rw [mapM_ok_eq core.U8.Insts.CoreCloneClone.clone (fun _ => rfl)] at heq
+    simp [RustM.match.ok] at heq
+  · rename_i heq; rw [mapM_ok_eq core.U8.Insts.CoreCloneClone.clone (fun _ => rfl)] at heq
+    simp [RustM.match.ok] at heq
 
 /-- `&mut a[st..en]` on an array: the subrange, and a write-back that splices. -/
 theorem array_index_mut_range {T : Type} {N : Std.Usize} (a : Array T N) (st en : Std.Usize)
@@ -94,11 +97,11 @@ theorem array_index_mut_range {T : Type} {N : Std.Usize} (a : Array T N) (st en 
   simp only [core.Array.Insts.CoreOpsIndexIndexMut.index_mut, core.array.Array.as_mut_slice,
     rust_primitives.slice.array_as_mut_slice, core.Slice.Insts.CoreOpsIndexIndexMut.index_mut,
     core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get_unchecked_mut,
-    rust_primitives.slice.slice_slice_mut, Slice.subslice, bind_tc_ok,
+    rust_primitives.slice.slice_slice_mut, Slice.subslice, bind_tc_ok, bind_ok,
     Array.to_slice_mut]
   have : st.val ≤ en.val ∧ en.val ≤ (Array.to_slice a).length := by
     simp [Array.to_slice, Slice.length]; omega
-  simp only [this, and_self, if_true, bind_tc_ok, WP.spec_ok, uncurry_apply_pair]
+  simp only [this, and_self, ite_true, bind_tc_ok, bind_ok, Aeneas.Std.WP.spec_ok, uncurry_apply_pair]
   refine ⟨by simp [Array.to_slice, List.slice], fun t => ?_⟩
   simp [Array.to_slice, Array.from_slice]
 
@@ -114,11 +117,11 @@ theorem array_index_mut_rangeTo {T : Type} {N : Std.Usize} (a : Array T N) (en :
   simp only [core.Array.Insts.CoreOpsIndexIndexMut.index_mut, core.array.Array.as_mut_slice,
     rust_primitives.slice.array_as_mut_slice, core.Slice.Insts.CoreOpsIndexIndexMut.index_mut,
     core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get_unchecked_mut,
-    rust_primitives.slice.slice_slice_mut, Slice.subslice, bind_tc_ok,
+    rust_primitives.slice.slice_slice_mut, Slice.subslice, bind_tc_ok, bind_ok,
     Array.to_slice_mut]
   have : (0#usize).val ≤ en.val ∧ en.val ≤ (Array.to_slice a).length := by
     simp [Array.to_slice, Slice.length]; omega
-  simp only [this, and_self, if_true, bind_tc_ok, WP.spec_ok, uncurry_apply_pair]
+  simp only [this, and_self, ite_true, bind_tc_ok, bind_ok, Aeneas.Std.WP.spec_ok, uncurry_apply_pair]
   refine ⟨by simp [Array.to_slice, List.slice], fun t => ?_⟩
   simp [Array.to_slice, Array.from_slice]
 
@@ -128,29 +131,25 @@ theorem range_next_lt (r : core.ops.range.Range Std.Usize) (h : r.start.val < r.
       core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
         core.Usize.Insts.CoreIterRangeStep r = ok (core.option.Option.Some r.start, { r with start := s }) := by
   have := range_next_spec r
-  simp only [h, if_true] at this
+  simp only [h, ite_true] at this
   revert this
   generalize core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
         core.Usize.Insts.CoreIterRangeStep r = m
   intro hm
-  cases m with
-  | ok p => simp only [WP.spec_ok] at hm; obtain ⟨s, hs, rfl⟩ := hm; exact ⟨s, hs, rfl⟩
-  | fail e => simp [WP.spec_fail] at hm
-  | div => simp [WP.spec_div] at hm
+  obtain ⟨p, rfl, s, hs, rfl⟩ := WP.spec_imp_exists hm
+  exact ⟨s, hs, rfl⟩
 
 theorem range_next_ge (r : core.ops.range.Range Std.Usize) (h : ¬ r.start.val < r.end.val) :
     core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
         core.Usize.Insts.CoreIterRangeStep r = ok (core.option.Option.None, r) := by
   have := range_next_spec r
-  simp only [h, if_false] at this
+  simp only [h, ite_false] at this
   revert this
   generalize core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
         core.Usize.Insts.CoreIterRangeStep r = m
   intro hm
-  cases m with
-  | ok p => simp only [WP.spec_ok] at hm; rw [hm]
-  | fail e => simp [WP.spec_fail] at hm
-  | div => simp [WP.spec_div] at hm
+  obtain ⟨p, rfl, rfl⟩ := WP.spec_imp_exists hm
+  rfl
 
 /-- Children digests laid end to end. -/
 def flat (cs : List Digest) : List Std.U8 := cs.flatMap (·.val)
@@ -164,10 +163,8 @@ theorem flat_append (a b : List Digest) : flat (a ++ b) = flat a ++ flat b := by
   | cons c cs ih => simp [flat] at *; omega
 
 theorem eq_ok_of_spec {α : Type} {m : RustM α} {x : α} (h : m ⦃ r => r = x ⦄) : m = ok x := by
-  cases m with
-  | ok y => simp only [WP.spec_ok] at h; rw [h]
-  | fail e => simp [WP.spec_fail] at h
-  | div => simp [WP.spec_div] at h
+  obtain ⟨y, rfl, rfl⟩ := WP.spec_imp_exists h
+  rfl
 
 theorem SEPARATOR_LEN_eq : hashers.sha256_byte_layout.SEPARATOR_LEN = ok 83#usize := by
   apply eq_ok_of_spec
@@ -199,7 +196,7 @@ theorem splice_step (slot0 F c : List Std.U8) (k : Nat) (hF : F.length = 32 * k)
 @[step]
 theorem copy_from_slice_u8_spec (dest src : Slice Std.U8) (h : dest.val.length = src.val.length) :
     core.slice.Slice.copy_from_slice core.U8.Insts.CoreMarkerCopy dest src ⦃ r => r = src ⦄ := by
-  rw [copy_from_slice_u8 dest src h, WP.spec_ok]
+  rw [copy_from_slice_u8 dest src h, Aeneas.Std.WP.spec_ok]
 
 /-- The `write_children` loop from child `k` on, given that children `0..k`
 are already in place. -/
@@ -224,13 +221,13 @@ theorem write_children_loop_spec {ENCODED : Std.Usize} (children : Slice Digest)
     unfold hashers.sha256_byte_layout.write_children_loop.body
     by_cases hlt : st.val < en.val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := en } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair, SEPARATOR_LEN_eq,
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair, SEPARATOR_LEN_eq,
         hashers.sha256_byte_layout.DIGEST_LEN]
       step as ⟨ i, hi ⟩
       step as ⟨ at', hat ⟩
       step as ⟨ i2, hi2 ⟩
       step with array_index_mut_range as ⟨ s, back, hs, hback ⟩
-      step as ⟨ hc1, c, hc ⟩
+      step as ⟨ c, hc1, hc ⟩
       step as ⟨ s1, hs1 ⟩
       step as ⟨ s2, hs2 ⟩
       · rw [hs1]
@@ -247,7 +244,7 @@ theorem write_children_loop_spec {ENCODED : Std.Usize} (children : Slice Digest)
         rw [hst', List.take_succ_eq_append_getElem hc1, flat_append, ← hc]
         simp [flat, Array.to_slice]
     · rw [range_next_ge _ hlt]
-      simp only [bind_tc_ok, uncurry_apply_pair, WP.spec_ok]
+      simp only [bind_tc_ok, bind_ok, uncurry_apply_pair, Aeneas.Std.WP.spec_ok]
       have : st.val = en.val := by omega
       rw [hsl, this, hl, List.take_of_length_le (le_refl _)]
   · exact ⟨rfl, hk, hslot⟩
@@ -256,7 +253,7 @@ theorem write_children_loop_spec {ENCODED : Std.Usize} (children : Slice Digest)
 @[step]
 theorem min_usize_spec (a b : Std.Usize) :
     core.cmp.min core.Usize.Insts.CoreCmpOrd a b ⦃ r => r.val = min a.val b.val ⦄ := by
-  simp only [core.cmp.min, core.Usize.Insts.CoreCmpOrd, core.mkUOrd, bind_tc_ok]
+  simp only [core.cmp.min, core.Usize.Insts.CoreCmpOrd, core.mkUOrd, bind_tc_ok, bind_ok]
   rcases hc : compare a.val b.val
   · simp [Nat.compare_eq_lt.mp hc |>.le]
   · simp [Nat.compare_eq_eq.mp hc]
@@ -277,9 +274,9 @@ theorem slice_index_range_spec {T : Type} (s : Slice T) (st en : Std.Usize)
   simp only [core.Slice.Insts.CoreOpsIndexIndex.index,
     core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get,
     rust_primitives.slice.slice_length, rust_primitives.slice.slice_slice, Slice.subslice,
-    h1', h2', if_true, bind_tc_ok]
+    h1', h2', ite_true, bind_tc_ok, bind_ok]
   have : st.val ≤ en.val ∧ en.val ≤ s.length := ⟨h1, by simpa [Slice.length] using h2⟩
-  simp only [this, and_self, if_true, bind_tc_ok, WP.spec_ok, List.slice]
+  simp only [this, and_self, ite_true, bind_tc_ok, bind_ok, Aeneas.Std.WP.spec_ok, List.slice, Slice.from_val]
 
 /-- The children of vertex `v` at arity `a`: arrivals `a·v .. min(a·v + a, n)`. -/
 def vertexChildren (xs : List Digest) (a v : Nat) : List Digest := (xs.drop (v * a)).take a
@@ -305,7 +302,7 @@ theorem write_children_spec {ENCODED : Std.Usize} (slot : Array Std.U8 ENCODED)
       r.val = slot.val.take 83 ++ flat children.val ++
         slot.val.drop (83 + 32 * children.val.length) ⦄ := by
   unfold hashers.sha256_byte_layout.write_children
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   apply write_children_loop_spec children slot _ (by simp [Slice.len]) hlen 0#usize slot
     (by simp) (by simp)
 
@@ -331,7 +328,7 @@ theorem hash_layer_vertex_spec {ARITY ENCODED : Std.Usize}
       (ARITY := ARITY) (ENCODED := ENCODED) (input, sep) v ⦃ r =>
       r.val = vertexInput sb.val input.val ARITY.val v.val ⦄ := by
   unfold hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnTupleUsizeArrayU8ENCODED.call
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, SEPARATOR_LEN_eq]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok, SEPARATOR_LEN_eq]
   step as ⟨ start, hstart' ⟩
   step as ⟨ e, he ⟩
   step as ⟨ m, hm ⟩
@@ -360,7 +357,7 @@ theorem hash_layer_vertex_spec {ARITY ENCODED : Std.Usize}
         sb.val ++ List.replicate (ENCODED.val - 83) 0#u8 := by
       have := setSlice_append [] (List.replicate ENCODED.val 0#u8) sb.val (by simp; omega)
       simpa [hsb] using this
-    simp only [Array.to_slice, Array.repeat_val, hb, vertexInput, ← hk]
+    simp only [Array.to_slice, Slice.from_val, Array.repeat_val, hb, vertexInput, ← hk]
     rw [List.take_left' hsb, List.drop_append, List.drop_replicate,
       List.drop_of_length_le (by omega), hsb]
     simp only [List.nil_append]
@@ -386,9 +383,37 @@ open ark_hashers.sha256.fips_180_4
 @[step] theorem u32_wrapping_add_spec (x y : Std.U32) :
     core.num.U32.wrapping_add x y ⦃ r => r = Aeneas.Std.U32.wrapping_add x y ⦄ := by
   simp [core.num.U32.wrapping_add, rust_primitives.arithmetic.wrapping_add_u32]
+theorem rotr_xor_aux (x : BitVec 32) (m : Nat) (hm : m < 32) :
+    (x >>> m) ^^^ (x <<< (32 - m)) = x.rotateRight m := by
+  rw [BitVec.rotateRight_def, Nat.mod_eq_of_lt hm]
+  ext i hi
+  simp only [BitVec.getElem_xor, BitVec.getElem_or, BitVec.getElem_ushiftRight,
+    BitVec.getElem_shiftLeft]
+  by_cases h : i < 32 - m
+  · simp [h]
+  · simp [h, BitVec.getLsbD_of_ge x (m + i) (by omega)]
+
 @[step] theorem u32_rotate_right_spec (x n : Std.U32) :
     core.num.U32.rotate_right x n ⦃ r => r = UScalar.rotate_right x n ⦄ := by
-  simp [core.num.U32.rotate_right, rust_primitives.arithmetic.rotate_right_u32]
+  unfold core.num.U32.rotate_right
+  step as ⟨m, hm⟩
+  split
+  · rename_i h0
+    rw [Aeneas.Std.WP.spec_ok]
+    apply (UScalar.eq_equiv_bv_eq _ _).mpr
+    have : n.val % 32 = 0 := by rw [← hm, h0]; rfl
+    simp only [UScalar.rotate_right]
+    rw [← BitVec.rotateRight_mod_eq_rotateRight]
+    simp [this, BitVec.rotateRight, BitVec.rotateRightAux]
+  · step as ⟨a, ha, hab⟩
+    step as ⟨b, hb⟩
+    step as ⟨c, hc, hcb⟩
+    apply (UScalar.eq_equiv_bv_eq _ _).mpr
+    simp only [UScalar.bv_xor, hab, hcb, UScalar.rotate_right]
+    rw [← BitVec.rotateRight_mod_eq_rotateRight]
+    have hbv : (b.val : Nat) = 32 - m.val := hb
+    rw [hbv, show n.val % UScalarTy.U32.numBits = m.val from hm.symm]
+    exact rotr_xor_aux _ _ (by omega)
 
 theorem compress_block_loop0_ok (block : Array Std.U8 64#usize) (k : Std.Usize) (hk : k.val ≤ 16)
     (sched : Array Std.U32 64#usize) :
@@ -403,7 +428,7 @@ theorem compress_block_loop0_ok (block : Array Std.U8 64#usize) (k : Std.Usize) 
     unfold compress_block_loop0.body
     by_cases hlt : st.val < (16#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 16#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       step*
     · rw [range_next_ge _ hlt]
       simp
@@ -422,7 +447,7 @@ theorem compress_block_loop1_ok (k : Std.Usize) (hk : 16 ≤ k.val ∧ k.val ≤
     unfold compress_block_loop1.body
     by_cases hlt : st.val < (64#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 64#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       step*
     · rw [range_next_ge _ hlt]
       simp
@@ -441,7 +466,7 @@ theorem compress_block_loop2_ok (k : Std.Usize) (hk : k.val ≤ 64)
     unfold compress_block_loop2.body
     by_cases hlt : st.val < (64#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 64#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       step*
     · rw [range_next_ge _ hlt]
       simp
@@ -460,7 +485,7 @@ theorem compress_block_loop3_ok (k : Std.Usize) (hk : k.val ≤ 8)
     unfold compress_block_loop3.body
     by_cases hlt : st.val < (8#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 8#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       step*
     · rw [range_next_ge _ hlt]
       simp
@@ -491,10 +516,10 @@ theorem array_index_rangeTo_spec {T : Type} {N : Std.Usize} (a : Array T N) (en 
     rust_primitives.slice.array_as_slice, core.Slice.Insts.CoreOpsIndexIndex.index,
     core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get,
     rust_primitives.slice.slice_length, rust_primitives.slice.slice_slice, Slice.subslice,
-    h', if_true, bind_tc_ok]
+    h', ite_true, bind_tc_ok, bind_ok]
   have : (0#usize).val ≤ en.val ∧ en.val ≤ (Array.to_slice a).length := by
     simp [Array.to_slice, Slice.length]; omega
-  simp only [this, and_self, if_true, bind_tc_ok, WP.spec_ok, List.slice]
+  simp only [this, and_self, ite_true, bind_tc_ok, bind_ok, Aeneas.Std.WP.spec_ok, List.slice, Slice.from_val]
   simp [Array.to_slice]
 
 /-- `&s[st..]` on a slice. -/
@@ -510,10 +535,10 @@ theorem slice_index_rangeFrom_spec {T : Type} (s : Slice T) (st : Std.Usize)
   simp only [core.Slice.Insts.CoreOpsIndexIndex.index,
     core.ops.range.RangeFromUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get,
     rust_primitives.slice.slice_length, rust_primitives.slice.slice_slice, Slice.subslice,
-    h', if_true, bind_tc_ok]
+    h', ite_true, bind_tc_ok, bind_ok]
   have : st.val ≤ (Slice.len s).val ∧ (Slice.len s).val ≤ s.length := by
     simp [Slice.len, Slice.length]; omega
-  simp only [this, and_self, if_true, bind_tc_ok, WP.spec_ok, List.slice]
+  simp only [this, and_self, ite_true, bind_tc_ok, bind_ok, Aeneas.Std.WP.spec_ok, List.slice, Slice.from_val]
   simp [Slice.len]
 
 /-- `&mut a[st..]` on an array. -/
@@ -529,11 +554,11 @@ theorem array_index_mut_rangeFrom {T : Type} {N : Std.Usize} (a : Array T N) (st
     rust_primitives.slice.array_as_mut_slice, core.Slice.Insts.CoreOpsIndexIndexMut.index_mut,
     core.ops.range.RangeFromUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get_unchecked_mut,
     rust_primitives.slice.slice_length,
-    rust_primitives.slice.slice_slice_mut, Slice.subslice, bind_tc_ok, Array.to_slice_mut]
+    rust_primitives.slice.slice_slice_mut, Slice.subslice, bind_tc_ok, bind_ok, Array.to_slice_mut]
   have : st.val ≤ (Slice.len (Array.to_slice a)).val ∧
       (Slice.len (Array.to_slice a)).val ≤ (Array.to_slice a).length := by
     simp [Array.to_slice, Slice.length, Slice.len]; omega
-  simp only [this, and_self, if_true, bind_tc_ok, WP.spec_ok, uncurry_apply_pair]
+  simp only [this, and_self, ite_true, bind_tc_ok, bind_ok, Aeneas.Std.WP.spec_ok, uncurry_apply_pair]
   refine ⟨by simp [Array.to_slice, List.slice, Slice.len], fun t => ?_⟩
   simp [Array.to_slice, Array.from_slice]
 
@@ -547,10 +572,10 @@ theorem slice_index_mut_range {T : Type} (s : Slice T) (st en : Std.Usize)
       ∀ t : Slice T, (p.2 t).val = s.val.setSlice! st.val t.val ⦄ := by
   simp only [core.Slice.Insts.CoreOpsIndexIndexMut.index_mut,
     core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get_unchecked_mut,
-    rust_primitives.slice.slice_slice_mut, Slice.subslice, bind_tc_ok]
+    rust_primitives.slice.slice_slice_mut, Slice.subslice, bind_tc_ok, bind_ok]
   have : st.val ≤ en.val ∧ en.val ≤ s.length := by simp [Slice.length]; omega
-  simp only [this, and_self, if_true, bind_tc_ok, WP.spec_ok, uncurry_apply_pair]
-  exact ⟨by simp [List.slice], fun t => trivial⟩
+  simp only [this, and_self, ite_true, bind_tc_ok, bind_ok, Aeneas.Std.WP.spec_ok, uncurry_apply_pair]
+  exact ⟨by simp [List.slice], fun t => by simp⟩
 
 /-! ### The rest of single-input SHA-256 never panics -/
 
@@ -569,7 +594,7 @@ theorem compress_whole_blocks_loop_ok (input : Slice Std.U8) (n : Std.Usize)
     unfold compress_whole_blocks_loop.body
     by_cases hlt : st.val < n.val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := n } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair, MESSAGE_BLOCK_BYTES]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair, MESSAGE_BLOCK_BYTES]
       step as ⟨ s, back, hs, hback ⟩
       step as ⟨ i, hi ⟩
       step as ⟨ i1, hi1 ⟩
@@ -588,7 +613,7 @@ theorem compress_whole_blocks_ok (state : Array Std.U32 8#usize) (input : Slice 
     (first : Std.Usize) (h : first.val ≤ input.val.length / 64) :
     compress_whole_blocks state input first ⦃ _ => True ⦄ := by
   unfold compress_whole_blocks
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok,
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok,
     MESSAGE_BLOCK_BYTES]
   step as ⟨ n, hn ⟩
   have : input.len.val = input.val.length := by simp [Slice.len]
@@ -597,7 +622,7 @@ theorem compress_whole_blocks_ok (state : Array Std.U32 8#usize) (input : Slice 
 theorem after_whole_blocks_spec (input : Slice Std.U8) :
     after_whole_blocks input ⦃ r => r.val = input.val.drop (input.val.length / 64 * 64) ⦄ := by
   unfold after_whole_blocks
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok,
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok,
     MESSAGE_BLOCK_BYTES]
   step as ⟨ a, ha ⟩
   step as ⟨ b, hb ⟩
@@ -608,7 +633,7 @@ theorem final_block_ok (tail : Slice Std.U8) (mb : Std.Usize) (ht : tail.val.len
     (hmb : mb.val * 8 < 2 ^ 64) :
     final_block tail mb ⦃ _ => True ⦄ := by
   unfold final_block
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   have hl : tail.len.val = tail.val.length := by simp [Slice.len]
   step as ⟨ _ ⟩
   step with array_index_mut_rangeTo as ⟨ s, back, hs, hback ⟩
@@ -622,7 +647,6 @@ theorem final_block_ok (tail : Slice Std.U8) (mb : Std.Usize) (ht : tail.val.len
   step as ⟨ a, ha ⟩
   step as ⟨ s3, hs3 ⟩
   step as ⟨ s4, hs4 ⟩
-  · rw [hs2, hs3]; simp [Array.to_slice]
 
 theorem digest_loop_ok (hv : Array Std.U32 8#usize) (k : Std.Usize) (hk : k.val ≤ 8)
     (d : Array Std.U8 32#usize) :
@@ -637,7 +661,7 @@ theorem digest_loop_ok (hv : Array Std.U32 8#usize) (k : Std.Usize) (hk : k.val 
     unfold digest_bytes_from_hash_value_loop.body
     by_cases hlt : st.val < (8#usize).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := 8#usize } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       have h8 : (8#usize).val = 8 := rfl
       step as ⟨ i, hi ⟩
       step as ⟨ i1, hi1 ⟩
@@ -664,8 +688,8 @@ theorem slice_eq_array_true {N : Std.Usize} (s : Slice Std.U8) (a : Array Std.U8
   unfold core.Slice.Insts.CoreCmpPartialEqArray.eq
   have hlen : Slice.len s = N := by
     apply UScalar.eq_of_val_eq; simp [Slice.len, h]
-  simp only [rust_primitives.slice.slice_length, bind_tc_ok, hlen, bne_self_eq_false,
-    Bool.false_eq_true, if_false]
+  simp only [rust_primitives.slice.slice_length, bind_tc_ok, bind_ok, hlen, bne_self_eq_false,
+    Bool.false_eq_true, ite_false]
   unfold core.Slice.Insts.CoreCmpPartialEqArray.eq_loop
   apply loop.spec_decr_nat
     (fun p : core.ops.range.Range Std.Usize × Bool => p.1.end.val - p.1.start.val)
@@ -676,14 +700,14 @@ theorem slice_eq_array_true {N : Std.Usize} (s : Slice Std.U8) (a : Array Std.U8
     unfold core.Slice.Insts.CoreCmpPartialEqArray.eq_loop.body
     by_cases hlt : st.val < N.val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := N } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair, if_true,
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair, ite_true,
         rust_primitives.slice.slice_index, rust_primitives.slice.array_index]
-      step as ⟨ hx1, x, hx ⟩
-      step as ⟨ hy1, y, hy ⟩
+      step as ⟨ x, hx1, hx ⟩
+      step as ⟨ y, hy1, hy ⟩
       have hxy : x = y := by
         rw [hx, hy]; simp [Array.to_slice, h]
-      simp only [core.U8.Insts.CoreCmpPartialEqU8, hxy, beq_self_eq_true, if_true, bind_tc_ok,
-        WP.spec_ok]
+      simp only [core.U8.Insts.CoreCmpPartialEqU8, hxy, beq_self_eq_true, ite_true, bind_tc_ok, bind_ok,
+        Aeneas.Std.WP.spec_ok]
       simp only at hst'
       exact ⟨trivial, trivial, by omega⟩
     · rw [range_next_ge _ hlt]
@@ -738,10 +762,10 @@ theorem compress_many_spec {Self : Type} {E D : Std.Usize}
     ark_hashers.batch_compression.BatchCompression.compress_many.default inst self inputs outputs
       ⦃ r => r.val = (List.range inputs.val.length).map G ⦄ := by
   unfold ark_hashers.batch_compression.BatchCompression.compress_many.default
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   have hlen : Slice.len inputs = Slice.len outputs := by
     apply UScalar.eq_of_val_eq; simp [Slice.len, hl]
-  simp only [hlen, massert, if_true, bind_tc_ok, decide_true]
+  simp only [hlen, massert, ite_true, bind_tc_ok, bind_ok, decide_true]
   unfold ark_hashers.batch_compression.BatchCompression.compress_many.default_loop
   have hL : (Slice.len outputs).val = inputs.val.length := by simp [Slice.len, hl]
   apply loop.spec_decr_nat
@@ -754,9 +778,9 @@ theorem compress_many_spec {Self : Type} {E D : Std.Usize}
     unfold ark_hashers.batch_compression.BatchCompression.compress_many.default_loop.body
     by_cases hlt : st.val < (Slice.len outputs).val
     · obtain ⟨st', hst', hnext⟩ := range_next_lt { start := st, «end» := Slice.len outputs } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
-      step as ⟨ hx1, x, hx ⟩
-      simp only [hx, hG _ hx1, bind_tc_ok]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
+      step as ⟨ x, hx1, hx ⟩
+      simp only [hx, hG _ hx1, bind_tc_ok, bind_ok]
       have hosl : os.val.length = inputs.val.length := by simp [hos, hl]; omega
       step as ⟨ o, hol, ho ⟩
       · simp only at hst'
@@ -770,7 +794,7 @@ theorem compress_many_spec {Self : Type} {E D : Std.Usize}
         rw [this, hst', List.range_succ, List.map_append, List.drop_drop]
         simp [Nat.add_comm]
     · rw [range_next_ge _ hlt]
-      simp only [bind_tc_ok, uncurry_apply_pair, WP.spec_ok]
+      simp only [bind_tc_ok, bind_ok, uncurry_apply_pair, Aeneas.Std.WP.spec_ok]
       have : st.val = inputs.val.length := by omega
       rw [hos, this, hl, List.drop_of_length_le (le_refl _), List.append_nil]
   · refine ⟨rfl, by simp, by simp⟩
@@ -799,10 +823,10 @@ theorem staged_inner_spec {T4 : Type} {S E : Std.Usize}
     unfold hashers.staging.staged_loop0_loop0.body
     by_cases hlt : k.val < n.val
     · obtain ⟨k', hk', hnext⟩ := range_next_lt { start := k, «end» := n } hlt
-      simp only [hnext, bind_tc_ok, uncurry_apply_pair]
+      simp only [hnext, bind_tc_ok, bind_ok, uncurry_apply_pair]
       step as ⟨ i, hi ⟩
       step as ⟨ i1, hi1 ⟩
-      simp only [hcall i1 (by simp at hi; omega) (by simp at hi; omega), bind_tc_ok]
+      simp only [hcall i1 (by simp at hi; omega) (by simp at hi; omega), bind_tc_ok, bind_ok]
       have hsl : stg.val.length = S.val := by simp
       step as ⟨ a1, ha1 ⟩
       simp only at hk'
@@ -817,7 +841,7 @@ theorem staged_inner_spec {T4 : Type} {S E : Std.Usize}
       simp only [hi1, hi, List.map_cons, List.map_nil, List.append_assoc, List.cons_append,
         List.nil_append, Nat.zero_add]
     · rw [range_next_ge _ hlt]
-      simp only [bind_tc_ok, uncurry_apply_pair, WP.spec_ok]
+      simp only [bind_tc_ok, bind_ok, uncurry_apply_pair, Aeneas.Std.WP.spec_ok]
       have : k.val = n.val := by omega
       rw [hstg, this]
   · refine ⟨rfl, by simp, by simp⟩
@@ -844,7 +868,7 @@ theorem staged_spec {H T4 : Type} (S : Std.Usize) (hS : 0 < S.val) {E D : Std.Us
     simp only at hst ho1 ⊢
     unfold hashers.staging.staged_loop0.body
     have hlo : o1.val.length = out.val.length := by simp [ho1]; omega
-    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
     have hlen : (Slice.len o1).val = out.val.length := by simp [Slice.len, hlo]
     split
     · rename_i hlt
@@ -887,7 +911,7 @@ theorem staged_spec {H T4 : Type} (S : Std.Usize) (hS : 0 < S.val) {E D : Std.Us
       simp only [List.append_assoc]
       congr 2
     · rename_i hge
-      simp only [WP.spec_ok]
+      simp only [Aeneas.Std.WP.spec_ok]
       have : st.val = out.val.length := by
         have : ¬ st.val < out.val.length := by scalar_tac
         omega
@@ -905,7 +929,7 @@ theorem from_fn_go_prefix {T1 : Type} {ENCODED : Std.Usize}
   induction n with
   | zero => simp [rust_primitives.slice.array_from_fn_go]
   | succ k ih =>
-    simp only [rust_primitives.slice.array_from_fn_go, ih (by omega) (by omega), bind_tc_ok,
+    simp only [rust_primitives.slice.array_from_fn_go, ih (by omega) (by omega), bind_tc_ok, bind_ok,
       hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8,
       hashers.sha256_byte_layout.hash_all.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU8.call_mut]
     have hk : (⟨BitVec.ofNat _ k⟩ : Std.Usize).val = k := by
@@ -915,7 +939,7 @@ theorem from_fn_go_prefix {T1 : Type} {ENCODED : Std.Usize}
       rcases this with h | h <;> simp [UScalarTy.numBits, h] <;> omega
     have hlt : k < lb.val.length := by omega
     simp only [Slice.index_usize, Slice.getElem?_Usize_eq, hk, List.getElem?_eq_getElem hlt,
-      bind_tc_ok, List.take_succ_eq_append_getElem hlt]
+      bind_tc_ok, bind_ok, List.take_succ_eq_append_getElem hlt]
 
 theorem from_fn_prefix {T1 : Type} {ENCODED : Std.Usize}
     (inst : core.ops.function.Fn T1 Std.Usize (Array Std.U8 ENCODED)) (lb : Slice Std.U8)
@@ -926,13 +950,13 @@ theorem from_fn_prefix {T1 : Type} {ENCODED : Std.Usize}
   simp only [core.array.from_fn, rust_primitives.slice.array_from_fn]
   have h64 : (64#usize).val = 64 := rfl
   have hgo := from_fn_go_prefix inst lb (64#usize).val (by rw [h64]; exact hn) (by rw [h64])
-  rw [hgo, bind_tc_ok]
-  have : (lb.val.take 64).length = 64 := by simp; omega
-  simp only [h64, this, _root_.dite_true, WP.spec_ok]
+  rw [hgo]; erw [bind_ok]
+  have : (lb.val.take (64#usize).val).length = (64#usize).val := by simp; omega
+  rw [dif_pos this, Aeneas.Std.WP.spec_ok, Array.from_val, h64]
 
 /-- The first 64 bytes of `l`, padded with zeros if `l` is shorter. -/
 def prefixOf (l : List Std.U8) : Array Std.U8 64#usize :=
-  ⟨(l ++ List.replicate 64 0#u8).take 64, by simp⟩
+  Array.from ((l ++ List.replicate 64 0#u8).take 64) (by simp)
 
 /-- The extracted single-input SHA-256 as a pure function of an `n`-byte
 array: `Sha256SharedPrefix::new(a[..64]).compress(a)`, the one-shot path that
@@ -943,14 +967,14 @@ def sha256Shared (n : Std.Usize) (a : Array Std.U8 n) : Digest :=
   match (do
       let ssp ← ark_hashers.sha256.Sha256SharedPrefix.new n (prefixOf a.val)
       ark_hashers.sha256.Sha256SharedPrefix.Insts.Ark_hashersBatch_compressionBatchCompressionINPUT_BYTES32.compress
-        ssp a) with
-  | ok d => d
+        ssp a).match with
+  | .ok d => d
   | _ => Array.repeat 32#usize 0#u8
 
 /-- `sha256Shared` on a byte list (of any length that fits a `usize`). -/
 def sha256Bytes (l : List Std.U8) : Digest :=
   if h : l.length < 2 ^ UScalarTy.Usize.numBits then
-    sha256Shared (UScalar.ofNatCore l.length h) ⟨l, by simp [UScalar.ofNatCore_val_eq]⟩
+    sha256Shared (UScalar.ofNatCore l.length h) (Array.from l (by simp [UScalar.ofNatCore_val_eq]))
   else Array.repeat 32#usize 0#u8
 
 theorem sha256Bytes_val {n : Std.Usize} (a : Array Std.U8 n) :
@@ -964,16 +988,13 @@ theorem sha256Bytes_val {n : Std.Usize} (a : Array Std.U8 n) :
       sha256Shared m b = sha256Shared n a := by
     intro m hmn b hb
     subst hmn
-    have : b = a := Subtype.ext hb
+    have : b = a := Aeneas.Std.Array.ext _ _ hb
     rw [this]
-  exact key _ hm _ rfl
+  exact key _ hm _ (by simp)
 
 theorem exists_of_spec {α : Type} {m : RustM α} {P : α → Prop} (h : m ⦃ r => P r ⦄) :
     ∃ x, m = ok x ∧ P x := by
-  cases m with
-  | ok y => exact ⟨y, rfl, by simpa [WP.spec_ok] using h⟩
-  | fail e => simp [WP.spec_fail] at h
-  | div => simp [WP.spec_div] at h
+  exact WP.spec_imp_exists h
 
 /-- `Sha256SharedPrefix::compress` with the prefix state of `a`'s own first
 block returns `sha256Shared n a`. -/
@@ -985,13 +1006,24 @@ theorem shared_compress_eq {n : Std.Usize} (a : Array Std.U8 n) (h64 : 64 ≤ n.
       ssp a = ok (sha256Shared n a) := by
   have hp : ssp.prefix = prefixOf a.val := by
     have := shared_new_ok n (prefixOf a.val)
-    rw [hssp, WP.spec_ok] at this; exact this
+    rw [hssp, Aeneas.Std.WP.spec_ok] at this; exact this
   have hpre : a.val.take 64 = ssp.prefix.val := by
     rw [hp, prefixOf]
     have : a.val.length = n.val := by simp
     simp [List.take_append_of_le_length (by omega : 64 ≤ a.val.length)]
   obtain ⟨d, hd, -⟩ := exists_of_spec (shared_compress_ok ssp a h64 h55 hpre h8)
-  rw [hd, sha256Shared, hssp, bind_tc_ok, hd]
+  have hc : (do
+      let ssp ← ark_hashers.sha256.Sha256SharedPrefix.new n (prefixOf a.val)
+      ark_hashers.sha256.Sha256SharedPrefix.Insts.Ark_hashersBatch_compressionBatchCompressionINPUT_BYTES32.compress
+        ssp a) = ok d := by rw [hssp, bind_ok, hd]
+  rw [hd, sha256Shared]
+  split
+  · rename_i d' heq
+    have h2 : MatchResult.ok d = MatchResult.ok d' :=
+      ((congrArg RustM.match hc).trans RustM.match.ok).symm.trans heq
+    cases h2; rfl
+  · rename_i hne
+    exact (hne d ((congrArg RustM.match hc).trans RustM.match.ok)).elim
 
 end ark_mc.level_spec
 
@@ -1054,21 +1086,21 @@ theorem hash_all_hashes : HashAllSpec sha256Bytes := by
   have hp' : p.val = sep.buf.val.take 64 := by
     rw [hp, hlb, List.take_take]; rfl
   obtain ⟨ssp, hssp, -⟩ := exists_of_spec (shared_new_ok ENCODED p)
-  rw [hssp, bind_tc_ok]
+  rw [hssp]; erw [bind_ok]
   have hG : ∀ j, j < out.val.length →
       ark_hashers.sha256.Sha256SharedPrefix.Insts.Ark_hashersBatch_compressionBatchCompressionINPUT_BYTES32.compress
         ssp (enc j) = ok (sha256Bytes (enc j).val) := by
     intro j hj
     have hpj : p = prefixOf (enc j).val := by
-      apply Subtype.ext
-      rw [hp', prefixOf]
+      apply Aeneas.Std.Array.ext
+      rw [hp', prefixOf, Array.from_val]
       have : (enc j).val.length = ENCODED.val := by simp
       simp only [List.take_append_of_le_length (by omega : 64 ≤ (enc j).val.length)]
       exact (hpre j hj).symm
     rw [sha256Bytes_val]
     exact shared_compress_eq (enc j) h64 h55 h8 ssp (hpj ▸ hssp)
   unfold hashers.staging.hash_staged
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   split
   · exact staged_spec 4#usize (by simp) _ rfl inst ssp out encode enc _
       (by simp at *; omega) hcall hG
@@ -1126,21 +1158,50 @@ theorem div_ceil_spec (x y : Std.Usize) (hy : 0 < y.val) :
     rw [hr, hd, if_pos hm0]
   · rename_i hpos
     have hm0 : ¬ 0 < x.val % y.val := by scalar_tac
-    simp only [WP.spec_ok, if_neg hm0, hd]; rfl
+    simp only [Aeneas.Std.WP.spec_ok, if_neg hm0, hd]; rfl
+
+theorem clone_u8_fold {N : Std.Usize} (l acc : List Std.U8) (c : core.array.CloneArray.clone.closure Std.U8 N) :
+    l.foldlM (fun (s : List Std.U8 × core.array.CloneArray.clone.closure Std.U8 N) (x : Std.U8) => do
+      let __x ← core.array.CloneArray.clone.closure.Insts.CoreOpsFunctionFnMutTupleTT.call_mut (N := N)
+          core.U8.Insts.CoreCloneClone s.2 x
+      ok (s.1 ++ [__x.1], __x.2)) (acc, c) = ok (acc ++ l, c) := by
+  induction l generalizing acc with
+  | nil => simp; rfl
+  | cons x xs ih =>
+    simp only [List.foldlM_cons,
+      core.array.CloneArray.clone.closure.Insts.CoreOpsFunctionFnMutTupleTT.call_mut,
+      core.U8.Insts.CoreCloneClone, core.U8.Insts.CoreCloneClone.clone, bind_tc_ok, bind_ok] at ih ⊢
+    simp [ih]
+
+theorem arr_clone_ok (x : Array Std.U8 32#usize) :
+    (core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone).clone x = ok x := by
+  simp only [core.Array.Insts.CoreCloneClone, core.Array.Insts.CoreCloneClone.clone,
+    core.array.Array.map, rust_primitives.slice.array_map]
+  split
+  · rename_i e _ h; erw [clone_u8_fold] at h; rw [RustM.match.ok] at h; simp at h
+  · rename_i h; erw [clone_u8_fold] at h; rw [RustM.match.ok] at h; simp at h
+  · rename_i r h
+    erw [clone_u8_fold] at h; rw [RustM.match.ok] at h
+    simp only [MatchResult.ok.injEq] at h
+    subst h
+    simp
 
 theorem from_elem_digest_spec (a : Digest) (n : Std.Usize) :
     alloc.vec.from_elem (core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone) a n
       ⦃ r => (show Slice Digest from r).val.length = n.val ⦄ := by
-  simp only [alloc.vec.from_elem, rust_primitives.sequence.seq_create, bind_tc_ok]
+  simp only [alloc.vec.from_elem, rust_primitives.sequence.seq_create, bind_tc_ok, bind_ok]
   split
-  · rename_i h0; simp [Slice.new, h0]
+  · rename_i h0; erw [bind_ok]; exact (Aeneas.Std.WP.spec_ok (p := fun r => (show Slice Digest from r).val.length = n.val) (Slice.new Digest)).mpr (by rw [h0]; rfl)
   · rw [mapM_ok_eq (core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone).clone
-      (fun _ => rfl)]
+      arr_clone_ok]
     have hl : (List.replicate (n.val - 1) a ++ [a]).length ≤ Std.Usize.max := by
       have : n.val ≤ Std.Usize.max := by scalar_tac
       simp; omega
-    simp only [hl, _root_.dite_true, WP.spec_ok]
-    simp; omega
+    rw [RustM.match.ok]
+    simp only [hl, _root_.dite_true]
+    erw [bind_ok]
+    exact (Aeneas.Std.WP.spec_ok (p := fun r => (show Slice Digest from r).val.length = n.val) _).mpr
+      (by simp; omega)
 
 
 theorem vertexInput_length (sep : List Std.U8) (xs : List Digest) (a v : Nat) :
@@ -1175,7 +1236,7 @@ theorem hash_layer_hashes_vertices (H : List Std.U8 → Digest) (hH : HashAllSpe
           (fun v => H (vertexInput (sbs v).val input.val ARITY.val v)) ⦄ := by
   unfold hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.hash_layer
   simp only [SEPARATOR_LEN_eq, hashers.sha256_byte_layout.DIGEST_LEN, core.slice.Slice.len,
-    rust_primitives.slice.slice_length, bind_tc_ok]
+    rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   step as ⟨ _ ⟩
   step as ⟨ _ ⟩
   step as ⟨ i, hi ⟩
@@ -1184,7 +1245,7 @@ theorem hash_layer_hashes_vertices (H : List Std.U8 → Digest) (hH : HashAllSpe
   step with div_ceil_spec as ⟨ nv, hnv ⟩
   step with from_elem_digest_spec as ⟨ digests, hdig ⟩
   simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefMutSlice.deref_mut, alloc.vec.Vec.as_mut_slice,
-    rust_primitives.sequence.seq_to_slice_mut, bind_tc_ok, uncurry_apply_pair]
+    rust_primitives.sequence.seq_to_slice_mut, bind_tc_ok, bind_ok, uncurry_apply_pair]
   have hlenI : input.len.val = input.val.length := by simp [Slice.len]
   have hA1 : 0 < ARITY.val := by omega
   -- a vertex below `⌈len / ARITY⌉` starts inside the input
@@ -1201,7 +1262,7 @@ theorem hash_layer_hashes_vertices (H : List Std.U8 → Digest) (hH : HashAllSpe
   have hElen : ∀ v, (vertexInput (sbs v).val input.val ARITY.val v).length = ENCODED.val := by
     intro v; rw [vertexInput_length, hE]; simp
   let enc : Nat → Array Std.U8 ENCODED := fun v =>
-    ⟨vertexInput (sbs v).val input.val ARITY.val v, hElen v⟩
+    Array.from (vertexInput (sbs v).val input.val ARITY.val v) (hElen v)
   have hcall : ∀ i : Std.Usize, i.val < digests.val.length →
       (hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnTupleUsizeArrayU8ENCODED
         ARITY ENCODED).call (input, sep) i = ok (enc i.val) := by
@@ -1212,18 +1273,25 @@ theorem hash_layer_hashes_vertices (H : List Std.U8 → Digest) (hH : HashAllSpe
       (by have : i.val * ARITY.val ≤ input.val.length := by omega
           omega) (by omega) (sbs i.val) (ks i.val) (hk i.val) (hsep i hiv)
     obtain ⟨x, hx, hxv⟩ := exists_of_spec hspec
-    exact hx.trans (congrArg ok (Subtype.ext hxv))
+    exact hx.trans (congrArg ok (Aeneas.Std.Array.ext _ _ (by rw [hxv]; simp [enc])))
   have hpre' : ∀ i, i < digests.val.length → (enc i).val.take 64 = sep.buf.val.take 64 := by
     intro i hi
     rw [hdig] at hi
-    show (vertexInput (sbs i).val input.val ARITY.val i).take 64 = sep.buf.val.take 64
+    simp only [enc, Array.from_val]
     rw [vertexInput, List.append_assoc, List.take_append_of_le_length (by simp)]
     exact hpre i (hvert i hi)
   have hall := hH _ ENCODED _ sep digests (input, sep) enc (by omega) (by omega)
     (by omega) (by omega) hcall hpre'
+  apply WP.spec_bind (Pₘ := fun p => p.1 = digests ∧ ∀ x, p.2 x = x)
+  · exact (Aeneas.Std.WP.spec_ok (digests, fun s1 => s1)).mpr ⟨rfl, fun _ => rfl⟩
+  rintro ⟨s, back⟩ ⟨hs, hback⟩
+  simp only at hs hback
+  subst hs
   apply WP.spec_bind hall
   intro r hr
-  simp only [WP.spec_ok]
-  rw [show (show Slice Digest from r) = r from rfl, hr, hdig, hnv, hlenI]
+  refine (Aeneas.Std.WP.spec_ok (back r)).mpr ?_
+  erw [hback]
+  rw [hr, hdig, hnv, hlenI]
+  simp only [enc, Array.from_val]
 
 end ark_mc
