@@ -31,3 +31,7 @@ import Sha256Direct.Verification.FipsMain
 import Sha256Direct.Verification.ZLeanMain
 import Sha256Direct.Verification.BindingBound
 import Sha256Direct.Verification.Transport
+import Sha256Direct.Verification.BitDigest
+import Sha256Direct.Verification.RomConfig
+import Sha256Direct.Verification.Binding
+import Sha256Direct.Verification.RomMain
