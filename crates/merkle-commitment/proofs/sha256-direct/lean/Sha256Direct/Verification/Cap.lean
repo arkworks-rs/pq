@@ -18,6 +18,12 @@ SHA-256 collection's `CapVerifier` at `Cap = Vec<Digest>`. -/
 namespace ark_mc.ov_cap
 open ov_spec
 
+/-- `bind (ok x) f`, matched up to definitional unfolding (for binds whose
+type is a `def` over `Slice`, such as `Iter T`, where `simp`/`rw` see no match). -/
+theorem spec_bind_ok_intro {α β : Type} (x : α) (f : α → RustM β) (P : β → Prop)
+    (h : f x ⦃ r => P r ⦄) : (Std.bind (ok x) f) ⦃ r => P r ⦄ := by
+  rw [bind_ok]; exact h
+
 theorem u8_eq_eq (x y : Std.U8) : core.U8.Insts.CoreCmpPartialEqU8.eq x y = ok (x == y) := by
   simp [core.U8.Insts.CoreCmpPartialEqU8]
 
@@ -37,9 +43,9 @@ theorem array_eq_eq {N : Std.Usize} (a b : Array Std.U8 N) :
     · rename_i hlt
       have hlt' : i.val < N.val := by scalar_tac
       simp only [rust_primitives.slice.array_index, Array.to_slice]
-      step as ⟨ x, hx ⟩
-      step as ⟨ y, hy ⟩
-      simp only [u8_eq_eq, bind_tc_ok]
+      step as ⟨ x, hxl, hx ⟩
+      step as ⟨ y, hyl, hy ⟩
+      simp only [u8_eq_eq, bind_tc_ok, bind_ok]
       split
       · rename_i hxy
         step as ⟨ i1, hi1 ⟩
@@ -51,20 +57,23 @@ theorem array_eq_eq {N : Std.Usize} (a b : Array Std.U8 N) :
           subst this
           simp only [beq_iff_eq] at hxy
           rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega)]
-          simp_all
+          simp only [Slice.from_val] at hx hy
+          simp only [Option.some.injEq]
+          rw [← hx, ← hy, hxy]
       · rename_i hxy
         simp only [WP.spec_ok]
         symm
         simp only [beq_eq_false_iff_ne, ne_eq]
         intro hab
         apply hxy
-        simp_all
+        simp only [Slice.from_val] at hx hy
+        simp [hx, hy, hab]
     · rename_i hge
       have : i.val = N.val := by scalar_tac
       simp only [WP.spec_ok]
       symm
       simp only [beq_iff_eq]
-      apply Subtype.ext
+      apply Aeneas.Std.Array.ext
       apply List.ext_getElem?
       intro k
       rcases Nat.lt_or_ge k N.val with h | h
@@ -74,7 +83,7 @@ theorem array_eq_eq {N : Std.Usize} (a b : Array Std.U8 N) :
 
 /-- The remaining elements of a slice iterator (`Iter T` is `Seq T`, which is
 `Slice T`; a definition keeps the coercion type-correct for `simp`). -/
-def ivals {T : Type} (s : core.slice.iter.Iter T) : List T := Subtype.val (s : Slice T)
+def ivals {T : Type} (s : core.slice.iter.Iter T) : List T := Slice.val (s : Slice T)
 
 /-- `s[i]?` on a slice, behind a definition for the same reason as `ivals`. -/
 def sget {T : Type} (s : Slice T) (i : Nat) : Option T := s.val[i]?
@@ -85,8 +94,7 @@ theorem iter_next_nil {T : Type} (s : core.slice.iter.Iter T) (h : ivals s = [])
   unfold core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next
   have h0 : Slice.len s = 0#usize := by
     apply UScalar.eq_of_val_eq; simp only [ivals] at h; simp [Slice.len, h]
-  simp only [rust_primitives.sequence.seq_len, h0, ↓reduceIte]
-  rfl
+  simp only [rust_primitives.sequence.seq_len, h0, bind_ok, ↓reduceIte]
 
 /-- `Iter::next` on a non-empty slice iterator: the head and the tail. -/
 theorem iter_next_cons {T : Type} (s : core.slice.iter.Iter T) (x : T) (xs : List T)
@@ -97,14 +105,17 @@ theorem iter_next_cons {T : Type} (s : core.slice.iter.Iter T) (x : T) (xs : Lis
   have h0 : ¬ (Slice.len s = 0#usize) := by
     intro h'; have := congrArg UScalar.val h'; simp only [ivals] at h; simp [Slice.len, h] at this
   have hl : 0 < (s : Slice T).val.length := by simp only [ivals] at h; simp [h]
-  simp only [rust_primitives.sequence.seq_len, h0, ↓reduceIte, rust_primitives.sequence.seq_remove,
-    bind_tc_ok]
-  rw [dif_pos (by simpa using hl)]
-  obtain ⟨l, hl'⟩ := s
-  change l = x :: xs at h
-  simp only [ivals]
-  subst h
-  exact ⟨⟨xs, by simp at hl'; omega⟩, rfl, rfl⟩
+  simp only [ivals] at h
+  refine ⟨(Slice.from xs (by have := (s : Slice T).property; rw [h] at this; simp at this; omega) :
+    Slice T), by simp [ivals, Slice.from_val], ?_⟩
+  simp only [rust_primitives.sequence.seq_len, h0, bind_ok, ↓reduceIte,
+    rust_primitives.sequence.seq_remove]
+  rw [dite_eq_left_of_eq_true (eq_true (by simpa using hl))]
+  simp only [bind_ok, uncurry_apply_pair]
+  show ok (core.option.Option.Some _, _) = ok (core.option.Option.Some _, _)
+  congr 3
+  · simp [h]
+  · simp [h]
 
 /-- `Iterator::all` over `indices.iter().zip(computed)` with the closure
 `|(&i, value)| cap.get(i) == Some(value)`. -/
@@ -132,14 +143,14 @@ theorem all_loop_spec {T : Type} [BEq T] (inst : core.cmp.PartialEq T T)
     unfold core.iter.traits.iterator.iter_all_loop.body
     simp only [core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair,
       core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next,
-      core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT, bind_tc_ok]
+      core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT, bind_tc_ok, bind_ok]
     rcases hl1 : ivals it1 with _ | ⟨i, is⟩
     · rw [iter_next_nil it1 hl1]
-      simp only [bind_tc_ok]
+      simp only [bind_tc_ok, bind_ok]
       simp [WP.spec_ok, ← hinv, hl1]
     rcases hl2 : ivals it2 with _ | ⟨y, ys⟩
     · obtain ⟨t1, ht1, he1⟩ := iter_next_cons it1 i is hl1
-      simp only [he1, iter_next_nil it2 hl2, bind_tc_ok]
+      simp only [he1, iter_next_nil it2 hl2, bind_tc_ok, bind_ok]
       simp [WP.spec_ok, ← hinv, hl1, hl2]
     obtain ⟨t1, ht1, he1⟩ := iter_next_cons it1 i is hl1
     obtain ⟨t2, ht2, he2⟩ := iter_next_cons it2 y ys hl2
@@ -150,11 +161,11 @@ theorem all_loop_spec {T : Type} [BEq T] (inst : core.cmp.PartialEq T T)
       rust_primitives.slice.slice_length, rust_primitives.slice.slice_index, ht1, ht2]
     split
     · rename_i hlt
-      step as ⟨ hbt, t, htv ⟩
+      step as ⟨ t, hbt, htv ⟩
       have hs : sget c i.val = some t := by
         simp only [sget]; rw [List.getElem?_eq_getElem hlt]; simp [htv]
       simp only [core.option.Option.Insts.CoreCmpPartialEqOption.eq,
-        core.Shared1A.Insts.CoreCmpPartialEqShared0B, heq, bind_tc_ok]
+        core.Shared1A.Insts.CoreCmpPartialEqShared0B, heq, bind_tc_ok, bind_ok]
       split
       · rename_i hb
         simp [WP.spec_ok, hs, hb, ht1, ht2]
@@ -185,7 +196,7 @@ theorem verify_cap_spec_generic {T : Type} [BEq T] (inst : core.cmp.PartialEq T 
         ((indices.val.map (·.val)).zip computed.val).all
           (fun p => cap.val[p.1]? == some p.2)) ⦄ := by
   unfold tree.verify.verify_cap
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   split
   · rename_i h1
     have h1' : cap.val.length = width.val := by
@@ -195,7 +206,7 @@ theorem verify_cap_spec_generic {T : Type} [BEq T] (inst : core.cmp.PartialEq T 
       have h2' : computed.val.length = indices.val.length := by
         have := congrArg UScalar.val h2; simpa [Slice.len] using this
       simp only [core.slice.Slice.is_empty, core.slice.Slice.len, rust_primitives.slice.slice_length,
-        bind_tc_ok]
+        bind_tc_ok, bind_ok]
       split
       · rename_i h3
         have h3' : indices.val = [] := by
@@ -210,12 +221,12 @@ theorem verify_cap_spec_generic {T : Type} [BEq T] (inst : core.cmp.PartialEq T 
           core.iter.traits.iterator.Iterator.zip.default,
           core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter,
           core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter,
-          core.iter.adapters.zip.Zip.new, bind_tc_ok]
-        step with all_loop_spec inst heq cap as ⟨ r, z', hr ⟩
-        rw [hr, all_zip_map]
+          core.iter.adapters.zip.Zip.new, bind_tc_ok, bind_ok]
+        repeat erw [bind_ok]
+        step with all_loop_spec inst heq cap
+        rw [b1_post]; simp only [ivals]; rw [all_zip_map]
         have hne : (indices.val.isEmpty) = false := by simpa using h3'
         simp only [h1', h2', beq_self_eq_true, hne, Bool.not_false, Bool.true_and]
-        rfl
     · rename_i h2
       have h2' : computed.val.length ≠ indices.val.length := by
         intro h0; apply h2; apply UScalar.eq_of_val_eq; simpa [Slice.len] using h0
@@ -255,7 +266,8 @@ theorem collection_verify_cap_spec (self : Collection)
     LayerRef.Insts.CoreConvertFromSharedAVecArrayU832,
     LayerRef.Insts.CoreConvertFromSharedAVecArrayU832.from, Layer.as_layer_ref,
     alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
-    rust_primitives.sequence.seq_to_slice, bind_tc_ok]
+    rust_primitives.sequence.seq_to_slice, bind_tc_ok, bind_ok]
+  repeat erw [bind_ok]
   exact verify_cap_spec _ _ indices width
 
 end ark_mc.ov_cap
