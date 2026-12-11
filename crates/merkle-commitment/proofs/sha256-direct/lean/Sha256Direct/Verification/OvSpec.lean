@@ -2,7 +2,13 @@ import Sha256Direct.Verification.CommitSpec
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
 
-/-! # Pure specification of `open` and `verify` for the perfect binary tree
+/-! # Internal: a pure model of `open` and `verify` for the perfect binary tree
+
+**Internal lemma, not the specification.** These definitions were written in
+this repository; they are an intermediate step only. `ZOpenVerify.lean`
+proves them equal to z-lean's `ArkMc.openProof`, `ArkMc.values` and
+`ArkMc.verify` (`zlean.open_eq`, `zlean.verify_eq`), and the final theorems in
+`ZLeanMain.lean` state the extracted code against z-lean directly.
 
 Family F, as in `Commit.lean`: every level has arity 2 and no carries, and the
 message has `2^d` digests, so every level's width is even. Indices are `Nat`,
