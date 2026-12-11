@@ -108,11 +108,11 @@ theorem loop0_spec (sorted : Slice Std.Usize) (value : Std.Usize) :
       simp only [Bool.false_eq_true, if_false, WP.spec_ok]
       exact ⟨hi, hout, hbelow, h'⟩
     | true =>
-      simp only [if_true, core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+      simp only [if_true, core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
       split
       · rename_i hlt
         have hlt' : i.val < sorted.val.length := by scalar_tac
-        step as ⟨ _, x, hx ⟩
+        step as ⟨ x, _, hx ⟩
         split
         · rename_i hxv
           have hlen : out.val.length < Std.Usize.max := by
@@ -140,7 +140,7 @@ theorem loop0_spec (sorted : Slice Std.Usize) (value : Std.Usize) :
         simp only [WP.spec_ok]
         refine ⟨hi, hout, hbelow, fun x hx => ?_⟩
         rw [List.getElem?_eq_none this] at hx; cases hx
-  · simp [Slice.new]
+  · simp [Slice.new_val]
 
 /-- Second loop: appends `sorted[i..]` to `out`. -/
 theorem loop1_spec (sorted : Slice Std.Usize) (out : alloc.vec.Vec Std.Usize) (i : Std.Usize)
@@ -157,11 +157,11 @@ theorem loop1_spec (sorted : Slice Std.Usize) (out : alloc.vec.Vec Std.Usize) (i
   · rintro ⟨o, j⟩ ⟨hj, hl, heq⟩
     simp only at hj hl heq ⊢
     unfold core_1.placement.insert_sorted_loop1.body
-    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+    simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
     split
     · rename_i hlt
       have hlt' : j.val < sorted.val.length := by scalar_tac
-      step as ⟨ _, x, hx ⟩
+      step as ⟨ x, _, hx ⟩
       step with commit_proof.vec_push_spec as ⟨ o1, ho1 ⟩
       step as ⟨ j1, hj1 ⟩
       refine ⟨by omega, by simp [ho1]; omega, ?_, by omega⟩
@@ -183,10 +183,12 @@ theorem insert_sorted_eq (sorted : Slice Std.Usize) (value : Std.Usize)
       out.val.map (·.val) = insertSorted (sorted.val.map (·.val)) value.val := by
   apply level_spec.exists_of_spec
   unfold core_1.placement.insert_sorted
-  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok]
+  simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
   step as ⟨ n1, hn1 ⟩
   simp only [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
     bind_tc_ok]
+  erw [bind_ok (Slice.new Std.Usize : alloc.vec.Vec Std.Usize)]
+  erw [bind_ok (Slice.new Std.Usize : alloc.vec.Vec Std.Usize)]
   step with loop0_spec as ⟨ out, i, hi, hout, hbelow, hstop ⟩
   have hmid : (if i = Slice.len sorted then alloc.vec.Vec.push out value
       else do
@@ -206,7 +208,7 @@ theorem insert_sorted_eq (sorted : Slice Std.Usize) (value : Std.Usize)
         have : i.val ≠ sorted.val.length := by
           intro h; apply hne; apply UScalar.eq_of_val_eq; simp [Slice.len, h]
         omega
-      step as ⟨ _, x, hx ⟩
+      step as ⟨ x, _, hx ⟩
       rw [List.getElem?_eq_getElem hlt, ← hx]
       split
       · rename_i hxv
@@ -278,10 +280,10 @@ theorem insert_sorted_spec (sorted : Slice Std.Usize) (value : Std.Usize)
 
 /-- The hypotheses can be met: `[1, 3]` is strictly increasing and short. -/
 example : ∃ out, core_1.placement.insert_sorted
-    (⟨[1#usize, 3#usize], by simp; scalar_tac⟩ : Slice Std.Usize) 2#usize = ok out ∧
+    (Slice.from [1#usize, 3#usize] (by simp; scalar_tac) : Slice Std.Usize) 2#usize = ok out ∧
     out.val.map (·.val) = [1, 2, 3] := by
   obtain ⟨out, hok, heq, -, -⟩ := insert_sorted_spec
-    (⟨[1#usize, 3#usize], by simp; scalar_tac⟩ : Slice Std.Usize) 2#usize (by simp) (by simp; scalar_tac)
+    (Slice.from [1#usize, 3#usize] (by simp; scalar_tac) : Slice Std.Usize) 2#usize (by simp) (by simp; scalar_tac)
   exact ⟨out, hok, by rw [heq]; rfl⟩
 
 /-- The pure function drops a duplicate. -/
