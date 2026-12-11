@@ -3,11 +3,14 @@ import CoreModels
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
 
-/-! ## Pure specification of the perfect binary SHA-256 tree (step 4)
+/-! ## Internal: a pure model of the perfect binary SHA-256 tree
 
-Copied from `proofs/sha256-arity2/lean/Sha256Arity2/Verification/Spec.lean`
-(namespace `ark_mc.spec` there; not imported). The hash function is a
-parameter `H` from bytes to a 32-byte digest. -/
+**Internal lemma, not the specification.** These definitions were written in
+this repository; they are an intermediate step only. The commit is proved
+equal to z-lean's `ArkMc.commit` in `ZLean.lean` (`zlean.commit_eq`), and the
+final theorems in `ZLeanMain.lean` state the extracted code against z-lean
+directly. The hash function is a parameter `H` from bytes to a 32-byte
+digest. -/
 namespace ark_mc.commit_spec
 
 abbrev Digest := Array Std.U8 32#usize
