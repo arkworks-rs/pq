@@ -117,22 +117,19 @@ Every library hashes each symbol to a leaf digest, then builds the tree.
 
 ## Formal verification
 
-### What is checked against the Rust implementation
+The commitment is generic over the hash function and configuration, but formally relating a Rust implementation with Lean requires setting these choices in a concrete instantiation. We supply one such example: SHA-256 & arity 2 at all levels.
 
-[hax](https://github.com/cryspen/hax) extracts the portable Rust code to Lean.
-For the unsalted SHA-256 binary tree, Lean proofs relate the extracted commit,
-open and verify operations to their counterparts in z-lean’s Merkle tree
-specification, `ArkMc`. The proofs cover perfect trees of depth `d ≥ 1` with
-exactly `2^d` symbols of 32 bytes each. Such a tree produces one root for any
-positive cap width. The argument trusts the extraction. Its scope ends at
-the extracted code, before compilation or hardware acceleration.
+[hax](https://github.com/cryspen/hax) extracts the portable Rust code to Lean. Lean proofs relate the extracted commit,
+open and verify operations to their counterparts in z-lean’s non-hiding Merkle commitment contract. This argument trusts the extraction.
+Its scope ends at the extracted code, before compilation or hardware acceleration.
 [Proof statements](proofs/sha256-direct/lean/Sha256Direct/Verification/ZLeanMain.lean)
 
 For SHA-256, the hash proofs cover the compression function and the 147-byte
-node input used by this tree. For BLAKE3, the portable single-chunk
-implementation extracts and type-checks in Lean. Equivalence to a BLAKE3
-specification remains open.
+node input used by this tree.
 [SHA-256 proofs](proofs/sha256-direct/lean/Sha256Direct/Verification/FipsMain.lean)
+
+For BLAKE3, the portable single-chunk
+implementation extracts and type-checks in Lean. A suitable Lean target remains an open question.
 
 ### What z-lean proves about the construction
 
@@ -144,6 +141,7 @@ specification remains open.
 | Hiding (salted) | For a fixed batch, a simulator given the opened positions and values can reproduce the observer’s view up to the theorem’s error bound in the classical random-oracle model. |
 | Equivocation (salted) | For a fixed message and opening batch, a simulator can publish the cap before learning the opened values and later supply a convincing opening in the programmable random-oracle model. [Lean theorem](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Hiding/Equivocation.lean#L567-L574) |
 
+Nuances:
 The salted results concern the Lean model. The Rust equivalence proofs above
 cover an unsalted tree. Applying a random-oracle bound to a concrete hash
 such as SHA-256 or BLAKE3 requires treating that hash as an ideal random
