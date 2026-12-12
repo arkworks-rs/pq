@@ -137,6 +137,105 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  # Whether a change can affect the Lean extraction or proofs.
+  lean-changes:
+    name: Lean inputs changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      lean: ${{ steps.filter.outputs.lean }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            lean:
+              - 'crates/**/*.rs'
+              - '**/hax.toml'
+              - 'crates/**/proofs/**'
+              - '**/lean-toolchain'
+              - '**/lake-manifest.json'
+              - '**/lakefile.toml'
+              - '**/Cargo.toml'
+              - 'Cargo.lock'
+              - '.github/workflows/ci.yml'
+
+  # Re-extract the Rust to Lean, check the extraction is the committed one,
+  # build every proof and check the axioms of the headline theorems.
+  lean-proofs:
+    name: Lean proofs
+    needs: lean-changes
+    if: needs.lean-changes.outputs.lean == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      LEAN_PROJECT: crates/merkle-commitment/proofs/sha256-direct/lean
+      PORTABLE_PROJECT: crates/hashers/proofs/sha256-portable/lean
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # The extraction was produced with cargo-hax 0.4.0. Its Lean backend
+      # needs no other hax component.
+      - name: Install cargo-hax 0.4.0
+        run: cargo install --locked cargo-hax --version =0.4.0
+      # Downloads the Charon and Aeneas pinned in each crate's hax.toml and
+      # verifies them against the checksums cargo-hax ships.
+      - name: Install the pinned Charon and Aeneas
+        working-directory: crates/merkle-commitment
+        run: cargo hax tools install
+      # Charon runs under the nightly named in the downloaded bundle's
+      # rust-toolchain file; install it (with rustc-dev) explicitly.
+      - name: Install Charon's Rust toolchain
+        run: |
+          set -euo pipefail
+          pin() { sed -n 's/^aeneas = "\(.*\)"$/\1/p' "$1"; }
+          aeneas=$(pin crates/merkle-commitment/hax.toml)
+          test -n "$aeneas"
+          test "$aeneas" = "$(pin crates/hashers/hax.toml)"
+          cd "${XDG_CACHE_HOME:-$HOME/.cache}/hax/tools/aeneas/$aeneas"
+          test -f rust-toolchain
+          rustup toolchain install
+      - name: Extract
+        run: |
+          cargo hax extract --locked -p ark-hashers sha256-portable
+          cargo hax extract --locked -p ark-mc sha256-direct
+      - name: The extraction is the committed one
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- crates/*/proofs
+          untracked=$(git ls-files --others --exclude-standard -- crates/*/proofs)
+          if [ -n "$untracked" ]; then
+            echo "untracked files under crates/*/proofs:"
+            echo "$untracked"
+            exit 1
+          fi
+      # The Lean toolchain itself is the one in lean-toolchain.
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # Mathlib comes from its own build cache below; everything else Lake
+      # built is cached here.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.LEAN_PROJECT }}/.lake
+            !${{ env.LEAN_PROJECT }}/.lake/packages/mathlib
+            ${{ env.PORTABLE_PROJECT }}/.lake
+          key: lake-${{ runner.os }}-${{ hashFiles('crates/merkle-commitment/proofs/sha256-direct/lean/lake-manifest.json', 'crates/merkle-commitment/proofs/sha256-direct/lean/lean-toolchain') }}
+      - name: Fetch Mathlib's build cache
+        working-directory: ${{ env.LEAN_PROJECT }}
+        run: lake exe cache get
+      - name: lake build
+        working-directory: ${{ env.LEAN_PROJECT }}
+        run: lake build
+      - name: Axioms of the headline theorems
+        run: crates/merkle-commitment/proofs/check-axioms.sh
+
   sorry-budget:
     name: Lean sorry budget
     runs-on: ubuntu-latest

@@ -32,8 +32,9 @@ them.
   Where a definition or statement built an array with `⟨l, h⟩`, it now uses
   `….from l h`, which means the same thing. Each such change is listed in the
   pull request.
-- CI does not build the Lean proofs: it runs the Rust jobs and the sorry
-  budget. The Lean build is checked locally with `lake build`.
+- CI did not build the Lean proofs then: it ran the Rust jobs and the sorry
+  budget. (The `lean-proofs` job, added later, re-extracts, builds and
+  checks the axioms.) The Lean build is checked locally with `lake build`.
 - `sha256-portable` (crates/hashers) is imported by this project, so it is
   now also compiled with Lean 4.35 here. Its own `lean-toolchain` and
   `hax.toml` are unchanged.
