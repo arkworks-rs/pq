@@ -149,8 +149,14 @@ pub fn coset(message: &[Digest], layers: &[Vec<Digest>], q: &[usize]) -> Vec<Vec
     let mut t = 0;
     while t < depth {
         let arrivals: &[Digest] = if t == 0 { message } else { &layers[t - 1] };
-        let (siblings, _carried, indices) =
-            select_siblings(arrivals, &layers[t], Some(arrivals), &tracked, ARITY, false);
+        let (siblings, _carried, indices) = select_siblings(
+            arrivals,
+            &arrivals[0..0],
+            layers[t].len(),
+            &tracked,
+            ARITY,
+            false,
+        );
         coset.push(siblings);
         tracked = indices;
         t += 1;

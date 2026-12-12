@@ -13,23 +13,31 @@ pub struct Opening<Values, Salt, OutputLayer> {
     pub coset: Vec<OutputLayer>,
 }
 
-/// Select siblings and track their parents; retain any carried tail separately.
+/// Select siblings and track their parents.
+///
+/// A level's arrivals are `input` followed by `tail`: the digest layer the
+/// level below stored in the trapdoor, then the items it promoted (empty when
+/// it promoted none). Reading through the two slices means a promoting level
+/// costs a copy of its promoted items only, not of the stored layer.
+/// `vertices` is the length of this level's stored digest layer. When the
+/// level promotes, the returned tail holds its last `width % arity` arrivals.
 #[doc(hidden)]
-pub fn select_siblings<T: Clone, U: Clone>(
+pub fn select_siblings<T: Clone>(
     input: &[T],
-    digests: &[U],
-    carry_input: Option<&[U]>,
+    tail: &[T],
+    vertices: usize,
     tracked: &[usize],
     arity: usize,
     carry: bool,
-) -> (Vec<T>, Option<Vec<U>>, Vec<usize>) {
-    let width = input.len();
+) -> (Vec<T>, Option<Vec<T>>, Vec<usize>) {
+    let split = input.len();
+    let width = split + tail.len();
     assert!(is_valid_query(tracked, width));
     let remainder = width % arity;
-    let vertices = width / arity + usize::from(remainder > 0 && !carry);
+    let expected = width / arity + usize::from(remainder > 0 && !carry);
     // `assert!` rather than `assert_eq!`: the Lean extraction has no model of
     // the formatted panic message.
-    assert!(digests.len() == vertices, "trapdoor/placement mismatch");
+    assert!(vertices == expected, "trapdoor/placement mismatch");
     let mut siblings = Vec::new();
     let mut indices = Vec::with_capacity(tracked.len());
     let mut t = 0;
@@ -57,17 +65,25 @@ pub fn select_siblings<T: Clone, U: Clone>(
     let mut selected = Vec::with_capacity(siblings.len());
     let mut s = 0;
     while s < siblings.len() {
-        selected.push(input[siblings[s]].clone());
+        let i = siblings[s];
+        if i < split {
+            selected.push(input[i].clone());
+        } else {
+            selected.push(tail[i - split].clone());
+        }
         s += 1;
     }
     let carried = if carry && remainder > 0 {
-        // A validated carry preserves the alphabet. `unwrap` rather than
-        // `expect`: a message string becomes Aeneas's `toStr`, whose length
-        // proof uses `native_decide`.
-        #[allow(clippy::unwrap_used, reason = "validated carry preserves the alphabet")]
-        let input = carry_input.unwrap();
-        let mut next = digests.to_vec();
-        next.extend_from_slice(&input[width - remainder..]);
+        let mut next = Vec::with_capacity(remainder);
+        let mut i = width - remainder;
+        while i < width {
+            if i < split {
+                next.push(input[i].clone());
+            } else {
+                next.push(tail[i - split].clone());
+            }
+            i += 1;
+        }
         Some(next)
     } else {
         None
@@ -237,12 +253,21 @@ fn collect_coset<const N: usize, B: LayerBackend<N>>(
     let mut coset = Vec::with_capacity(d);
     let mut carried = None;
     let mut tracked = q.to_vec();
+    // The arrivals of a level are the layer the level below stored (or the
+    // message) followed by the items it promoted, `carried`.
+    let stored: Option<B::Layer> = None;
     let mut j = d;
     while j > 0 {
         j -= 1;
-        let arrivals = super::tree::arrivals_at(&carried, &layers[..d - 1 - j], message);
-        let (siblings, next, indices) =
-            backend.select_siblings(arrivals, &layers[d - 1 - j], &tracked, arities[j], flags[j]);
+        let input = super::tree::arrivals_at(&stored, &layers[..d - 1 - j], message);
+        let (siblings, next, indices) = backend.select_siblings(
+            input,
+            &carried,
+            &layers[d - 1 - j],
+            &tracked,
+            arities[j],
+            flags[j],
+        );
         coset.push(siblings);
         carried = next;
         tracked = indices;

@@ -54,7 +54,7 @@ structure core_1.placement.PlacementOracle (Self : Type) where
     (alloc.vec.Vec Bool)
 
 /-- Trait declaration: [ark_mc::core#1::layer_backend::CapVerifier]
-    Source: 'crates/merkle-commitment/src/core/layer_backend.rs', lines 74:0-76:1
+    Source: 'crates/merkle-commitment/src/core/layer_backend.rs', lines 86:0-88:1
     Visibility: public -/
 structure core_1.layer_backend.CapVerifier (Self : Type) (Cap : Type) (Layer :
   Type) where
@@ -69,7 +69,7 @@ structure core_1.layer_backend.AdapterKeyBounds (Self : Type) where
   corecmpPartialEqInst : core.cmp.PartialEq Self Self
 
 /-- Trait declaration: [ark_mc::core#1::layer_backend::LayerBackend]
-    Source: 'crates/merkle-commitment/src/core/layer_backend.rs', lines 10:0-70:1
+    Source: 'crates/merkle-commitment/src/core/layer_backend.rs', lines 10:0-82:1
     Visibility: public -/
 structure core_1.layer_backend.LayerBackend (Self : Type) (Self_AdapterKey :
   Type) (Self_HasherKey : Type) (Self_Layer : Type) (N : Std.Usize) where
@@ -78,9 +78,9 @@ structure core_1.layer_backend.LayerBackend (Self : Type) (Self_AdapterKey :
   coremarkerCopyInst : core.marker.Copy Self_HasherKey
   corecmpPartialEqInst : core.cmp.PartialEq Self_HasherKey Self_HasherKey
   corecloneCloneInst : core.clone.Clone Self_Layer
-  select_siblings : Self → Self_Layer → Self_Layer → Slice Std.Usize →
-    Std.Usize → Bool → RustM (Self_Layer × (core.option.Option Self_Layer)
-    × (alloc.vec.Vec Std.Usize))
+  select_siblings : Self → Self_Layer → core.option.Option Self_Layer →
+    Self_Layer → Slice Std.Usize → Std.Usize → Bool → RustM (Self_Layer
+    × (core.option.Option Self_Layer) × (alloc.vec.Vec Std.Usize))
   reconstruct_parents : Self → Self_AdapterKey → Self_HasherKey →
     Self_Layer → Self_Layer → Slice Std.Usize → Std.Usize → Bool →
     core_1.separator.Separator N → RustM (core.option.Option (Self_Layer ×
@@ -90,6 +90,8 @@ structure core_1.layer_backend.LayerBackend (Self : Type) (Self_AdapterKey :
     Self_Layer
   arity : Self → Self_HasherKey → RustM Std.Usize
   max_message_len : Self → Self_HasherKey → RustM Std.Usize
+  promotable_levels : Self → core_1.floorplan.Floorplan Self_AdapterKey
+    Self_HasherKey → Self_Layer → RustM (alloc.vec.Vec Bool)
   is_well_formed_tree : forall {P : Type} (placementPlacementOracleInst :
     core_1.placement.PlacementOracle P), Self → core_1.floorplan.Floorplan
     Self_AdapterKey Self_HasherKey → P → Self_Layer → RustM
@@ -245,7 +247,7 @@ def hashers.sha256_byte_layout.hash_all.closure (T1 : Type) (ENCODED :
   Slice Std.U8
 
 /-- [ark_mc::hashers::sha256_byte_layout::collection::reconstruct_with_hasher::closure]
-    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 190:16-198:17 -/
+    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 195:16-203:17 -/
 def hashers.sha256_byte_layout.collection.reconstruct_with_hasher.closure (T :
   Type) (U : Type) (H : Type) (Clause2_Input : Type) :=
   hashers.sha256_byte_layout.collection.Collection ×

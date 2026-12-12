@@ -149,34 +149,86 @@ theorem floorplan_arity_binary (c : Collection)
   rfl
 
 open hashers.sha256_byte_layout.collection in
-/-- `direct_levels` for a floorplan of `d` arity-2 SHA-256 levels: arities
-`[2; d]`, and one carry flag per level (their values are not needed). -/
-theorem direct_levels_spec (c : Collection)
+/-- `promotable_levels` of the SHA-256 collection returns one flag per level
+(their values are not needed). -/
+theorem promotable_levels_spec (c : Collection)
+    (fp : core_1.floorplan.Floorplan AdapterKey HasherKey) (arr : Layer) :
+    Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.promotable_levels
+      c fp arr ⦃ r => r.val.length = fp.levels.val.length ⦄ := by
+  unfold Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.promotable_levels
+    Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.promotable_levels_loop
+  simp only [core_1.floorplan.Floorplan.depth, alloc.vec.Vec.len, rust_primitives.sequence.seq_len,
+    bind_tc_ok]
+  erw [bind_ok]
+  step with from_elem_false_spec as ⟨ v, hv ⟩
+  apply loop.spec_decr_nat
+    (fun p : Layer × alloc.vec.Vec Bool × Std.Usize × Bool => p.2.2.1.val)
+    (fun p => p.2.1.val.length = fp.levels.val.length ∧ p.2.2.1.val ≤ fp.levels.val.length)
+  · rintro ⟨a, pr, l, w⟩ ⟨hpr, hl⟩
+    simp only at hpr hl
+    unfold Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.promotable_levels_loop.body
+    split
+    · split
+      · step as ⟨ l1, hl1 ⟩
+        simp only [core_1.floorplan.Floorplan.impl.levels, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
+          alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice, bind_tc_ok]
+        erw [bind_ok]
+        have hlt : l1.val < fp.levels.val.length := by scalar_tac
+        have hidx : Slice.index_usize (fp.levels : Slice _) l1 = ok (fp.levels.val[l1.val]) := by
+          simp only [Slice.index_usize]; erw [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hlt]
+        erw [hidx, bind_ok]
+        generalize fp.levels.val[l1.val] = p
+        obtain ⟨ak, hk⟩ := p
+        obtain ⟨nx, hnx⟩ := checked_output_ok ak hk a true
+        have hco : checked_output ak hk a true ⦃ r => r = .Some nx ⦄ := by
+          rw [hnx, Aeneas.Std.WP.spec_ok]
+        step with hco as ⟨ o, ho ⟩
+        subst ho
+        try simp only
+        rw [vec_index_mut_usize_eq pr l1 (by omega)]
+        generalize hP : ((pr.val[l1.val], fun x => Slice.set pr l1 x) :
+          Bool × (Bool → alloc.vec.Vec Bool)) = P
+        rcases P with ⟨t, back⟩
+        have hback := (Prod.mk.inj hP).2
+        clear hP
+        erw [bind_ok, uncurry_apply_pair]
+        have hpr2 : (back true).val.length = fp.levels.val.length := by
+          rw [← hback]; erw [Slice.set_val_eq]; simp [hpr]
+        generalize back true = pr2 at hpr2 ⊢
+        refine (Aeneas.Std.WP.spec_ok _).mpr ⟨hpr2, by scalar_tac, by scalar_tac⟩
+      · simpa [Aeneas.Std.WP.spec_ok] using hpr
+    · simpa [Aeneas.Std.WP.spec_ok] using hpr
+  · exact ⟨by simp [hv], by simp [Slice.len]⟩
+
+open hashers.sha256_byte_layout.collection in
+/-- `level_shapes` for a floorplan of `d` arity-2 SHA-256 levels and `d`
+promotion flags: arities `[2; d]`, one carry flag per level, and no
+message-length limit. -/
+theorem level_shapes_spec (c : Collection)
     (fp : core_1.floorplan.Floorplan AdapterKey HasherKey) (d : Nat)
-    (hfp : fp.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary)) :
-    tree.tree.direct_levels
-      Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
-      (alloc.vec.Vec.Insts.CoreDefaultDefault (Array Std.U8 32#usize))
-      (core.convert.Into.Blanket Layer.Insts.CoreConvertFromVecArrayU832) c fp ⦃ r =>
+    (hfp : fp.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary))
+    (pr : Slice Bool) (hpr : pr.val.length = d) :
+    tree.tree.level_shapes
+      Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83 c fp pr ⦃ r =>
       r.1.val = List.replicate d 2#usize ∧ r.2.1.val.length = d ∧
       r.2.2 = core.num.Usize.MAX ⦄ := by
   have hlen : fp.levels.val.length = d := by simp [hfp]
   have hdmax : d ≤ Std.Usize.max := by have := fp.levels.property; omega
-  unfold tree.tree.direct_levels tree.tree.direct_levels_loop
+  unfold tree.tree.level_shapes tree.tree.level_shapes_loop
   simp only [core_1.floorplan.Floorplan.depth, alloc.vec.Vec.len, rust_primitives.sequence.seq_len,
     alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty, bind_tc_ok]
   have hD : (Slice.len fp.levels).val = d := by simp [Slice.len, hlen]
   generalize Slice.len fp.levels = S at *
   repeat erw [bind_ok]
   apply loop.spec_decr_nat
-    (fun p : Std.Usize × alloc.vec.Vec Std.Usize × alloc.vec.Vec Bool × Std.Usize =>
+    (fun p : alloc.vec.Vec Std.Usize × alloc.vec.Vec Bool × Std.Usize × Std.Usize =>
       d - p.2.2.2.val)
-    (fun p => p.1 = core.num.Usize.MAX ∧ p.2.1.val = List.replicate p.2.2.2.val 2#usize ∧
-      p.2.2.1.val.length = p.2.2.2.val ∧ p.2.2.2.val ≤ d)
-  · rintro ⟨mm, ar, ca, lv⟩ ⟨hmm, har, hca, hlv⟩
+    (fun p => p.2.2.1 = core.num.Usize.MAX ∧ p.1.val = List.replicate p.2.2.2.val 2#usize ∧
+      p.2.1.val.length = p.2.2.2.val ∧ p.2.2.2.val ≤ d)
+  · rintro ⟨ar, ca, mm, lv⟩ ⟨hmm, har, hca, hlv⟩
     simp only at hmm har hca hlv
     subst hmm
-    unfold tree.tree.direct_levels_loop.body
+    unfold tree.tree.level_shapes_loop.body
     split
     · rename_i hlt
       have hlt' : lv.val < d := by scalar_tac
@@ -197,37 +249,10 @@ theorem direct_levels_spec (c : Collection)
       have hmm : mm1 = core.num.Usize.MAX := by
         apply UScalar.eq_of_val_eq; simpa using hmm1
       subst hmm
-      step with from_elem_false_spec as ⟨ oh, hoh ⟩
-      have hohl : lv.val < oh.val.length := by simp [hoh, hD]; omega
-      rw [vec_index_mut_usize_eq oh lv hohl]
-      generalize hP : ((oh.val[lv.val], fun x => Slice.set oh lv x) :
-        Bool × (Bool → alloc.vec.Vec Bool)) = P
-      rcases P with ⟨t, back⟩
-      have hback := (Prod.mk.inj hP).2
-      clear hP
-      erw [bind_ok, uncurry_apply_pair]
-      erw [bind_ok]
-      have hoh2 : (back true).val.length = d := by
-        rw [← hback]; erw [Slice.set_val_eq]; simp [hoh, hD]
-      generalize back true = oh2 at hoh2 ⊢
       split
-      · simp only [alloc.vec.Vec.Insts.CoreDefaultDefault.default, alloc.vec.Vec.new,
-          rust_primitives.sequence.seq_empty, core.convert.Into.Blanket.into,
-          Layer.Insts.CoreConvertFromVecArrayU832.from, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
-          alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice, bind_tc_ok]
-        repeat erw [bind_ok]
-        have hne : fp.levels.val ≠ [] := by
-          rw [hfp]; intro h; have := congrArg List.length h; simp at this; omega
-        have hpl : ∀ i : Std.Usize, i.val < fp.levels.val.length → ∃ b,
-            Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.place (oh2 : Slice Bool) i = ok b := by
-          intro i hi
-          have hi'' : i.val < oh2.val.length := by omega
-          refine ⟨oh2.val[i.val], ?_⟩
-          simp only [Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.place, Slice.index_usize]
-          erw [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hi'']
-        erw [ark_mc.level_spec.eq_ok_of_spec (iwft_spec Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle
-          c fp (oh2 : Slice Bool) _ hne hpl), bind_ok]
-        simp only [core.result.Result.is_ok]
+      · have hpl : lv.val < pr.val.length := by omega
+        erw [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hpl]
+        simp only [bind_tc_ok]
         erw [bind_ok]
         step with vec_push_spec as ⟨ ca1, hca1 ⟩
         step as ⟨ lv1, hlv1 ⟩
@@ -245,12 +270,36 @@ theorem direct_levels_spec (c : Collection)
   · simp [Slice.new_val]
 
 open hashers.sha256_byte_layout.collection in
+/-- `direct_levels` for a floorplan of `d` arity-2 SHA-256 levels: arities
+`[2; d]`, and one carry flag per level (their values are not needed). -/
+theorem direct_levels_spec (c : Collection)
+    (fp : core_1.floorplan.Floorplan AdapterKey HasherKey) (d : Nat)
+    (hfp : fp.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary)) :
+    tree.tree.direct_levels
+      Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
+      (alloc.vec.Vec.Insts.CoreDefaultDefault (Array Std.U8 32#usize))
+      (core.convert.Into.Blanket Layer.Insts.CoreConvertFromVecArrayU832) c fp ⦃ r =>
+      r.1.val = List.replicate d 2#usize ∧ r.2.1.val.length = d ∧
+      r.2.2 = core.num.Usize.MAX ⦄ := by
+  have hlen : fp.levels.val.length = d := by simp [hfp]
+  unfold tree.tree.direct_levels
+  simp only [alloc.vec.Vec.Insts.CoreDefaultDefault.default, alloc.vec.Vec.new,
+    rust_primitives.sequence.seq_empty, core.convert.Into.Blanket.into,
+    Layer.Insts.CoreConvertFromVecArrayU832.from, bind_tc_ok]
+  repeat erw [bind_ok]
+  step with promotable_levels_spec as ⟨ pr, hpr ⟩
+  simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+    rust_primitives.sequence.seq_to_slice, bind_tc_ok]
+  erw [bind_ok]
+  exact level_shapes_spec c fp d hfp _ (by simp [hpr, hlen])
+
+open hashers.sha256_byte_layout.collection in
 /-- Step 1. `Sha256Config::tree` for a floorplan of `d ≥ 1` arity-2 SHA-256
 levels: it succeeds, with arities `[2; d]`, `d` carry flags, the config's cap
 width, floorplan and collection, and the separator prefix
 `pid ‖ sid ‖ 0^19`. -/
 theorem config_tree_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat)
-    (hd : 1 ≤ d)
+    (hd : 1 ≤ d) (hd16 : d < 65535)
     (hfp : config.floorplan.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary)) :
     hashers.sha256_byte_layout.Sha256Config.tree config ⦃ r => ∃ t, r = .Ok t ∧
       t.arities.val = List.replicate d 2#usize ∧ t.carry_allowed.val.length = d ∧
@@ -281,6 +330,22 @@ theorem config_tree_spec (config : hashers.sha256_byte_layout.Sha256Config) (d :
     Layer.Insts.CoreConvertFromVecArrayU832.from]
   rw [decide_eq_false h0]
   simp only [Bool.false_eq_true, ite_false]
+  have hlen : config.floorplan.levels.val.length = d := by simp [hfp]
+  simp only [core_1.floorplan.Floorplan.depth, alloc.vec.Vec.len, rust_primitives.sequence.seq_len,
+    bind_tc_ok]
+  erw [bind_ok]
+  have hcast : (UScalar.cast .Usize core.num.U16.MAX).val = 65535 := by
+    simp only [UScalar.cast_val_eq, core.num.U16.MAX]
+    rcases System.Platform.numBits_eq with h | h <;> simp [U16.max, U16.rMax, h]
+  simp only [lift, bind_tc_ok]
+  erw [bind_ok]
+  have hdepth : ¬ (Slice.len config.floorplan.levels ≥ UScalar.cast .Usize core.num.U16.MAX) := by
+    intro h
+    have := (UScalar.le_equiv _ _).mp h
+    have hL : (Slice.len config.floorplan.levels).val = d := by simp [Slice.len, hlen]
+    rw [hL, hcast] at this
+    omega
+  simp only [hdepth, ite_false]
   repeat erw [bind_ok]
   have hpl : ∀ i : Std.Usize, i.val < config.floorplan.levels.val.length → ∃ b,
       core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle.place () i = ok b := by
@@ -1042,7 +1107,7 @@ theorem commit_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat)
       out.trapdoor.layers.val.map layerVal = (commit_spec.commit sha256Bytes
         (config.protocol_id.val ++ config.session_id.val) d msg.val).1 ⦄ := by
   unfold extraction.direct.commit
-  step with config_tree_spec config d hd hfp as ⟨ r, t, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
+  step with config_tree_spec config d hd (by have := d_lt_64 d (hmsg ▸ msg.property); omega) hfp as ⟨ r, t, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
   simp only [hr, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok, bind_ok]
   have hids : t.separator_prefix.val.take 64 = config.protocol_id.val ++ config.session_id.val := by

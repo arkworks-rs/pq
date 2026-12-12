@@ -14,10 +14,12 @@ Rust: `select_siblings` in `src/tree/open.rs`; `open_input`,
 `Collection::select_siblings_dispatch` and `LayerBackend::select_siblings` in
 `src/macros/collection.rs`.
 
-Family F: arity 2, `carry = false`, even width `w`, `w / 2` digests. Main
-theorems: `select_siblings_spec` (generic `T`, `U` with clones that return
-their argument; `select_siblings_digest_spec` at `T = U = [u8; 32]`) and
-`layer_select_siblings_spec` (the backend on layers).
+Family F: arity 2, `carry = false`, even width `w`, `w / 2` digests. The
+arrivals are `input` followed by a promoted `tail`; family F promotes nothing,
+so the backend is called with no tail. Main theorems: `select_siblings_spec`
+(generic `T` with a clone that returns its argument, any `tail`;
+`select_siblings_digest_spec` at `T = [u8; 32]` with an empty tail) and
+`layer_select_siblings_spec` (the backend on layers, no tail).
 
 1. Pure facts about `ov_spec.validQuery`, `sibs`, `parents`: suffixes of a
    valid query are valid, every sibling index is below the (even) width, and
@@ -25,10 +27,10 @@ their argument; `select_siblings_digest_spec` at `T = U = [u8; 32]`) and
 2. `is_valid_query_spec`: `is_valid_query` returns `true` on a valid query.
 3. `inner_spec`: the `for node in start..end` loop (two nodes) is one group.
 4. `outer_spec`: the `while t < tracked.len()` loop computes `sibs`, `parents`.
-5. `selected_spec`: the copy loop reads `input[siblings[s]]`.
+5. `selected_spec`: the copy loop reads `(input ++ tail)[siblings[s]]`.
 
-The extracted `select_siblings` passes through no `toStr` (the carry branch
-uses `unwrap`, and is not taken here). -/
+The promoting branch (the copy of the last `width % arity` arrivals) is not
+taken here. -/
 
 namespace ark_mc.ov_siblings
 open ov_spec
@@ -400,7 +402,7 @@ theorem outer_spec (tracked : Slice Std.Usize) (width remainder vertices : Std.U
     (hw : width.val % 2 = 0) (hv : validQuery (rest tracked 0) width.val = true)
     (siblings indices : alloc.vec.Vec Std.Usize)
     (hs0 : siblings.val = []) (hi0 : indices.val = []) :
-    tree.open.select_siblings_loop0 tracked 2#usize false width remainder vertices
+    tree.open.select_siblings_loop0 vertices tracked 2#usize false width remainder
         siblings indices 0#usize ⦃ r =>
       r.1 = false ∧ r.2.1.val.map (·.val) = sibs (rest tracked 0) ∧
         r.2.2.val.map (·.val) = parents (rest tracked 0) ⦄ := by
@@ -469,17 +471,20 @@ theorem outer_spec (tracked : Slice Std.Usize) (width remainder vertices : Std.U
 
 /-! ## 5. The copy loop and `select_siblings` -/
 
-/-- `selected.push(input[siblings[s]].clone())` for every `s`. -/
+/-- `selected.push(arrivals[siblings[s]].clone())` for every `s`, where the
+arrivals are `input` followed by `tail` and `split = input.len()`. -/
 theorem selected_spec {T : Type} [Inhabited T] (cl : core.clone.Clone T)
-    (hcl : ∀ x, cl.clone x = ok x) (input : Slice T) (siblings : alloc.vec.Vec Std.Usize)
-    (hlt : ∀ i ∈ siblings.val, i.val < input.val.length)
+    (hcl : ∀ x, cl.clone x = ok x) (input tail : Slice T) (split : Std.Usize)
+    (hsplit : split.val = input.val.length) (siblings : alloc.vec.Vec Std.Usize)
+    (hlt : ∀ i ∈ siblings.val, i.val < input.val.length + tail.val.length)
     (selected : alloc.vec.Vec T) (h0 : selected.val = []) :
-    tree.open.select_siblings_loop1 cl input siblings selected 0#usize ⦃ r =>
-      r.val = siblings.val.map (fun i => input.val.getD i.val default) ⦄ := by
+    tree.open.select_siblings_loop1 cl input tail split siblings selected 0#usize ⦃ r =>
+      r.val = siblings.val.map (fun i => (input.val ++ tail.val).getD i.val default) ⦄ := by
   unfold tree.open.select_siblings_loop1
   apply loop.spec_decr_nat (fun p : alloc.vec.Vec T × Std.Usize => siblings.val.length - p.2.val)
     (fun p => p.2.val ≤ siblings.val.length ∧
-      p.1.val = (siblings.val.take p.2.val).map (fun i => input.val.getD i.val default))
+      p.1.val = (siblings.val.take p.2.val).map
+        (fun i => (input.val ++ tail.val).getD i.val default))
   · rintro ⟨sel, k⟩ ⟨hk, hsel⟩
     simp only at hk hsel
     unfold tree.open.select_siblings_loop1.body
@@ -490,16 +495,36 @@ theorem selected_spec {T : Type} [Inhabited T] (cl : core.clone.Clone T)
       rw [commit_proof.vec_index_usize_eq _ _ hk']
       simp only [bind_tc_ok, bind_ok]
       have hi := hlt _ (List.getElem_mem hk')
-      step as ⟨ x, hb, hx ⟩
-      simp only [hcl, bind_tc_ok, bind_ok]
       have hsl : sel.val.length < Std.Usize.max := by
         have := congrArg List.length hsel; simp at this
         have := siblings.property; omega
-      step with commit_proof.vec_push_spec as ⟨ sel', hsel' ⟩
-      step as ⟨ k', hk'' ⟩
-      refine ⟨by omega, ?_, by omega⟩
-      rw [hsel', hsel, hk'', List.take_succ_eq_append_getElem hk', List.map_append, hx]
-      simp [List.getElem?_eq_getElem hi]
+      by_cases hc : siblings.val[k.val] < split
+      · have hc' : (siblings.val[k.val]).val < input.val.length := by
+          rw [← hsplit]; exact hc
+        simp only [hc, ite_true]
+        step as ⟨ x, hb, hx ⟩
+        simp only [hcl, bind_tc_ok, bind_ok]
+        step with commit_proof.vec_push_spec as ⟨ sel', hsel' ⟩
+        step as ⟨ k', hk'' ⟩
+        refine ⟨by omega, ?_, by omega⟩
+        rw [hsel', hsel, hk'', List.take_succ_eq_append_getElem hk', List.map_append, hx]
+        simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hc',
+          List.getElem?_eq_getElem hc']
+      · have hc' : input.val.length ≤ (siblings.val[k.val]).val := by
+          have : ¬ (siblings.val[k.val]).val < split.val := hc
+          omega
+        simp only [hc, ite_false]
+        step as ⟨ i2, hi2 ⟩
+        have hi2' : i2.val < tail.val.length := by omega
+        step as ⟨ x, hb, hx ⟩
+        simp only [hcl, bind_tc_ok, bind_ok]
+        step with commit_proof.vec_push_spec as ⟨ sel', hsel' ⟩
+        step as ⟨ k', hk'' ⟩
+        refine ⟨by omega, ?_, by omega⟩
+        rw [hsel', hsel, hk'', List.take_succ_eq_append_getElem hk', List.map_append, hx]
+        have hsub : (siblings.val[k.val]).val - input.val.length = i2.val := by omega
+        simp [List.getD_eq_getElem?_getD, List.getElem?_append_right hc', hsub,
+          List.getElem?_eq_getElem hi2']
     · rename_i hge
       have hk' : siblings.val.length ≤ k.val := by scalar_tac
       simp only [WP.spec_ok]
@@ -509,51 +534,61 @@ theorem selected_spec {T : Type} [Inhabited T] (cl : core.clone.Clone T)
 theorem rest_zero (tracked : Slice Std.Usize) : rest tracked 0 = tracked.val.map (·.val) := by
   simp [rest]
 
-/-- `select_siblings` at arity 2 without carry, generic in `T` and `U`: the
-selected siblings are `input` read at `sibs q`, nothing is carried, and the
-next tracked indices are `parents q`. Both `assert!`s hold. -/
-theorem select_siblings_spec {T U : Type} [Inhabited T] (cl : core.clone.Clone T)
-    (hcl : ∀ x, cl.clone x = ok x) (clU : core.clone.Clone U) (input : Slice T)
-    (digests : Slice U) (carry_input : core.option.Option (Slice U)) (tracked : Slice Std.Usize)
-    (hv : validQuery (tracked.val.map (·.val)) input.val.length = true)
-    (he : input.val.length % 2 = 0) (hd : digests.val.length = input.val.length / 2) :
-    tree.open.select_siblings cl clU input digests carry_input tracked 2#usize false ⦃ r =>
-      r.1.val = (sibs (tracked.val.map (·.val))).map (fun i => input.val.getD i default) ∧
+/-- `select_siblings` at arity 2 without carry, generic in `T`, on the arrivals
+`input ++ tail`: the selected siblings are the arrivals read at `sibs q`,
+nothing is carried, and the next tracked indices are `parents q`. Both
+`assert!`s hold. -/
+theorem select_siblings_spec {T : Type} [Inhabited T] (cl : core.clone.Clone T)
+    (hcl : ∀ x, cl.clone x = ok x) (input tail : Slice T) (vertices : Std.Usize)
+    (tracked : Slice Std.Usize)
+    (hw : input.val.length + tail.val.length ≤ Std.Usize.max)
+    (hv : validQuery (tracked.val.map (·.val)) (input.val.length + tail.val.length) = true)
+    (he : (input.val.length + tail.val.length) % 2 = 0)
+    (hd : vertices.val = (input.val.length + tail.val.length) / 2) :
+    tree.open.select_siblings cl input tail vertices tracked 2#usize false ⦃ r =>
+      r.1.val = (sibs (tracked.val.map (·.val))).map
+        (fun i => (input.val ++ tail.val).getD i default) ∧
       r.2.1 = .None ∧ r.2.2.val.map (·.val) = parents (tracked.val.map (·.val)) ⦄ := by
   unfold tree.open.select_siblings
   simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
-  step with is_valid_query_spec as ⟨ b, hb ⟩
+  have hli : (Slice.len input).val = input.val.length := by simp [Slice.len]
+  have hlt : (Slice.len tail).val = tail.val.length := by simp [Slice.len]
+  step as ⟨ width, hwidth ⟩
+  have hwv : width.val = input.val.length + tail.val.length := by rw [hwidth, hli, hlt]
+  step with is_valid_query_spec tracked width (by rw [hwv]; exact hv) as ⟨ b, hb ⟩
   simp only [hb, massert, ite_true, bind_tc_ok, bind_ok, decide_true]
   step as ⟨ rem, hrem ⟩
-  have hrem0 : rem.val = 0 := by rw [hrem]; simpa [Slice.len] using he
+  have hrem0 : rem.val = 0 := by rw [hrem, hwv]; simpa using he
   step as ⟨ i, hi ⟩
   have hrem' : ¬ rem > 0#usize := by scalar_tac
   simp only [hrem', ite_false, bind_tc_ok, bind_ok]
   step with commitloop.from_bool_spec as ⟨ i1, hi1 ⟩
   step as ⟨ vert, hvert ⟩
-  have hdv : Slice.len digests = vert := by
-    apply UScalar.eq_of_val_eq; simp only [Slice.len] at hi ⊢; simp at hi1; scalar_tac
+  have hdv : vertices = vert := by
+    apply UScalar.eq_of_val_eq; simp at hi1; rw [hvert, hi, hi1, hd, hwv]; simp
   simp only [hdv, massert, ite_true, bind_tc_ok, bind_ok, decide_true]
   simp only [alloc.vec.Vec.new, alloc.vec.Vec.with_capacity, rust_primitives.sequence.seq_empty,
     bind_tc_ok, bind_ok]
   repeat erw [bind_ok]
   obtain ⟨⟨c1, sib1, ind1⟩, hy_eq, hc1, hsib1, hind1⟩ := level_spec.exists_of_spec
-    (outer_spec tracked (Slice.len input) rem vert
-      (by simpa [Slice.len] using he) (by rw [rest_zero]; simpa [Slice.len] using hv)
+    (outer_spec tracked width rem vert
+      (by rw [hwv]; exact he) (by rw [rest_zero, hwv]; exact hv)
       (Slice.new Std.Usize : alloc.vec.Vec Std.Usize) (Slice.new Std.Usize : alloc.vec.Vec Std.Usize)
       (by simp [Slice.new_val]) (by simp [Slice.new_val]))
   simp only at hc1 hsib1 hind1
   erw [hy_eq, bind_ok, uncurry_apply_pair]
   simp only [alloc.vec.Vec.len, rust_primitives.sequence.seq_len, bind_tc_ok, bind_ok]
-  have hlt : ∀ i ∈ sib1.val, i.val < input.val.length := by
+  have hlt' : ∀ i ∈ sib1.val, i.val < input.val.length + tail.val.length := by
     intro i hi
-    have := sibs_lt _ _ hv he i.val (by
+    exact sibs_lt _ _ hv he i.val (by
       rw [← rest_zero, ← hsib1]; exact List.mem_map.mpr ⟨i, hi, rfl⟩)
-    exact this
   obtain ⟨sel, hy_eq2, hsel⟩ := level_spec.exists_of_spec
-    (selected_spec cl hcl input sib1 hlt (Slice.new T : alloc.vec.Vec T) (by simp [Slice.new_val]))
+    (selected_spec cl hcl input tail (Slice.len input) hli sib1 hlt'
+      (Slice.new T : alloc.vec.Vec T) (by simp [Slice.new_val]))
   simp only [uncurry_apply_pair]
   erw [bind_ok, hy_eq2, bind_ok]
+  subst hc1
+  try simp only [Bool.false_eq_true, ite_false]
   refine (Aeneas.Std.WP.spec_ok _).mpr ⟨?_, rfl, ?_⟩
   rotate_left
   · simp only; rw [hind1, rest_zero]
@@ -567,38 +602,48 @@ open commit_spec (Digest)
 abbrev digestClone : core.clone.Clone Digest :=
   core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone
 
-/-- `select_siblings` at `T = U = [u8; 32]`, arity 2, no carry: it returns
-`ok` of the siblings read at `sibs q`, `None`, and `parents q`. -/
-theorem select_siblings_digest_spec (input digests : Slice Digest)
-    (carry_input : core.option.Option (Slice Digest)) (tracked : Slice Std.Usize)
+/-- `select_siblings` at `T = [u8; 32]`, arity 2, no carry, with no promoted
+tail: it returns `ok` of the siblings read at `sibs q`, `None`, and
+`parents q`. -/
+theorem select_siblings_digest_spec (input : Slice Digest) (vertices : Std.Usize)
+    (tracked : Slice Std.Usize)
     (hv : validQuery (tracked.val.map (·.val)) input.val.length = true)
-    (he : input.val.length % 2 = 0) (hd : digests.val.length = input.val.length / 2) :
+    (he : input.val.length % 2 = 0) (hd : vertices.val = input.val.length / 2) :
     ∃ (s : alloc.vec.Vec Digest) (ix : alloc.vec.Vec Std.Usize),
-      tree.open.select_siblings digestClone digestClone input digests carry_input tracked
+      tree.open.select_siblings digestClone input (Slice.new Digest) vertices tracked
           2#usize false = ok (s, .None, ix) ∧
         s.val = (sibs (tracked.val.map (·.val))).map (fun i => input.val.getD i default) ∧
         ix.val.map (·.val) = parents (tracked.val.map (·.val)) := by
+  have hn : (Slice.new Digest).val = [] := by simp [Slice.new_val]
   obtain ⟨⟨s, c, ix⟩, hr, hs, hc, hix⟩ := level_spec.exists_of_spec
-    (select_siblings_spec digestClone (fun x => arr_clone_ok x) digestClone input digests carry_input
-      tracked hv he hd)
-  simp only at hs hc hix
+    (select_siblings_spec digestClone (fun x => arr_clone_ok x) input (Slice.new Digest) vertices
+      tracked (by rw [hn]; simpa using input.property) (by rw [hn]; simpa using hv)
+      (by rw [hn]; simpa using he) (by rw [hn]; simpa using hd))
+  simp only [hn, List.append_nil] at hs hc hix
   subst hc
   exact ⟨s, ix, hr, hs, hix⟩
 
 open hashers.sha256_byte_layout.collection in
 /-- The SHA-256 collection's `LayerBackend::select_siblings` on digest layers,
-arity 2, no carry: the siblings of `q` read from `xs`, nothing carried, and
-the parents of `q`. -/
+arity 2, no carry and no promoted tail: the siblings of `q` read from `xs`,
+nothing carried, and the parents of `q`. -/
 theorem layer_select_siblings_spec (c : Collection) (xs ds : alloc.vec.Vec Digest)
     (tracked : Slice Std.Usize)
     (hv : validQuery (tracked.val.map (·.val)) xs.val.length = true)
     (he : xs.val.length % 2 = 0) (hd : ds.val.length = xs.val.length / 2) :
     ∃ (s : alloc.vec.Vec Digest) (ix : alloc.vec.Vec Std.Usize),
       Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.select_siblings
-          c (.Digests xs) (.Digests ds) tracked 2#usize false = ok (.Digests s, .None, ix) ∧
+          c (.Digests xs) .None (.Digests ds) tracked 2#usize false = ok (.Digests s, .None, ix) ∧
         s.val = (sibs (tracked.val.map (·.val))).map (fun i => xs.val.getD i default) ∧
         ix.val.map (·.val) = parents (tracked.val.map (·.val)) := by
-  obtain ⟨s, ix, hr, hs, hix⟩ := select_siblings_digest_spec xs ds (.Some xs) tracked hv he hd
+  have hdl : (Slice.len (ds : Slice Digest)).val = xs.val.length / 2 := by simp [Slice.len, hd]
+  obtain ⟨e, he_eq, he_val⟩ := level_spec.exists_of_spec
+    (level_spec.slice_index_range_spec (xs : Slice Digest) 0#usize 0#usize (by simp) (by simp))
+  have he_nil : e = Slice.new Digest := by
+    apply Slice.ext; rw [he_val]; simp [Slice.new_val]
+  subst he_nil
+  obtain ⟨s, ix, hr, hs, hix⟩ := select_siblings_digest_spec xs (Slice.len (ds : Slice Digest))
+    tracked hv he hdl
   refine ⟨s, ix, ?_, hs, hix⟩
   simp only [Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.select_siblings,
     Collection.select_siblings_dispatch, open_input, Layer.as_layer_ref,
@@ -606,9 +651,10 @@ theorem layer_select_siblings_spec (c : Collection) (xs ds : alloc.vec.Vec Diges
     rust_primitives.sequence.seq_to_slice, bind_tc_ok, bind_ok,
     LayerRef.Insts.CoreConvertFromSharedASliceArrayU832,
     LayerRef.Insts.CoreConvertFromSharedASliceArrayU832.from,
-    borrow_layer_as_slice_like,
-    SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput,
-    SliceArrayU832.Insts.Ark_mcHashersSha256_byte_layoutCollectionLayerInput.borrow_layer]
+    Layer.len, LayerRef.Insts.CoreConvertFromSharedALayer.from, LayerRef.len,
+    core.slice.Slice.len, rust_primitives.slice.slice_length]
+  repeat erw [bind_ok]
+  erw [he_eq, bind_ok]
   repeat erw [bind_ok]
   rw [show core.Array.Insts.CoreCloneClone 32#usize core.U8.Insts.CoreCloneClone = digestClone
     from rfl, hr]

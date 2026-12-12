@@ -45,7 +45,7 @@ abbrev CInst := Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKey
 on every argument the coset loop reaches). -/
 def selF (c : Collection) (_a : Nat) (x y : Layer) (tr : alloc.vec.Vec Std.Usize) :
     Layer × Option Layer × alloc.vec.Vec Std.Usize :=
-  match (CInst.select_siblings c x y tr 2#usize false).match with
+  match (CInst.select_siblings c x .None y tr 2#usize false).match with
   | .ok r => r
   | _ => (x, none, tr)
 
@@ -91,7 +91,7 @@ theorem digestsAt_length (msg : alloc.vec.Vec Digest) (Ls : List Layer) (d j : N
 theorem selF_eq (c : Collection) (xs ds : alloc.vec.Vec Digest) (tr : alloc.vec.Vec Std.Usize)
     (hv : ov_spec.validQuery (tr.val.map (·.val)) xs.val.length = true)
     (he : xs.val.length % 2 = 0) (hd : ds.val.length = xs.val.length / 2) :
-    ∃ s ix, CInst.select_siblings c (.Digests xs) (.Digests ds) tr 2#usize false =
+    ∃ s ix, CInst.select_siblings c (.Digests xs) .None (.Digests ds) tr 2#usize false =
         ok (.Digests s, .None, ix) ∧
       selF c 2 (.Digests xs) (.Digests ds) tr = (.Digests s, none, ix) ∧
       s.val = (ov_spec.sibs (tr.val.map (·.val))).map (fun i => xs.val.getD i default) ∧
@@ -365,7 +365,7 @@ theorem open_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat) (
     (trapdoor : tree.output.Trapdoor Unit Layer) (query : Slice Std.Usize) :
     extraction.direct.open config msg trapdoor query ⦃ r => OpenResult d msg trapdoor query r ⦄ := by
   unfold extraction.direct.open
-  step with config_tree_spec config d hd hfp as ⟨ r, t, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
+  step with config_tree_spec config d hd (by have := commit_proof.d_lt_64 d (hmsg ▸ msg.property); omega) hfp as ⟨ r, t, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
   simp only [hr, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok, bind_ok]
   exact open_direct_spec t d hd har hca (hcw ▸ hcap) htmax msg hmsg trapdoor query
@@ -716,7 +716,7 @@ theorem verify_spec (config : hashers.sha256_byte_layout.Sha256Config) (d : Nat)
         cap.val len.val (query.val.map (·.val)) opening.values.val opening.salts.val.length
         (opening.coset.val.map layerVal)) ⦄ := by
   unfold extraction.direct.verify
-  step with config_tree_spec config d hd hfp as ⟨ r, t, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
+  step with config_tree_spec config d hd (by have := commit_proof.d_lt_64 d (by rw [← hlen]; scalar_tac); omega) hfp as ⟨ r, t, hr, har, hca, hcw, hfpt, hlb, hpre, htmax ⟩
   simp only [hr, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok, bind_ok]
   have hv := verify_direct_spec t d hd har hca (hcw ▸ hcap) htmax (hfpt ▸ hfp) cap len hlen query

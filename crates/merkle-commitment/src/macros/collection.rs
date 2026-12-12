@@ -130,11 +130,15 @@ macro_rules! __collection_impl {
                     }
             Some(next)
         }
-        // Opening selects proof nodes from the arrivals and carries digests
-        // forward, so it narrows both layers: the arrivals for the element
-        // type it copies, the digests for the type it carries.
+        // Opening selects proof nodes from the arrivals, which are `input`
+        // followed by the promoted `tail` of the level below; both share the
+        // element type, which a validated carry guarantees.
+        // `unwrap` rather than `expect`: a message string becomes Aeneas's
+        // `toStr`, whose length proof uses `native_decide`.
+        #[allow(clippy::unwrap_used, reason = "validated carry preserves the alphabet")]
         fn open_input<T: Clone>(
             input: &[T],
+            tail: &Option<Layer>,
             digests: &Layer,
             tracked: &[usize],
             arity: usize,
@@ -142,19 +146,20 @@ macro_rules! __collection_impl {
         ) -> (Layer, Option<Layer>, alloc::vec::Vec<usize>)
         where
             alloc::vec::Vec<T>: Into<Layer>,
-            for<'b> LayerRef<'b>: From<&'b [T]>,
+            [T]: LayerInput,
         {
-            borrow_layer_as_slice!(digests.as_layer_ref(), |values| {
-                let carry_input = borrow_layer_as_slice_like(values, LayerRef::from(input));
-                let (siblings, carried, indices) = $crate::tree::open::select_siblings(
-                    input, values, carry_input, tracked, arity, carry,
-                );
-                let carried = match carried {
-                    Some(layer) => Some(layer.into()),
-                    None => None,
-                };
-                (siblings.into(), carried, indices)
-            })
+            let tail_items = match tail {
+                Some(layer) => borrow_layer_as_slice_like(input, layer.as_layer_ref()).unwrap(),
+                None => &input[0..0],
+            };
+            let (siblings, carried, indices) = $crate::tree::open::select_siblings(
+                input, tail_items, digests.len(), tracked, arity, carry,
+            );
+            let carried = match carried {
+                Some(items) => Some(items.into()),
+                None => None,
+            };
+            (siblings.into(), carried, indices)
         }
 
         // Verification reconstructs parents, so it also binds the concrete
@@ -225,9 +230,9 @@ macro_rules! __collection_impl {
 
         #[allow(dead_code)]
         impl Collection {
-            fn select_siblings_dispatch(&self, arrivals: &Layer, digests: &Layer, tracked: &[usize], arity: usize, carry: bool) -> (Layer, Option<Layer>, alloc::vec::Vec<usize>) {
+            fn select_siblings_dispatch(&self, arrivals: &Layer, tail: &Option<Layer>, digests: &Layer, tracked: &[usize], arity: usize, carry: bool) -> (Layer, Option<Layer>, alloc::vec::Vec<usize>) {
                 borrow_layer_as_slice!(arrivals.as_layer_ref(), |values| open_input(
-                    values, digests, tracked, arity, carry
+                    values, tail, digests, tracked, arity, carry
                 ))
             }
             #[allow(clippy::too_many_arguments)]
@@ -245,8 +250,8 @@ macro_rules! __collection_impl {
             type AdapterKey = AdapterKey;
             type HasherKey = HasherKey;
             type Layer = Layer;
-            fn select_siblings(&self, input: &Layer, digests: &Layer, tracked: &[usize], arity: usize, carry: bool) -> (Layer, Option<Layer>, alloc::vec::Vec<usize>) {
-                self.select_siblings_dispatch(input, digests, tracked, arity, carry)
+            fn select_siblings(&self, input: &Layer, tail: &Option<Layer>, digests: &Layer, tracked: &[usize], arity: usize, carry: bool) -> (Layer, Option<Layer>, alloc::vec::Vec<usize>) {
+                self.select_siblings_dispatch(input, tail, digests, tracked, arity, carry)
             }
             fn reconstruct_parents(&self, adapter: AdapterKey, hasher: HasherKey, items: &Layer, proof: &Layer, indices: &[usize], width: usize, carry: bool, separator: &$crate::Separator<'_, $sep>) -> Option<(Layer, alloc::vec::Vec<usize>, usize)> {
                 self.reconstruct_parents_dispatch(adapter, hasher, items, proof, indices, width, carry, separator)
@@ -278,6 +283,30 @@ macro_rules! __collection_impl {
                     }
                 }
                 match error { Some(level) => Err(level), None => Ok(()) }
+            }
+            // `checked_output` with `carry` set succeeds exactly when the level
+            // is well formed and its output alphabet equals its arrivals'; the
+            // next arrivals do not depend on `carry`.
+            fn promotable_levels(&self, floorplan: &$crate::core::floorplan::Floorplan<AdapterKey, HasherKey>, mut arrivals: Layer) -> alloc::vec::Vec<bool> {
+                let d = floorplan.depth();
+                let mut promotable = alloc::vec![false; d];
+                let mut level = d;
+                let mut well_formed = true;
+                while level > 0 && well_formed {
+                    level -= 1;
+                    let (adapter, hasher) = floorplan.levels()[level];
+                    match checked_output(adapter, hasher, &arrivals, true) {
+                        Some(next) => {
+                            promotable[level] = true;
+                            arrivals = next;
+                        }
+                        None => match checked_output(adapter, hasher, &arrivals, false) {
+                            Some(next) => arrivals = next,
+                            None => well_formed = false,
+                        },
+                    }
+                }
+                promotable
             }
             // A well-formed tree reaches each hasher only with its adapter's
             // alphabet. `unwrap` rather than `expect`: a message string
