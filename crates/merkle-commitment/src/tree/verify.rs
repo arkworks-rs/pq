@@ -159,7 +159,12 @@ where
         B: CapVerifier<Cap, B::Layer>,
     {
         let d = self.floorplan.depth();
-        if !is_valid_query(q, len) || opening.salts.len() != q.len() || opening.coset.len() != d {
+        // The value count is checked here, before the values are cloned.
+        if !is_valid_query(q, len)
+            || opening.values.len() != q.len()
+            || opening.salts.len() != q.len()
+            || opening.coset.len() != d
+        {
             return false;
         }
         let Some(flags) = self.placement_for(len) else {
