@@ -21,6 +21,10 @@ rayon = { version = "1.10", optional = true }
 sha256 = ["dep:ark-hashers", "ark-hardware?/sha256"]
 blake3 = ["dep:ark-hashers", "ark-hardware?/blake3"]
 hardware = ["dep:ark-hardware"]
+# With `hardware`: detect CPU features at run time. Without it the SHA-256
+# kernels are used only if their instructions are enabled at compile time
+# (for instance by `-C target-cpu=native`).
+std = ["ark-hardware?/std"]
 parallel = ["dep:rayon"]
 
 [dev-dependencies]

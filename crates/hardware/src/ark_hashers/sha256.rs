@@ -584,6 +584,12 @@ mod tests {
     #[test]
     fn matches_reference() {
         let Some(sha) = Sha256::detect() else {
+            // CI sets this where the runner has the instructions, so the
+            // kernels cannot go untested there without the job failing.
+            assert!(
+                option_env!("ARK_REQUIRE_SHA_KERNEL").is_none(),
+                "no SHA-256 kernel was detected"
+            );
             return;
         };
         let prefix = [7u8; 128];

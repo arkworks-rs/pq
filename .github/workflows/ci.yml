@@ -65,7 +65,8 @@ jobs:
           - sha256,blake3,hardware
           - sha256,blake3,parallel
           - sha256,blake3,hardware,parallel
-        # Two jobs on aarch64 Linux, so the ARM hardware kernels run.
+        # Two jobs on aarch64 Linux. Without run-time detection these run the
+        # BLAKE3 kernels only; the `hardware-kernels` job runs the SHA-256 ones.
         include:
           - os: ubuntu-24.04-arm
             toolchain: stable
@@ -79,6 +80,26 @@ jobs:
         with:
           toolchain: ${{ matrix.toolchain }}
       - run: cargo test --locked --no-fail-fast --workspace ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
+
+  # The SHA-256 kernels need their instructions detected at run time (`std`):
+  # the default Linux targets enable none of them at compile time. The job
+  # fails if the runner's CPU has no SHA-256 instructions, instead of
+  # skipping the kernel tests.
+  hardware-kernels:
+    name: hardware kernels (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    env:
+      ARK_REQUIRE_SHA_KERNEL: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --no-fail-fast -p ark-hardware --features sha256,blake3,std
+      - run: cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,std
+      - run: cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,parallel,std
 
   # Bare-metal targets have no `std` to link, so a successful build shows the
   # crates are `no_std`. `ark-hardware` is built without its `std` feature.
