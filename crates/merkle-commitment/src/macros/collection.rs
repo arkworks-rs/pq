@@ -263,6 +263,7 @@ macro_rules! __collection_impl {
                 }
             }
             fn arity(&self, hasher: HasherKey) -> usize { match hasher { $( HasherKey::$hasher => <$hasher_ty as $crate::core::hasher::InternalLayerHasher<$sep>>::arity(&self.$hasher), )+ } }
+            fn max_message_len(&self, hasher: HasherKey) -> usize { match hasher { $( HasherKey::$hasher => <$hasher_ty as $crate::core::hasher::InternalLayerHasher<$sep>>::max_message_len(&self.$hasher), )+ } }
             fn is_well_formed_tree<Placement>(&self, floorplan: &$crate::core::floorplan::Floorplan<AdapterKey, HasherKey>, placement: &Placement, mut arrivals: Layer) -> Result<(), usize>
             where Placement: $crate::core::placement::PlacementOracle {
                 if floorplan.is_empty() { return Err(0); }

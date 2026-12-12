@@ -85,8 +85,9 @@ pub struct Tree<'a, const N: usize, B: LayerBackend<N>, LeafLayer, Placement> {
     pub(crate) arities: Vec<usize>,
     /// Whether each level's leftovers may be promoted unchanged.
     pub(crate) carry_allowed: Vec<bool>,
-    /// The longest message the hashers can encode the positions of; every
-    /// vertex index is below the message length.
+    /// The longest message every hasher of the floorplan, and the leaf hasher
+    /// of a based tree, can encode the positions of (every vertex index is
+    /// below the message length), lowered by `with_max_message_len`.
     pub(crate) max_message_len: usize,
 }
 
@@ -195,7 +196,7 @@ where
         {
             return Err(TreeError::IllFormed { level });
         }
-        let (arities, carry_allowed) =
+        let (arities, carry_allowed, max_message_len) =
             direct_levels::<N, B, MessageLayer>(layer_backend, floorplan);
         Ok(Self {
             cap_width,
@@ -206,7 +207,7 @@ where
             separator_prefix,
             arities,
             carry_allowed,
-            max_message_len: usize::MAX,
+            max_message_len,
         })
     }
 }
@@ -247,7 +248,7 @@ where
             separator_prefix: internal.separator_prefix,
             arities: internal.arities,
             carry_allowed: internal.carry_allowed,
-            max_message_len: internal.max_message_len,
+            max_message_len: core::cmp::min(internal.max_message_len, hasher.max_message_len()),
         })
     }
 }
@@ -255,13 +256,17 @@ where
 fn direct_levels<const N: usize, B: LayerBackend<N>, M: Default + Into<B::Layer>>(
     layer_backend: &B,
     floorplan: &Floorplan<B::AdapterKey, B::HasherKey>,
-) -> (Vec<usize>, Vec<bool>) {
+) -> (Vec<usize>, Vec<bool>, usize) {
     let d = floorplan.depth();
+    // Only the hashers the floorplan uses limit the message length.
+    let mut max_message_len = usize::MAX;
     let mut arities = Vec::with_capacity(d);
     let mut carry_allowed = Vec::with_capacity(d);
     let mut level = 0;
     while level < d {
         arities.push(floorplan.arity(layer_backend, level));
+        let (_, hasher) = floorplan.levels()[level];
+        max_message_len = core::cmp::min(max_message_len, layer_backend.max_message_len(hasher));
         // Promotion at this level is allowed when the tree stays well
         // formed with it as the only carrying level.
         let mut only_here = alloc::vec![false; d];
@@ -275,7 +280,7 @@ fn direct_levels<const N: usize, B: LayerBackend<N>, M: Default + Into<B::Layer>
         );
         level += 1;
     }
-    (arities, carry_allowed)
+    (arities, carry_allowed, max_message_len)
 }
 
 /// Arrivals at a level: the promoted tail with its digests, the last completed

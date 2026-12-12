@@ -65,8 +65,9 @@ pub fn layer_key(separator: &Separator<'_, SEPARATOR_LEN>) -> KeyedBlake3 {
 
 #[inline]
 fn write_tag(buf: &mut [u8], index: usize, count: usize) {
-    // Unreachable through a tree: the configs below refuse messages longer
-    // than `MAX_MESSAGE_LEN`, and every index is below the message length.
+    // Unreachable through a tree: these hashers report `MAX_MESSAGE_LEN` as
+    // their limit, every tree constructor enforces it, and every index is
+    // below the message length.
     let index = index as u64;
     assert!(index < 1 << 56, "vertex index exceeds 56 bits");
     let end = buf.len();
@@ -175,6 +176,10 @@ impl<const ARITY: usize, const D: usize, const ENCODED: usize> InternalLayerHash
         ARITY
     }
 
+    fn max_message_len(&self) -> usize {
+        max_message_len()
+    }
+
     fn hash_layer(
         &self,
         separator: &Separator<'_, SEPARATOR_LEN>,
@@ -244,6 +249,10 @@ impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usiz
     type InputLayer = Vec<[u8; SYMBOL]>;
     type OutputLayer = Vec<[u8; D]>;
     type Salt = [u8; SALT];
+
+    fn max_message_len(&self) -> usize {
+        max_message_len()
+    }
 
     fn hash_layer(
         &self,

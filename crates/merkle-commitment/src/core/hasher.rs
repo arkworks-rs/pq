@@ -10,6 +10,12 @@ pub trait LeafLayerHasher<const SEP_LEN_BYTES: usize> {
         input: &Self::InputLayer,
         salts: &[Self::Salt],
     ) -> Self::OutputLayer;
+
+    /// The longest message whose leaf positions this hasher can encode. A
+    /// tree built with this hasher refuses longer messages.
+    fn max_message_len(&self) -> usize {
+        usize::MAX
+    }
 }
 
 // hashes an entire internal layer.
@@ -23,6 +29,13 @@ pub trait InternalLayerHasher<const SEP_LEN_BYTES: usize> {
         separator: &crate::Separator<'_, SEP_LEN_BYTES>,
         input: &Self::Input,
     ) -> Self::Output;
+
+    /// The longest message whose vertex positions this hasher can encode;
+    /// every vertex index is below the message length. A tree that uses this
+    /// hasher at some level refuses longer messages.
+    fn max_message_len(&self) -> usize {
+        usize::MAX
+    }
 }
 
 /// A leaf hasher that can hash any contiguous run of leaves into memory the

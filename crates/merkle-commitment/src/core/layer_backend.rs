@@ -50,6 +50,9 @@ pub trait LayerBackend<const N: usize>: CapVerifier<Self::Layer, Self::Layer> {
     ) -> Self::Layer;
 
     fn arity(&self, hasher: Self::HasherKey) -> usize;
+    /// The longest message the hasher can encode the positions of
+    /// ([`crate::InternalLayerHasher::max_message_len`]).
+    fn max_message_len(&self, hasher: Self::HasherKey) -> usize;
     fn is_well_formed_tree<P: PlacementOracle>(
         &self,
         plan: &Floorplan<Self::AdapterKey, Self::HasherKey>,
