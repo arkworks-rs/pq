@@ -21,9 +21,16 @@ fn to_bytes(words: &[u32; 8]) -> [u8; 32] {
 }
 
 /// A BLAKE3 key for the keyed mode.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct KeyedBlake3 {
     key: [u32; 8],
+}
+
+/// The key may be secret, so it is not printed.
+impl core::fmt::Debug for KeyedBlake3 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("KeyedBlake3 { key: <redacted> }")
+    }
 }
 
 impl KeyedBlake3 {
@@ -76,6 +83,13 @@ mod tests {
     extern crate alloc;
     use super::KeyedBlake3;
     use alloc::vec;
+
+    #[test]
+    fn debug_does_not_print_the_key() {
+        let (a, b) = (KeyedBlake3::new(&[1; 32]), KeyedBlake3::new(&[2; 32]));
+        assert_eq!(alloc::format!("{a:?}"), alloc::format!("{b:?}"));
+        assert_eq!(alloc::format!("{a:#?}"), alloc::format!("{b:#?}"));
+    }
 
     fn input(len: usize, seed: u8) -> alloc::vec::Vec<u8> {
         (0..len)

@@ -17,9 +17,16 @@ const ROOT: u8 = 1 << 3;
 const BATCH: usize = 16;
 
 /// A BLAKE3 key for the keyed mode.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct KeyedBlake3 {
     key: [u32; 8],
+}
+
+/// The key may be secret, so it is not printed.
+impl core::fmt::Debug for KeyedBlake3 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("KeyedBlake3 { key: <redacted> }")
+    }
 }
 
 impl KeyedBlake3 {
@@ -72,6 +79,14 @@ mod tests {
     use super::KeyedBlake3;
     use ::ark_hashers::BatchCompression;
     use alloc::vec;
+
+    #[test]
+    fn debug_does_not_print_the_key() {
+        let a = KeyedBlake3::new(&::ark_hashers::KeyedBlake3::new(&[1; 32]));
+        let b = KeyedBlake3::new(&::ark_hashers::KeyedBlake3::new(&[2; 32]));
+        assert_eq!(alloc::format!("{a:?}"), alloc::format!("{b:?}"));
+        assert_eq!(alloc::format!("{a:#?}"), alloc::format!("{b:#?}"));
+    }
 
     fn check<const E: usize, const D: usize>(count: usize) {
         let portable = ::ark_hashers::KeyedBlake3::new(&[0x5a; 32]);
