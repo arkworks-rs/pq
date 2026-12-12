@@ -108,6 +108,12 @@ impl<const ARITY: usize, const ENCODED: usize> InternalLayerHasher<SEPARATOR_LEN
         ARITY
     }
 
+    // The separator holds a 64-bit index. Written out rather than inherited:
+    // Aeneas mistranslates a call to an inherited default method.
+    fn max_message_len(&self) -> usize {
+        usize::MAX
+    }
+
     fn hash_layer(
         &self,
         separator: &Separator<'_, SEPARATOR_LEN>,

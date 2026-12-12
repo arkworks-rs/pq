@@ -76,6 +76,17 @@ def core_1.floorplan.Floorplan.arity
       HasherKey)) self.levels level_index
   layer_backendLayerBackendInst.arity collections t
 
+/-- [ark_mc::core#1::hasher::InternalLayerHasher::max_message_len]:
+    Source: 'crates/merkle-commitment/src/core/hasher.rs', lines 36:4-38:5
+    Visibility: public -/
+@[trait_default]
+def core_1.hasher.InternalLayerHasher.max_message_len.default
+  {Self : Type} (Clause0_Input : Type) (Clause0_Output : Type) (SEP_LEN_BYTES :
+  Std.Usize) (self : Self) :
+  RustM Std.Usize
+  := do
+  ok core.num.Usize.MAX
+
 /-- Trait implementation: [ark_mc::core#1::layer_backend::{impl ark_mc::core#1::layer_backend::AdapterKeyBounds for T}]
     Source: 'crates/merkle-commitment/src/core/layer_backend.rs', lines 6:0-6:51 -/
 @[reducible]
@@ -979,7 +990,7 @@ def core_1.separator.Separator.for_node
   Array.update buf i count1
 
 /-- [ark_mc::tree::tree::layer_shape]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 165:4-172:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 166:4-173:5 -/
 @[rust_loop_body]
 def tree.tree.layer_shape_loop.body
   (arities : Slice Std.Usize) (flags : Slice Bool)
@@ -1019,7 +1030,7 @@ def tree.tree.layer_shape_loop.body
   else ok (done shape)
 
 /-- [ark_mc::tree::tree::layer_shape]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 165:4-172:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 166:4-173:5 -/
 @[rust_loop]
 def tree.tree.layer_shape_loop
   (arities : Slice Std.Usize) (flags : Slice Bool)
@@ -1033,7 +1044,7 @@ def tree.tree.layer_shape_loop
     (shape, width, j)
 
 /-- [ark_mc::tree::tree::layer_shape]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 160:0-174:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 161:0-175:1 -/
 def tree.tree.layer_shape
   (arities : Slice Std.Usize) (flags : Slice Bool) (message_len : Std.Usize) :
   RustM (alloc.vec.Vec (Std.Usize × Std.Usize))
@@ -1045,7 +1056,7 @@ def tree.tree.layer_shape
   tree.tree.layer_shape_loop arities flags shape message_len d
 
 /-- [ark_mc::tree::tree::{ark_mc::tree::tree::Tree<'a, B, LeafLayer, Placement, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::shape]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 155:4-157:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 156:4-158:5 -/
 def tree.tree.Tree.shape
   {B : Type} {LeafLayer : Type} {Placement : Type} {Clause0_AdapterKey : Type}
   {Clause0_HasherKey : Type} {Clause0_Layer : Type} {N : Std.Usize}
@@ -1148,7 +1159,7 @@ def tree.tree.valid_placement
               else ok false
 
 /-- [ark_mc::tree::tree::{ark_mc::tree::tree::Tree<'a, B, LeafLayer, Placement, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::placement_for]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 118:4-135:5
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 119:4-136:5
     Visibility: public -/
 def tree.tree.Tree.placement_for
   {B : Type} {LeafLayer : Type} {Placement : Type} {Clause0_AdapterKey : Type}
@@ -1178,7 +1189,7 @@ def tree.tree.Tree.placement_for
     else ok core.option.Option.None
 
 /-- [ark_mc::tree::tree::arrivals_at]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 283:0-295:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 288:0-300:1 -/
 def tree.tree.arrivals_at
   {L : Type} (carried : core.option.Option L) (completed : Slice L)
   (message : L) :
@@ -1676,7 +1687,7 @@ def hashers.sha256_byte_layout.write_children
     { start := 0#usize, «end» := i } slot children
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::Fn<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}::call]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 129:43-137:9 -/
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnTupleUsizeArrayU8ENCODED.call
   {ARITY : Std.Usize} {ENCODED : Std.Usize}
@@ -1710,7 +1721,7 @@ def
   hashers.sha256_byte_layout.write_children slot1 children
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnMut<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}::call_mut]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 129:43-137:9 -/
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnMutTupleUsizeArrayU8ENCODED.call_mut
   {ARITY : Std.Usize} {ENCODED : Std.Usize}
@@ -1727,7 +1738,7 @@ def
   ok (a, state)
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnOnce<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}::call_once]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 129:43-137:9 -/
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeArrayU8ENCODED.call_once
   {ARITY : Std.Usize} {ENCODED : Std.Usize}
@@ -1742,7 +1753,7 @@ def
   ok a
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnOnce<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 129:43-137:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeArrayU8ENCODED
@@ -1754,7 +1765,7 @@ def
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::FnMut<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 129:43-137:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnMutTupleUsizeArrayU8ENCODED
@@ -1769,7 +1780,7 @@ def
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::{impl core::ops::function::Fn<(usize,), [u8; ENCODED]> for ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure<'_0, '_1, ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 129:43-137:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure.Insts.CoreOpsFunctionFnTupleUsizeArrayU8ENCODED
@@ -2008,7 +2019,7 @@ def hashers.sha256_byte_layout.hash_all
     encode
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 111:4-133:5
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 117:4-139:5
     Visibility: public -/
 def
   hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.hash_layer
@@ -2038,6 +2049,17 @@ def
       ARITY ENCODED) separator s (input, separator)
   ok (deref_mut_back s1)
 
+/-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::max_message_len]:
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 113:4-115:5
+    Visibility: public -/
+def
+  hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.max_message_len
+  {ARITY : Std.Usize} {ENCODED : Std.Usize}
+  (self : hashers.sha256_byte_layout.Sha256Node ARITY ENCODED) :
+  RustM Std.Usize
+  := do
+  ok core.num.Usize.MAX
+
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::arity]:
     Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 107:4-109:5
     Visibility: public -/
@@ -2050,7 +2072,7 @@ def
   ok ARITY
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 101:0-134:1 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 101:0-140:1 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283
@@ -2061,10 +2083,12 @@ def
     hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.arity
   hash_layer :=
     hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.hash_layer
+  max_message_len :=
+    hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.max_message_len
 }
 
 /-- [ark_mc::hashers::sha256_byte_layout::collection::{impl ark_mc::core#1::layer_backend::LayerBackend<ark_mc::hashers::sha256_byte_layout::collection::AdapterKey, ark_mc::hashers::sha256_byte_layout::collection::HasherKey, ark_mc::hashers::sha256_byte_layout::collection::Layer, 83usize> for ark_mc::hashers::sha256_byte_layout::collection::Collection}::adapt_and_hash_range]:
-    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 285:12-291:13
+    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 286:12-292:13
     Visibility: public -/
 def
   hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.adapt_and_hash_range
@@ -2218,7 +2242,7 @@ def hashers.sha256_byte_layout.collection.checked_output
   else ok core.option.Option.None
 
 /-- [ark_mc::hashers::sha256_byte_layout::collection::{impl ark_mc::core#1::layer_backend::LayerBackend<ark_mc::hashers::sha256_byte_layout::collection::AdapterKey, ark_mc::hashers::sha256_byte_layout::collection::HasherKey, ark_mc::hashers::sha256_byte_layout::collection::Layer, 83usize> for ark_mc::hashers::sha256_byte_layout::collection::Collection}::is_well_formed_tree]: loop body 0:
-    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 271:16-278:17
+    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 272:16-279:17
     Visibility: public -/
 @[rust_loop_body]
 def
@@ -2255,7 +2279,7 @@ def
   else ok (done error)
 
 /-- [ark_mc::hashers::sha256_byte_layout::collection::{impl ark_mc::core#1::layer_backend::LayerBackend<ark_mc::hashers::sha256_byte_layout::collection::AdapterKey, ark_mc::hashers::sha256_byte_layout::collection::HasherKey, ark_mc::hashers::sha256_byte_layout::collection::Layer, 83usize> for ark_mc::hashers::sha256_byte_layout::collection::Collection}::is_well_formed_tree]: loop 0:
-    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 271:16-278:17
+    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 272:16-279:17
     Visibility: public -/
 @[rust_loop]
 def
@@ -2277,7 +2301,7 @@ def
     (arrivals, level, error)
 
 /-- [ark_mc::hashers::sha256_byte_layout::collection::{impl ark_mc::core#1::layer_backend::LayerBackend<ark_mc::hashers::sha256_byte_layout::collection::AdapterKey, ark_mc::hashers::sha256_byte_layout::collection::HasherKey, ark_mc::hashers::sha256_byte_layout::collection::Layer, 83usize> for ark_mc::hashers::sha256_byte_layout::collection::Collection}::is_well_formed_tree]:
-    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 266:12-280:13
+    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 267:12-281:13
     Visibility: public -/
 def
   hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.is_well_formed_tree
@@ -2302,6 +2326,26 @@ def
     match error with
     | core.option.Option.None => ok (core.result.Result.Ok ())
     | core.option.Option.Some level1 => ok (core.result.Result.Err level1)
+
+/-- [ark_mc::hashers::sha256_byte_layout::collection::{impl ark_mc::core#1::layer_backend::LayerBackend<ark_mc::hashers::sha256_byte_layout::collection::AdapterKey, ark_mc::hashers::sha256_byte_layout::collection::HasherKey, ark_mc::hashers::sha256_byte_layout::collection::Layer, 83usize> for ark_mc::hashers::sha256_byte_layout::collection::Collection}::max_message_len]:
+    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 266:12-266:211
+    Visibility: public -/
+def
+  hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.max_message_len
+  (self : hashers.sha256_byte_layout.collection.Collection)
+  (hasher : hashers.sha256_byte_layout.collection.HasherKey) :
+  RustM Std.Usize
+  := do
+  match hasher with
+  | hashers.sha256_byte_layout.collection.HasherKey.binary =>
+    hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.max_message_len
+      self.binary
+  | hashers.sha256_byte_layout.collection.HasherKey.quaternary =>
+    hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.max_message_len
+      self.quaternary
+  | hashers.sha256_byte_layout.collection.HasherKey.octal =>
+    hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.max_message_len
+      self.octal
 
 /-- [ark_mc::hashers::sha256_byte_layout::collection::{impl ark_mc::core#1::layer_backend::LayerBackend<ark_mc::hashers::sha256_byte_layout::collection::AdapterKey, ark_mc::hashers::sha256_byte_layout::collection::HasherKey, ark_mc::hashers::sha256_byte_layout::collection::Layer, 83usize> for ark_mc::hashers::sha256_byte_layout::collection::Collection}::arity]:
     Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 265:12-265:191
@@ -3686,7 +3730,7 @@ def hashers.sha256_byte_layout.collection.HasherKey.Insts.CoreMarkerCopy :
 }
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::collection::{impl ark_mc::core#1::layer_backend::LayerBackend<ark_mc::hashers::sha256_byte_layout::collection::AdapterKey, ark_mc::hashers::sha256_byte_layout::collection::HasherKey, ark_mc::hashers::sha256_byte_layout::collection::Layer, 83usize> for ark_mc::hashers::sha256_byte_layout::collection::Collection}]
-    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 244:8-292:9 -/
+    Source: 'crates/merkle-commitment/src/macros/collection.rs', lines 244:8-293:9 -/
 @[reducible]
 def
   hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
@@ -3717,6 +3761,8 @@ def
     hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.append_tail
   arity :=
     hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.arity
+  max_message_len :=
+    hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.max_message_len
   is_well_formed_tree := fun {P : Type} (core_1placementPlacementOracleInst :
     core_1.placement.PlacementOracle P) =>
     hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.is_well_formed_tree
@@ -3726,7 +3772,7 @@ def
 }
 
 /-- [ark_mc::tree::tree::direct_levels]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 263:10-267:48 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 266:10-272:48 -/
 @[rust_loop_body]
 def tree.tree.direct_levels_loop.body
   {B : Type} {M : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3735,10 +3781,12 @@ def tree.tree.direct_levels_loop.body
   Clause0_Layer N) (coredefaultDefaultInst : core.default.Default M)
   (coreconvertIntoInst : core.convert.Into M Clause0_Layer) (layer_backend : B)
   (floorplan : core_1.floorplan.Floorplan Clause0_AdapterKey Clause0_HasherKey)
-  (d : Std.Usize) (arities : alloc.vec.Vec Std.Usize)
-  (carry_allowed : alloc.vec.Vec Bool) (level : Std.Usize) :
-  RustM (ControlFlow ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec Bool) ×
-    Std.Usize) ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec Bool)))
+  (d : Std.Usize) (max_message_len : Std.Usize)
+  (arities : alloc.vec.Vec Std.Usize) (carry_allowed : alloc.vec.Vec Bool)
+  (level : Std.Usize) :
+  RustM (ControlFlow (Std.Usize × (alloc.vec.Vec Std.Usize) × (alloc.vec.Vec
+    Bool) × Std.Usize) ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec Bool) ×
+    Std.Usize))
   := do
   if level < d
   then
@@ -3748,6 +3796,13 @@ def tree.tree.direct_levels_loop.body
         core_1layer_backendLayerBackendInst.coremarkerCopyInst
         core_1layer_backendLayerBackendInst floorplan layer_backend level
     let arities1 ← alloc.vec.Vec.push arities i
+    let s ← core_1.floorplan.Floorplan.impl.levels floorplan
+    let p ← Slice.index_usize s level
+    let (_, hasher) := p
+    let i1 ←
+      core_1layer_backendLayerBackendInst.max_message_len layer_backend hasher
+    let max_message_len1 ←
+      core.cmp.min core.Usize.Insts.CoreCmpOrd max_message_len i1
     let only_here ←
       alloc.vec.from_elem core.Bool.Insts.CoreCloneClone false d
     let (_, index_mut_back) ←
@@ -3767,15 +3822,15 @@ def tree.tree.direct_levels_loop.body
       let b ← core.result.Result.is_ok r
       let carry_allowed1 ← alloc.vec.Vec.push carry_allowed b
       let level1 ← level + 1#usize
-      ok (cont (arities1, carry_allowed1, level1))
+      ok (cont (max_message_len1, arities1, carry_allowed1, level1))
     else
       let carry_allowed1 ← alloc.vec.Vec.push carry_allowed false
       let level1 ← level + 1#usize
-      ok (cont (arities1, carry_allowed1, level1))
-  else ok (done (arities, carry_allowed))
+      ok (cont (max_message_len1, arities1, carry_allowed1, level1))
+  else ok (done (arities, carry_allowed, max_message_len))
 
 /-- [ark_mc::tree::tree::direct_levels]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 263:10-267:48 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 266:10-272:48 -/
 @[rust_loop]
 def tree.tree.direct_levels_loop
   {B : Type} {M : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3784,19 +3839,20 @@ def tree.tree.direct_levels_loop
   Clause0_Layer N) (coredefaultDefaultInst : core.default.Default M)
   (coreconvertIntoInst : core.convert.Into M Clause0_Layer) (layer_backend : B)
   (floorplan : core_1.floorplan.Floorplan Clause0_AdapterKey Clause0_HasherKey)
-  (d : Std.Usize) (arities : alloc.vec.Vec Std.Usize)
-  (carry_allowed : alloc.vec.Vec Bool) (level : Std.Usize) :
-  RustM ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec Bool))
+  (d : Std.Usize) (max_message_len : Std.Usize)
+  (arities : alloc.vec.Vec Std.Usize) (carry_allowed : alloc.vec.Vec Bool)
+  (level : Std.Usize) :
+  RustM ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec Bool) × Std.Usize)
   := do
   loop
-    (fun (arities1, carry_allowed1, level1) =>
+    (fun (max_message_len1, arities1, carry_allowed1, level1) =>
       tree.tree.direct_levels_loop.body core_1layer_backendLayerBackendInst
       coredefaultDefaultInst coreconvertIntoInst layer_backend floorplan d
-      arities1 carry_allowed1 level1)
-    (arities, carry_allowed, level)
+      max_message_len1 arities1 carry_allowed1 level1)
+    (max_message_len, arities, carry_allowed, level)
 
 /-- [ark_mc::tree::tree::direct_levels]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 255:0-279:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 256:0-284:1 -/
 def tree.tree.direct_levels
   {B : Type} {M : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -3805,17 +3861,17 @@ def tree.tree.direct_levels
   (coreconvertIntoInst : core.convert.Into M Clause0_Layer) (layer_backend : B)
   (floorplan : core_1.floorplan.Floorplan Clause0_AdapterKey Clause0_HasherKey)
   :
-  RustM ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec Bool))
+  RustM ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec Bool) × Std.Usize)
   := do
   let d ← core_1.floorplan.Floorplan.depth floorplan
   let arities ← alloc.vec.Vec.with_capacity Std.Usize d
   let carry_allowed ← alloc.vec.Vec.with_capacity Bool d
   tree.tree.direct_levels_loop core_1layer_backendLayerBackendInst
     coredefaultDefaultInst coreconvertIntoInst layer_backend floorplan d
-    arities carry_allowed 0#usize
+    core.num.Usize.MAX arities carry_allowed 0#usize
 
 /-- [ark_mc::tree::tree::{ark_mc::tree::tree::Tree<'a, B, ark_mc::core#1::leaf_layer::DirectLeafLayer<MessageLayer>, Placement, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::direct]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 183:4-211:5
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 184:4-212:5
     Visibility: public -/
 def
   tree.tree.TreeABDirectLeafLayerPlacementClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.direct
@@ -3844,7 +3900,7 @@ def
         core_1placementPlacementOracleInst layer_backend floorplan placement t1
     match r with
     | core.result.Result.Ok _ =>
-      let (arities, carry_allowed) ←
+      let (arities, carry_allowed, max_message_len) ←
         tree.tree.direct_levels core_1layer_backendLayerBackendInst
           coredefaultDefaultInst coreconvertIntoInst layer_backend floorplan
       let dll ← core_1.leaf_layer.DirectLeafLayer.new MessageLayer
@@ -3858,13 +3914,13 @@ def
           separator_prefix,
           arities,
           carry_allowed,
-          max_message_len := core.num.Usize.MAX
+          max_message_len
         })
     | core.result.Result.Err level =>
       ok (core.result.Result.Err (tree.tree.TreeError.IllFormed level))
 
 /-- [ark_mc::hashers::sha256_byte_layout::{ark_mc::hashers::sha256_byte_layout::Sha256Config}::tree]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 337:4-347:5
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 343:4-353:5
     Visibility: public -/
 def hashers.sha256_byte_layout.Sha256Config.tree
   (self : hashers.sha256_byte_layout.Sha256Config) :
@@ -3899,7 +3955,7 @@ def hashers.sha256_byte_layout.Sha256Config.tree
       (core.convert.From.Blanket tree.tree.TreeError) residual
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl core::convert::From<ark_mc::hashers::sha256_byte_layout::collection::Layer> for alloc::vec::Vec<[u8; 32usize]>}::from]:
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 263:4-266:5
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 269:4-272:5
     Visibility: public -/
 def alloc.vec.VecArrayU832.Insts.CoreConvertFromLayer.from
   (layer : hashers.sha256_byte_layout.collection.Layer) :
@@ -3909,7 +3965,7 @@ def alloc.vec.VecArrayU832.Insts.CoreConvertFromLayer.from
   ok values
 
 /-- Trait implementation: [ark_mc::hashers::sha256_byte_layout::{impl core::convert::From<ark_mc::hashers::sha256_byte_layout::collection::Layer> for alloc::vec::Vec<[u8; 32usize]>}]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 262:0-267:1 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 268:0-273:1 -/
 @[reducible]
 def alloc.vec.VecArrayU832.Insts.CoreConvertFromLayer : core.convert.From
   (alloc.vec.Vec (Array Std.U8 32#usize))
@@ -4281,7 +4337,7 @@ def extraction.direct.open
       tree.tree.TreeError) residual
 
 /-- [ark_mc::tree::verify::verify_levels]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 266:4-287:1 -/
+    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 271:4-292:1 -/
 @[rust_loop_body]
 def tree.verify.verify_levels_loop.body
   {B : Type} {Cap : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey :
@@ -4326,7 +4382,7 @@ def tree.verify.verify_levels_loop.body
     ok (done b)
 
 /-- [ark_mc::tree::verify::verify_levels]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 266:4-287:1 -/
+    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 271:4-292:1 -/
 @[rust_loop]
 def tree.verify.verify_levels_loop
   {B : Type} {Cap : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey :
@@ -4350,7 +4406,7 @@ def tree.verify.verify_levels_loop
     (items, width, indices, j)
 
 /-- [ark_mc::tree::verify::verify_levels]:
-    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 250:0-287:1 -/
+    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 255:0-292:1 -/
 def tree.verify.verify_levels
   {B : Type} {Cap : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey :
   Type} {Clause0_Layer : Type} {N : Std.Usize}
@@ -4371,7 +4427,7 @@ def tree.verify.verify_levels
     coset d initial len indices d
 
 /-- [ark_mc::tree::verify::{ark_mc::tree::tree::Tree<'a, B, ark_mc::core#1::leaf_layer::DirectLeafLayer<alloc::vec::Vec<T>>, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::verify_direct]:
-    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 151:4-179:5
+    Source: 'crates/merkle-commitment/src/tree/verify.rs', lines 151:4-184:5
     Visibility: public -/
 def
   tree.verify.TreeABDirectLeafLayerVecPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.verify_direct
@@ -4394,32 +4450,36 @@ def
   let b ← tree.verify.is_valid_query q len
   if b
   then
-    let i ← alloc.vec.Vec.len opening.salts
+    let i ← alloc.vec.Vec.len opening.values
     let i1 ← core.slice.Slice.len q
     if i != i1
     then ok false
     else
-      let i2 ← alloc.vec.Vec.len opening.coset
-      if i2 != d
+      let i2 ← alloc.vec.Vec.len opening.salts
+      if i2 != i1
       then ok false
       else
-        let o ←
-          tree.tree.Tree.placement_for core_1layer_backendLayerBackendInst
-            core_1placementPlacementOracleInst self len
-        match o with
-        | core.option.Option.None => ok false
-        | core.option.Option.Some flags =>
-          let s ← core_1.floorplan.Floorplan.impl.levels self.floorplan
-          let s1 ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref flags
-          let v ←
-            alloc.vec.Vec.Insts.CoreCloneClone.clone corecloneCloneInst
-              opening.values
-          let t ← coreconvertIntoVecClause0_LayerInst.into v
-          let s2 ←
-            alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref opening.coset
-          tree.verify.verify_levels core_1layer_backendLayerBackendInst
-            core_1layer_backendCapVerifierInst self.layer_backend s
-            self.separator_prefix s1 cap len q t s2
+        let i3 ← alloc.vec.Vec.len opening.coset
+        if i3 != d
+        then ok false
+        else
+          let o ←
+            tree.tree.Tree.placement_for core_1layer_backendLayerBackendInst
+              core_1placementPlacementOracleInst self len
+          match o with
+          | core.option.Option.None => ok false
+          | core.option.Option.Some flags =>
+            let s ← core_1.floorplan.Floorplan.impl.levels self.floorplan
+            let s1 ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref flags
+            let v ←
+              alloc.vec.Vec.Insts.CoreCloneClone.clone corecloneCloneInst
+                opening.values
+            let t ← coreconvertIntoVecClause0_LayerInst.into v
+            let s2 ←
+              alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref opening.coset
+            tree.verify.verify_levels core_1layer_backendLayerBackendInst
+              core_1layer_backendCapVerifierInst self.layer_backend s
+              self.separator_prefix s1 cap len q t s2
   else ok false
 
 /-- [ark_mc::hashers::sha256_byte_layout::collection::{impl core::convert::From<&'a alloc::vec::Vec<[u8; 32usize]>> for ark_mc::hashers::sha256_byte_layout::collection::LayerRef<'a>}::from]:

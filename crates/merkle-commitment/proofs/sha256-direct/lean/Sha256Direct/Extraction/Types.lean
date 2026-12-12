@@ -54,7 +54,7 @@ structure core_1.placement.PlacementOracle (Self : Type) where
     (alloc.vec.Vec Bool)
 
 /-- Trait declaration: [ark_mc::core#1::layer_backend::CapVerifier]
-    Source: 'crates/merkle-commitment/src/core/layer_backend.rs', lines 71:0-73:1
+    Source: 'crates/merkle-commitment/src/core/layer_backend.rs', lines 74:0-76:1
     Visibility: public -/
 structure core_1.layer_backend.CapVerifier (Self : Type) (Cap : Type) (Layer :
   Type) where
@@ -69,7 +69,7 @@ structure core_1.layer_backend.AdapterKeyBounds (Self : Type) where
   corecmpPartialEqInst : core.cmp.PartialEq Self Self
 
 /-- Trait declaration: [ark_mc::core#1::layer_backend::LayerBackend]
-    Source: 'crates/merkle-commitment/src/core/layer_backend.rs', lines 10:0-67:1
+    Source: 'crates/merkle-commitment/src/core/layer_backend.rs', lines 10:0-70:1
     Visibility: public -/
 structure core_1.layer_backend.LayerBackend (Self : Type) (Self_AdapterKey :
   Type) (Self_HasherKey : Type) (Self_Layer : Type) (N : Std.Usize) where
@@ -89,6 +89,7 @@ structure core_1.layer_backend.LayerBackend (Self : Type) (Self_AdapterKey :
   append_tail : Self → Self_Layer → Self_Layer → Std.Usize → RustM
     Self_Layer
   arity : Self → Self_HasherKey → RustM Std.Usize
+  max_message_len : Self → Self_HasherKey → RustM Std.Usize
   is_well_formed_tree : forall {P : Type} (placementPlacementOracleInst :
     core_1.placement.PlacementOracle P), Self → core_1.floorplan.Floorplan
     Self_AdapterKey Self_HasherKey → P → Self_Layer → RustM
@@ -98,13 +99,14 @@ structure core_1.layer_backend.LayerBackend (Self : Type) (Self_AdapterKey :
     core_1.separator.Separator N → RustM Self_Layer
 
 /-- Trait declaration: [ark_mc::core#1::hasher::InternalLayerHasher]
-    Source: 'crates/merkle-commitment/src/core/hasher.rs', lines 16:0-26:1
+    Source: 'crates/merkle-commitment/src/core/hasher.rs', lines 22:0-39:1
     Visibility: public -/
 structure core_1.hasher.InternalLayerHasher (Self : Type) (Self_Input : Type)
   (Self_Output : Type) (SEP_LEN_BYTES : Std.Usize) where
   arity : Self → RustM Std.Usize
   hash_layer : Self → core_1.separator.Separator SEP_LEN_BYTES → Self_Input
     → RustM Self_Output
+  max_message_len : Self → RustM Std.Usize
 
 /-- [ark_mc::core#1::leaf_layer::DirectLeafLayer]
     Source: 'crates/merkle-commitment/src/core/leaf_layer.rs', lines 2:0-2:93
@@ -120,7 +122,7 @@ def core_1.leaf_layer.DirectLeafLayer (MessageLayer : Type) :=
 def core_1.placement.MinHashes := Unit
 
 /-- [ark_mc::tree::tree::Tree]
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 77:0-91:1
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 77:0-92:1
     Visibility: public -/
 structure tree.tree.Tree (B : Type) (LeafLayer : Type) (Placement : Type)
   (Clause0_AdapterKey : Type) (Clause0_HasherKey : Type) (Clause0_Layer : Type)
@@ -230,7 +232,7 @@ inductive hashers.sha256_byte_layout.collection.HasherKey where
 | octal : hashers.sha256_byte_layout.collection.HasherKey
 
 /-- [ark_mc::hashers::sha256_byte_layout::{impl ark_mc::core#1::hasher::InternalLayerHasher<[[u8; 32usize]], alloc::vec::Vec<[u8; 32usize]>, 83usize> for ark_mc::hashers::sha256_byte_layout::Sha256Node<ARITY, ENCODED>}::hash_layer::closure]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 123:43-131:9 -/
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 129:43-137:9 -/
 def hashers.sha256_byte_layout.InternalLayerHasherSha256NodeSliceArrayU832VecArrayU83283.hash_layer.closure
   (ARITY : Std.Usize) (ENCODED : Std.Usize) :=
   Slice (Array Std.U8 32#usize) × core_1.separator.Separator 83#usize
@@ -256,7 +258,7 @@ def hashers.sha256_byte_layout.collection.reconstruct_with_hasher.closure (T :
 def tree.verify.verify_cap.closure (T : Type) := Slice T
 
 /-- [ark_mc::hashers::sha256_byte_layout::Sha256Config]
-    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 282:0-288:1
+    Source: 'crates/merkle-commitment/src/hashers/sha256_byte_layout.rs', lines 288:0-294:1
     Visibility: public -/
 structure hashers.sha256_byte_layout.Sha256Config where
   collection : hashers.sha256_byte_layout.collection.Collection

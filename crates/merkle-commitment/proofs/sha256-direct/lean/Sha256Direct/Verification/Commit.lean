@@ -158,7 +158,8 @@ theorem direct_levels_spec (c : Collection)
       Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
       (alloc.vec.Vec.Insts.CoreDefaultDefault (Array Std.U8 32#usize))
       (core.convert.Into.Blanket Layer.Insts.CoreConvertFromVecArrayU832) c fp ⦃ r =>
-      r.1.val = List.replicate d 2#usize ∧ r.2.val.length = d ⦄ := by
+      r.1.val = List.replicate d 2#usize ∧ r.2.1.val.length = d ∧
+      r.2.2 = core.num.Usize.MAX ⦄ := by
   have hlen : fp.levels.val.length = d := by simp [hfp]
   have hdmax : d ≤ Std.Usize.max := by have := fp.levels.property; omega
   unfold tree.tree.direct_levels tree.tree.direct_levels_loop
@@ -168,11 +169,13 @@ theorem direct_levels_spec (c : Collection)
   generalize Slice.len fp.levels = S at *
   repeat erw [bind_ok]
   apply loop.spec_decr_nat
-    (fun p : alloc.vec.Vec Std.Usize × alloc.vec.Vec Bool × Std.Usize => d - p.2.2.val)
-    (fun p => p.1.val = List.replicate p.2.2.val 2#usize ∧ p.2.1.val.length = p.2.2.val ∧
-      p.2.2.val ≤ d)
-  · rintro ⟨ar, ca, lv⟩ ⟨har, hca, hlv⟩
-    simp only at har hca hlv
+    (fun p : Std.Usize × alloc.vec.Vec Std.Usize × alloc.vec.Vec Bool × Std.Usize =>
+      d - p.2.2.2.val)
+    (fun p => p.1 = core.num.Usize.MAX ∧ p.2.1.val = List.replicate p.2.2.2.val 2#usize ∧
+      p.2.2.1.val.length = p.2.2.2.val ∧ p.2.2.2.val ≤ d)
+  · rintro ⟨mm, ar, ca, lv⟩ ⟨hmm, har, hca, hlv⟩
+    simp only at hmm har hca hlv
+    subst hmm
     unfold tree.tree.direct_levels_loop.body
     split
     · rename_i hlt
@@ -180,6 +183,20 @@ theorem direct_levels_spec (c : Collection)
       rw [floorplan_arity_binary c fp lv (by omega) (by simp [hfp])]
       simp only [bind_tc_ok]
       step with vec_push_spec as ⟨ ar1, har1 ⟩
+      have hget : (fp.levels.val)[lv.val]? = some (AdapterKey.Identity, HasherKey.binary) := by
+        rw [List.getElem?_eq_getElem (by omega)]; simp [hfp]
+      simp only [core_1.floorplan.Floorplan.impl.levels, alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
+        alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice, bind_tc_ok, Slice.index_usize]
+      erw [bind_ok]
+      erw [Slice.getElem?_Usize_eq, hget]
+      simp only [Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83.max_message_len,
+        hashers.sha256_byte_layout.Sha256Node.Insts.Ark_mcCore_1HasherInternalLayerHasherSliceArrayU832VecArrayU83283.max_message_len,
+        bind_tc_ok]
+      erw [bind_ok]
+      step with ark_mc.level_spec.min_usize_spec as ⟨ mm1, hmm1 ⟩
+      have hmm : mm1 = core.num.Usize.MAX := by
+        apply UScalar.eq_of_val_eq; simpa using hmm1
+      subst hmm
       step with from_elem_false_spec as ⟨ oh, hoh ⟩
       have hohl : lv.val < oh.val.length := by simp [hoh, hD]; omega
       rw [vec_index_mut_usize_eq oh lv hohl]
@@ -189,8 +206,6 @@ theorem direct_levels_spec (c : Collection)
       have hback := (Prod.mk.inj hP).2
       clear hP
       erw [bind_ok, uncurry_apply_pair]
-      simp only [alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref,
-          alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice]
       erw [bind_ok]
       have hoh2 : (back true).val.length = d := by
         rw [← hback]; erw [Slice.set_val_eq]; simp [hoh, hD]
@@ -226,7 +241,7 @@ theorem direct_levels_spec (c : Collection)
         · simp [hca1, hca, hlv1]
     · simp only [Aeneas.Std.WP.spec_ok]
       have : lv.val = d := by scalar_tac
-      exact ⟨by rw [har, this], by rw [hca, this]⟩
+      exact ⟨by rw [har, this], by rw [hca, this], trivial⟩
   · simp [Slice.new_val]
 
 open hashers.sha256_byte_layout.collection in
@@ -273,10 +288,11 @@ theorem config_tree_spec (config : hashers.sha256_byte_layout.Sha256Config) (d :
     exact ⟨false, rfl⟩
   erw [ark_mc.level_spec.eq_ok_of_spec (iwft_spec _ config.collection config.floorplan () _ hne hpl), bind_ok]
   dsimp only
-  step with direct_levels_spec _ _ d hfp as ⟨ ar, ca, har, hca ⟩
+  step with direct_levels_spec _ _ d hfp as ⟨ ar, ca, mm, har, hca, hmm ⟩
   simp only [core_1.leaf_layer.DirectLeafLayer.new, bind_tc_ok, bind_ok]
   erw [bind_ok]
-  exact (Aeneas.Std.WP.spec_ok _).mpr ⟨_, rfl, har, hca, rfl, rfl, rfl, hb, by simp [core.num.Usize.MAX]⟩
+  exact (Aeneas.Std.WP.spec_ok _).mpr
+    ⟨_, rfl, har, hca, rfl, rfl, rfl, hb, by simp [hmm, core.num.Usize.MAX]⟩
 
 open ark_mc.commitloop
 

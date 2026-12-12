@@ -575,6 +575,28 @@ theorem verify_direct_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
   · simp only [Bool.not_eq_true] at hq; simp [hq]
   simp only [hq, ite_true, Bool.true_and, core.slice.Slice.len, rust_primitives.slice.slice_length,
     bind_tc_ok, bind_ok]
+  -- Rust rejects a wrong value count up front; the specification rejects it
+  -- at the bottom level, which needs one value per queried index.
+  by_cases hv : opening.values.val.length = q.val.length
+  swap
+  · have : (Slice.len opening.values != Slice.len q) = true := by
+      simp only [bne_iff_ne, ne_eq]; intro h; apply hv
+      have := congrArg UScalar.val h; simpa [Slice.len] using this
+    by_cases hc0 : opening.coset.val.length = d
+    swap
+    · simp [this, hc0]
+    have hnone : ov_spec.verifyUp sha256Bytes (t.separator_prefix.val.take 64) len.val d len.val
+        (q.val.map (·.val)) opening.values.val (opening.coset.val.map layerVal) = none := by
+      obtain ⟨k, rfl⟩ : ∃ k, d = k + 1 := ⟨d - 1, by omega⟩
+      cases hcs : opening.coset.val.map layerVal with
+      | nil => simp [ov_spec.verifyUp]
+      | cons c cs => simp [ov_spec.verifyUp, ov_spec.verifyLevel, hv]
+    simp [this, hnone]
+  have hv' : (Slice.len opening.values != Slice.len q) = false := by
+    have : Slice.len opening.values = Slice.len q := by
+      apply UScalar.eq_of_val_eq; simp [Slice.len, hv]
+    simp [this]
+  simp only [hv', Bool.false_eq_true, ite_false]
   by_cases hs : opening.salts.val.length = q.val.length
   swap
   · have : (Slice.len opening.salts != Slice.len q) = true := by
