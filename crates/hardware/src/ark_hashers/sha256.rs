@@ -483,9 +483,18 @@ mod backend {
 
     #[inline(always)]
     pub(super) fn available() -> bool {
-        #[cfg(target_feature = "sha2")]
+        // The kernel's message-word load (`vrev32q_u8` then a reinterpreting
+        // cast) is written for little-endian AArch64 and has not been run on
+        // a big-endian one; there the portable code is used instead.
+        #[cfg(target_endian = "big")]
+        return false;
+        #[cfg(all(target_endian = "little", target_feature = "sha2"))]
         return true;
-        #[cfg(all(feature = "std", not(target_feature = "sha2")))]
+        #[cfg(all(
+            target_endian = "little",
+            feature = "std",
+            not(target_feature = "sha2")
+        ))]
         return std::arch::is_aarch64_feature_detected!("sha2");
         #[allow(unreachable_code)]
         false
@@ -575,6 +584,12 @@ mod tests {
     #[test]
     fn matches_reference() {
         let Some(sha) = Sha256::detect() else {
+            // CI sets this where the runner has the instructions, so the
+            // kernels cannot go untested there without the job failing.
+            assert!(
+                option_env!("ARK_REQUIRE_SHA_KERNEL").is_none(),
+                "no SHA-256 kernel was detected"
+            );
             return;
         };
         let prefix = [7u8; 128];

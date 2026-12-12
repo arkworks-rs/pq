@@ -13,10 +13,10 @@
 
 use ark_hashers::{BatchCompression, Sha256};
 use ark_mc::hashers::blake3_byte_layout::{
-    collection28, Blake3Config, Blake3HidingConfig, Blake3Leaf, Digest28,
+    collection28, Blake3BasedConfig, Blake3Config, Blake3Leaf, Digest28,
 };
 use ark_mc::hashers::sha256_byte_layout::{
-    collection, Digest, Sha256Config, Sha256HidingConfig, Sha256SaltedLeaf,
+    collection, Digest, Sha256BasedConfig, Sha256Config, Sha256SaltedLeaf,
 };
 
 const PID: [u8; 32] = [0x11; 32];
@@ -56,14 +56,14 @@ fn sha2() -> Sha256Config {
 fn sha8() -> Sha256Config {
     Sha256Config::arity8(&PID, &SID, 4, 1)
 }
-fn sha_hiding() -> Sha256HidingConfig<ShaLeaf, 32> {
-    Sha256HidingConfig::arity2(&PID, &SID, 10, 1, ShaLeaf::default())
+fn sha_based() -> Sha256BasedConfig<ShaLeaf, 32> {
+    Sha256BasedConfig::arity2(&PID, &SID, 10, 1, ShaLeaf::default())
 }
 fn b3() -> Blake3Config {
     Blake3Config::arity2(&PID, &SID, 10, 1)
 }
-fn b3_hiding() -> Blake3HidingConfig<B3Leaf, 28> {
-    Blake3HidingConfig::arity2(&PID, &SID, 10, 1, B3Leaf::default())
+fn b3_based() -> Blake3BasedConfig<B3Leaf, 28> {
+    Blake3BasedConfig::arity2(&PID, &SID, 10, 1, B3Leaf::default())
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -122,7 +122,7 @@ fn compute() -> Vec<(&'static str, String)> {
         files.push((name, out));
     }
     {
-        let config = sha_hiding();
+        let config = sha_based();
         let tree = config.tree().unwrap();
         let mut out = String::new();
         for len in LENS {
@@ -164,7 +164,7 @@ fn compute() -> Vec<(&'static str, String)> {
         files.push(("blake3-arity2", out));
     }
     {
-        let config = b3_hiding();
+        let config = b3_based();
         let tree = config.tree().unwrap();
         let mut out = String::new();
         for len in LENS {
@@ -324,7 +324,7 @@ fn negative_vectors_direct() {
 
 #[test]
 fn negative_vectors_salt() {
-    let config = sha_hiding();
+    let config = sha_based();
     let tree = config.tree().unwrap();
     for len in [9, 700] {
         let (m, s) = (message(len), salts32(len));
@@ -395,7 +395,7 @@ fn every_bit_flip_is_rejected_direct() {
 
 #[test]
 fn every_bit_flip_is_rejected_salts() {
-    let config = sha_hiding();
+    let config = sha_based();
     let tree = config.tree().unwrap();
     for len in [9, 700] {
         let (m, s) = (message(len), salts32(len));
@@ -464,7 +464,7 @@ fn random_openings_do_not_panic() {
     let mut r = XorShift(0x9e37_79b9_7f4a_7c15);
     let sha = sha2();
     let sha_tree = sha.tree().unwrap();
-    let hiding = sha_hiding();
+    let hiding = sha_based();
     let hiding_tree = hiding.tree().unwrap();
     // A deep tree, so claimed lengths above 2^56 can pass placement validation.
     let deep = Blake3Config::arity2(&PID, &SID, 60, 1);
@@ -526,7 +526,7 @@ fn random_openings_do_not_panic() {
 /// package B; before the fix the shapes below reached the assert.
 #[test]
 fn blake3_verify_does_not_panic_on_indices_above_2_pow_56() {
-    let config = Blake3HidingConfig::arity2(&PID, &SID, 60, 1, B3Leaf::default());
+    let config = Blake3BasedConfig::arity2(&PID, &SID, 60, 1, B3Leaf::default());
     let tree = config.tree().unwrap();
     let len = 1usize << 57;
     // The shape alone admits this length; the tree's 2^56 limit refuses it.

@@ -11,9 +11,9 @@
 use ark_crypto_primitives::crh::sha256::Sha256 as ArkSha256;
 use ark_crypto_primitives::crh::{CRHScheme, TwoToOneCRHScheme};
 use ark_crypto_primitives::merkle_tree::{ByteDigestConverter, Config, MerkleTree as ArkTree};
-use ark_mc::hashers::blake3_byte_layout::{Blake3Config, Blake3HidingConfig, Blake3Leaf, Digest28};
+use ark_mc::hashers::blake3_byte_layout::{Blake3Config, Blake3BasedConfig, Blake3Leaf, Digest28};
 use ark_mc::hashers::sha256_byte_layout::{
-    Arity, Digest, Sha256Config, Sha256HidingConfig, Sha256Leaf,
+    Arity, Digest, Sha256Config, Sha256BasedConfig, Sha256Leaf,
 };
 use criterion::{black_box, criterion_group, criterion_main, BatchSize, Criterion};
 use merkle_bench_compare::{Hash32, Sha2};
@@ -329,7 +329,7 @@ fn bench(c: &mut Criterion) {
         let salts = vec![(); n];
         for (arity, tag) in ARITIES {
             let leaf = Sha256Leaf::<ROW, { 83 + ROW }>;
-            let config = Sha256HidingConfig::new(&pid, &sid, arity, depth(log, arity), 1, leaf);
+            let config = Sha256BasedConfig::new(&pid, &sid, arity, depth(log, arity), 1, leaf);
             let tree = config.tree().unwrap();
             group.bench_function(format!("ark-mc/{BUILD}/{tag}/commit"), |b| {
                 b.iter(|| tree.commit_symbols::<Vec<Digest>>(black_box(&rows), &salts).unwrap())
@@ -376,7 +376,7 @@ fn bench(c: &mut Criterion) {
             // 528 bytes and the 8-byte tag fill nine 64-byte blocks.
             let leaf = Blake3Leaf::<ROW, 0, 28, 576> { serial: true };
             let config =
-                Blake3HidingConfig::new(&pid, &sid, arity, depth(log, arity), 1, leaf, true);
+                Blake3BasedConfig::new(&pid, &sid, arity, depth(log, arity), 1, leaf, true);
             let tree = config.tree().unwrap();
             group.bench_function(format!("ark-mc/{BUILD}/{tag}/commit"), |b| {
                 b.iter(|| tree.commit_symbols::<Vec<Digest28>>(black_box(&rows), &salts).unwrap())

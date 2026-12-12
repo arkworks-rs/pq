@@ -112,8 +112,7 @@ theorem placement_flags_loop_spec {P : Type} (inst : core_1.placement.PlacementO
 The hypothesis `hf` says the instance's `place` is a pure total function `f` on
 the levels used. It is satisfiable: `MinHashes` (and `NeverCarry`) return
 `ok false` at every level, so `f = fun _ => false` works
-(`placement_flags_hyp_minHashes`); for the `&[bool]` instance `f l = s[l]`
-works whenever `depth ≤ s.len` (`placement_flags_hyp_slice`). -/
+(`placement_flags_hyp_minHashes`). -/
 theorem placement_flags_spec {P : Type} (inst : core_1.placement.PlacementOracle P)
     (oracle : P) (depth : Std.Usize) (f : Nat → Bool)
     (hf : ∀ l : Std.Usize, l.val < depth.val → inst.place oracle l = ok (f l.val)) :
@@ -132,16 +131,6 @@ theorem placement_flags_hyp_minHashes (m : core_1.placement.MinHashes) (depth : 
       core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle.place m l =
         ok ((fun _ => false) l.val) := by
   intro l _; rfl
-
-theorem placement_flags_hyp_slice (s : Slice Bool) (depth : Std.Usize)
-    (hd : depth.val ≤ s.length) :
-    ∀ l : Std.Usize, l.val < depth.val →
-      Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.place s l =
-        ok ((fun i => s.val.getD i false) l.val) := by
-  intro l hl
-  unfold Shared0SliceBool.Insts.Ark_mcCore_1PlacementPlacementOracle.place
-  have hl' : l.val < s.val.length := by simp at hd; omega
-  simp [Slice.index_usize, hl']
 
 /-! ## arrivals_at -/
 

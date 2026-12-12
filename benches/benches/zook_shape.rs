@@ -4,7 +4,7 @@
 //! Prints wall-clock milliseconds, best and median of `TRIALS` (default 3)
 //! after `WARM` (default 2) warm-ups, at the thread count of the rayon pool.
 
-use ark_mc::hashers::blake3_byte_layout::{Arity, Blake3HidingConfig, Blake3Leaf, Digest28};
+use ark_mc::hashers::blake3_byte_layout::{Arity, Blake3BasedConfig, Blake3Leaf, Digest28};
 use ark_mc::InternalRangeHasher;
 use rayon::prelude::*;
 use std::time::Instant;
@@ -56,7 +56,7 @@ fn main() {
     let salts: Vec<[u8; SALT]> = (0..n).map(|i| [(i % 251) as u8; SALT]).collect();
 
     let leaf = Blake3Leaf::<ROW, SALT, 28, LEAF_ENCODED>::default();
-    let config = Blake3HidingConfig::new(&[1; 32], &[2; 32], Arity::Two, log, 9, leaf, false);
+    let config = Blake3BasedConfig::new(&[1; 32], &[2; 32], Arity::Two, log, 9, leaf, false);
     let tree = config.tree().unwrap();
 
     // Fused: each block hashes its leaves and then its own bottom LEVELS

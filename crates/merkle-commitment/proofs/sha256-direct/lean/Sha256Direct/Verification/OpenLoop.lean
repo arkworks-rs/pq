@@ -230,7 +230,7 @@ theorem collect_coset_spec {B AK HK L : Type} {N : Std.Usize}
     (hlayers : arities.val.length ≤ layers.val.length)
     (hR0 : 0 < arities.val.length → R (arities.val.length - 1) q)
     (hsel : ∀ j < arities.val.length, ∀ tr, R j tr →
-      inst.select_siblings backend (inputAt message layers.val arities.val.length j)
+      inst.select_siblings backend (inputAt message layers.val arities.val.length j) .None
           (layers.val.getD (arities.val.length - 1 - j) message) tr
           (arities.val.getD j 0#usize) false =
         ok (sel (arities.val.getD j 0#usize).val (inputAt message layers.val arities.val.length j)
@@ -339,7 +339,7 @@ theorem collect_coset_spec_reached {B AK HK L : Type} {N : Std.Usize}
     (hsel : ∀ j < arities.val.length,
       let tr := trackedAfter sel arities.val message layers.val arities.val.length q
         (arities.val.length - 1 - j)
-      inst.select_siblings backend (inputAt message layers.val arities.val.length j)
+      inst.select_siblings backend (inputAt message layers.val arities.val.length j) .None
           (layers.val.getD (arities.val.length - 1 - j) message) tr
           (arities.val.getD j 0#usize) false =
         ok (sel (arities.val.getD j 0#usize).val (inputAt message layers.val arities.val.length j)
@@ -373,7 +373,7 @@ theorem coset_spec {B Leaf P AK HK L : Type} {N : Std.Usize}
     (hsel : ∀ j < self.arities.val.length,
       let tr := trackedAfter sel self.arities.val message layers.val self.arities.val.length q
         (self.arities.val.length - 1 - j)
-      inst.select_siblings self.layer_backend (inputAt message layers.val self.arities.val.length j)
+      inst.select_siblings self.layer_backend (inputAt message layers.val self.arities.val.length j) .None
           (layers.val.getD (self.arities.val.length - 1 - j) message) tr
           (self.arities.val.getD j 0#usize) false =
         ok (sel (self.arities.val.getD j 0#usize).val

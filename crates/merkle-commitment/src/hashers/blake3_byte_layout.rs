@@ -65,8 +65,9 @@ pub fn layer_key(separator: &Separator<'_, SEPARATOR_LEN>) -> KeyedBlake3 {
 
 #[inline]
 fn write_tag(buf: &mut [u8], index: usize, count: usize) {
-    // Unreachable through a tree: the configs below refuse messages longer
-    // than `MAX_MESSAGE_LEN`, and every index is below the message length.
+    // Unreachable through a tree: these hashers report `MAX_MESSAGE_LEN` as
+    // their limit, every tree constructor enforces it, and every index is
+    // below the message length.
     let index = index as u64;
     assert!(index < 1 << 56, "vertex index exceeds 56 bits");
     let end = buf.len();
@@ -175,6 +176,10 @@ impl<const ARITY: usize, const D: usize, const ENCODED: usize> InternalLayerHash
         ARITY
     }
 
+    fn max_message_len(&self) -> usize {
+        max_message_len()
+    }
+
     fn hash_layer(
         &self,
         separator: &Separator<'_, SEPARATOR_LEN>,
@@ -244,6 +249,10 @@ impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usiz
     type InputLayer = Vec<[u8; SYMBOL]>;
     type OutputLayer = Vec<[u8; D]>;
     type Salt = [u8; SALT];
+
+    fn max_message_len(&self) -> usize {
+        max_message_len()
+    }
 
     fn hash_layer(
         &self,
@@ -368,12 +377,12 @@ impl Blake3Config {
     }
 }
 
-/// Hiding: a uniform keyed-BLAKE3 tree of 28-byte digests over `SYMBOL`-byte
-/// symbols, each hashed with its own salt by the leaf hasher `L` (a
-/// [`Blake3Leaf`] at `D = 28`). It hides only if the salts passed to
-/// `commit_based` are sampled uniformly.
+/// Based: a uniform keyed-BLAKE3 tree of 28-byte digests over `SYMBOL`-byte
+/// symbols, each hashed by the leaf hasher `L` (a [`Blake3Leaf`] at `D = 28`)
+/// with the salt the caller passes to `commit_based`. It hides nothing by
+/// itself; for hiding use [`Blake3HidingConfig`], which samples the salts.
 #[derive(Clone, Debug)]
-pub struct Blake3HidingConfig<L, const SYMBOL: usize> {
+pub struct Blake3BasedConfig<L, const SYMBOL: usize> {
     collection: collection28::Collection,
     floorplan: Floorplan<collection28::AdapterKey, collection28::HasherKey>,
     leaf: L,
@@ -383,7 +392,8 @@ pub struct Blake3HidingConfig<L, const SYMBOL: usize> {
     cap_width: usize,
 }
 
-pub type Blake3HidingTree<'a, L, const SYMBOL: usize> = Tree<
+/// The tree a [`Blake3BasedConfig`] configures.
+pub type Blake3BasedTree<'a, L, const SYMBOL: usize> = Tree<
     'a,
     SEPARATOR_LEN,
     collection28::Collection,
@@ -391,7 +401,7 @@ pub type Blake3HidingTree<'a, L, const SYMBOL: usize> = Tree<
     MinHashes,
 >;
 
-impl<L, const SYMBOL: usize> Blake3HidingConfig<L, SYMBOL>
+impl<L, const SYMBOL: usize> Blake3BasedConfig<L, SYMBOL>
 where
     L: LeafLayerHasher<SEPARATOR_LEN, InputLayer = Vec<[u8; SYMBOL]>, OutputLayer = Vec<Digest28>>,
 {
@@ -423,7 +433,7 @@ where
         }
     }
 
-    /// Preset: keyed BLAKE3 at every level, arity 2, hiding. Smallest openings.
+    /// Preset: keyed BLAKE3 at every level, arity 2. Smallest openings.
     pub fn arity2(
         protocol_id: &[u8; 32],
         session_id: &[u8; 32],
@@ -442,7 +452,7 @@ where
         )
     }
 
-    /// Preset: keyed BLAKE3 at every level, arity 8, hiding. Fewest hashes to commit.
+    /// Preset: keyed BLAKE3 at every level, arity 8. Fewest hashes to commit.
     pub fn arity8(
         protocol_id: &[u8; 32],
         session_id: &[u8; 32],
@@ -467,7 +477,8 @@ where
         self.collection.binary()
     }
 
-    pub fn tree(&self) -> Result<Blake3HidingTree<'_, L, SYMBOL>, TreeError> {
+    /// The configured tree.
+    pub fn tree(&self) -> Result<Blake3BasedTree<'_, L, SYMBOL>, TreeError> {
         let prefix = Separator::prefix(&self.protocol_id, &self.session_id)
             .ok_or(TreeError::SeparatorLength)?;
         Ok(Tree::based(
@@ -480,6 +491,127 @@ where
             prefix,
         )?
         .with_max_message_len(max_message_len()))
+    }
+}
+
+/// Salt length of the hiding configuration, in bytes.
+pub const HIDING_SALT_LEN: usize = 32;
+
+/// The leaf hasher of [`Blake3HidingConfig`]:
+/// `ENCODED = encoded_len(SYMBOL + 32)`.
+pub type Blake3HidingLeaf<const SYMBOL: usize, const ENCODED: usize> =
+    Blake3Leaf<SYMBOL, HIDING_SALT_LEN, 28, ENCODED>;
+
+/// The tree a [`Blake3HidingConfig`] configures.
+pub type Blake3HidingTree<'a, const SYMBOL: usize, const ENCODED: usize> =
+    Blake3BasedTree<'a, Blake3HidingLeaf<SYMBOL, ENCODED>, SYMBOL>;
+
+/// Hiding: a uniform keyed-BLAKE3 tree of 28-byte digests over `SYMBOL`-byte
+/// symbols, each hashed with its own 32-byte salt by [`Blake3Leaf`];
+/// `ENCODED` must equal `encoded_len(SYMBOL + 32)`. Commit with
+/// `commit_hiding` (feature `rand`), which samples the salts.
+///
+/// - The salts must be uniform and independent, one per symbol, and secret
+///   until opened: hiding rests on them alone. `commit_hiding` draws them
+///   from a cryptographic RNG; a caller that passes its own salts to
+///   `commit_based` must sample them the same way.
+/// - The protocol id must fix the symbol width and the salt width. The
+///   separator binds the ids, the message length and positions, not the
+///   configuration, so two configurations under one protocol id are not
+///   separated.
+/// - Unsalted trees, and trees whose salts the caller supplies, use
+///   [`Blake3BasedConfig`].
+///
+/// The leaf hasher is fixed; a leaf with another salt width does not fit:
+///
+/// ```compile_fail
+/// use ark_mc::hashers::blake3_byte_layout::{Blake3HidingConfig, Blake3Leaf};
+/// let _ = Blake3HidingConfig::<Blake3Leaf<32, 8, 28, 64>, 32>::arity2(&[1; 32], &[2; 32], 3, 1);
+/// ```
+#[derive(Clone, Debug)]
+pub struct Blake3HidingConfig<const SYMBOL: usize, const ENCODED: usize> {
+    based: Blake3BasedConfig<Blake3HidingLeaf<SYMBOL, ENCODED>, SYMBOL>,
+}
+
+impl<const SYMBOL: usize, const ENCODED: usize> Blake3HidingConfig<SYMBOL, ENCODED> {
+    /// `depth` levels of the given arity above the leaf layer, under a cap of
+    /// at most `cap_width` digests: up to `cap_width * arity^depth` symbols.
+    /// `serial` keeps every hash on the calling thread.
+    pub fn new(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        arity: Arity,
+        depth: usize,
+        cap_width: usize,
+        serial: bool,
+    ) -> Self {
+        Self {
+            based: Blake3BasedConfig::new(
+                protocol_id,
+                session_id,
+                arity,
+                depth,
+                cap_width,
+                Blake3Leaf { serial },
+                serial,
+            ),
+        }
+    }
+
+    /// Preset: keyed BLAKE3 at every level, arity 2, hiding. Smallest openings.
+    pub fn arity2(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+    ) -> Self {
+        Self::new(protocol_id, session_id, Arity::Two, depth, cap_width, false)
+    }
+
+    /// Preset: keyed BLAKE3 at every level, arity 8, hiding. Fewest hashes to commit.
+    pub fn arity8(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+    ) -> Self {
+        Self::new(
+            protocol_id,
+            session_id,
+            Arity::Eight,
+            depth,
+            cap_width,
+            false,
+        )
+    }
+
+    /// The internal hasher of binary levels, for callers that hash bottom
+    /// levels themselves before [`Tree::commit_leaf_digests_above`].
+    pub fn binary(&self) -> &Binary28 {
+        self.based.binary()
+    }
+
+    /// The configured tree.
+    pub fn tree(&self) -> Result<Blake3HidingTree<'_, SYMBOL, ENCODED>, TreeError> {
+        self.based.tree()
+    }
+}
+
+#[cfg(feature = "rand")]
+impl<const SYMBOL: usize, const ENCODED: usize> Blake3HidingTree<'_, SYMBOL, ENCODED> {
+    /// Commit to `message` with one fresh 32-byte salt per symbol drawn from
+    /// `rng`: the output `commit_based` gives under those salts, which the
+    /// trapdoor holds. The length and placement are checked before anything
+    /// is sampled; a failure of `rng` returns [`TreeError::Randomness`].
+    pub fn commit_hiding<R: rand_core::TryCryptoRng + ?Sized>(
+        &self,
+        message: &[[u8; SYMBOL]],
+        rng: &mut R,
+    ) -> Result<
+        crate::CommitOutput<Vec<Digest28>, [u8; HIDING_SALT_LEN], collection28::Layer>,
+        TreeError,
+    > {
+        self.commit_with_fresh_salts(message, rng)
     }
 }
 
@@ -509,15 +641,15 @@ mod tests {
             (
                 Arity::Two,
                 7,
-                Blake3HidingConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf),
+                Blake3BasedConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf),
             ),
             (
                 Arity::Eight,
                 3,
-                Blake3HidingConfig::arity8(&[1; 32], &[2; 32], 3, 1, leaf),
+                Blake3BasedConfig::arity8(&[1; 32], &[2; 32], 3, 1, leaf),
             ),
         ] {
-            let general = Blake3HidingConfig::new(&[1; 32], &[2; 32], arity, depth, 1, leaf, false);
+            let general = Blake3BasedConfig::new(&[1; 32], &[2; 32], arity, depth, 1, leaf, false);
             let a = preset
                 .tree()
                 .unwrap()
@@ -607,7 +739,7 @@ mod tests {
         ] {
             let leaf = Blake3Leaf::<48, 8, 28, 64>::default();
             let config =
-                Blake3HidingConfig::new(&[1; 32], &[2; 32], arity, depth, cap_width, leaf, false);
+                Blake3BasedConfig::new(&[1; 32], &[2; 32], arity, depth, cap_width, leaf, false);
             let tree = config.tree().unwrap();
             for &len in lens {
                 let (symbols, salts) = data(len);
@@ -672,7 +804,7 @@ mod tests {
         let (depth, cap_width, len) = (9usize, 9usize, 9usize << 9);
         let leaf = Blake3Leaf::<64, 8, 28, 128>::default();
         let config =
-            Blake3HidingConfig::new(&[1; 32], &[2; 32], Arity::Two, depth, cap_width, leaf, true);
+            Blake3BasedConfig::new(&[1; 32], &[2; 32], Arity::Two, depth, cap_width, leaf, true);
         let tree = config.tree().unwrap();
         let symbols: Vec<[u8; 64]> = (0..len).map(|i| [(i % 251) as u8; 64]).collect();
         let salts: Vec<[u8; 8]> = (0..len).map(|i| [(i % 13) as u8; 8]).collect();

@@ -27,6 +27,8 @@ pub enum TreeError {
     Trapdoor,
     /// The separator length is not twice the id length plus nineteen bytes.
     SeparatorLength,
+    /// The random number generator failed to produce salts.
+    Randomness,
 }
 
 /// Whether `flags` (index 0 the top level) is a valid placement for a message
@@ -85,8 +87,9 @@ pub struct Tree<'a, const N: usize, B: LayerBackend<N>, LeafLayer, Placement> {
     pub(crate) arities: Vec<usize>,
     /// Whether each level's leftovers may be promoted unchanged.
     pub(crate) carry_allowed: Vec<bool>,
-    /// The longest message the hashers can encode the positions of; every
-    /// vertex index is below the message length.
+    /// The longest message every hasher of the floorplan, and the leaf hasher
+    /// of a based tree, can encode the positions of (every vertex index is
+    /// below the message length), lowered by `with_max_message_len`.
     pub(crate) max_message_len: usize,
 }
 
@@ -190,12 +193,17 @@ where
         if floorplan.is_empty() {
             return Err(TreeError::EmptyFloorplan);
         }
+        // The level field of the separator is sixteen bits wide, and no
+        // placement is valid for this depth; refuse before any per-level work.
+        if floorplan.depth() >= u16::MAX as usize {
+            return Err(TreeError::InvalidPlacement);
+        }
         if let Err(level) =
             layer_backend.is_well_formed_tree(floorplan, &placement, MessageLayer::default().into())
         {
             return Err(TreeError::IllFormed { level });
         }
-        let (arities, carry_allowed) =
+        let (arities, carry_allowed, max_message_len) =
             direct_levels::<N, B, MessageLayer>(layer_backend, floorplan);
         Ok(Self {
             cap_width,
@@ -206,7 +214,7 @@ where
             separator_prefix,
             arities,
             carry_allowed,
-            max_message_len: usize::MAX,
+            max_message_len,
         })
     }
 }
@@ -247,7 +255,7 @@ where
             separator_prefix: internal.separator_prefix,
             arities: internal.arities,
             carry_allowed: internal.carry_allowed,
-            max_message_len: internal.max_message_len,
+            max_message_len: core::cmp::min(internal.max_message_len, hasher.max_message_len()),
         })
     }
 }
@@ -255,27 +263,33 @@ where
 fn direct_levels<const N: usize, B: LayerBackend<N>, M: Default + Into<B::Layer>>(
     layer_backend: &B,
     floorplan: &Floorplan<B::AdapterKey, B::HasherKey>,
-) -> (Vec<usize>, Vec<bool>) {
+) -> (Vec<usize>, Vec<bool>, usize) {
+    let promotable = layer_backend.promotable_levels(floorplan, M::default().into());
+    level_shapes(layer_backend, floorplan, &promotable)
+}
+
+/// Arities, promotion flags and the message-length limit, one pass from the
+/// top. Separate from `direct_levels` so that its loop does not mention `M`.
+fn level_shapes<const N: usize, B: LayerBackend<N>>(
+    layer_backend: &B,
+    floorplan: &Floorplan<B::AdapterKey, B::HasherKey>,
+    promotable: &[bool],
+) -> (Vec<usize>, Vec<bool>, usize) {
     let d = floorplan.depth();
     let mut arities = Vec::with_capacity(d);
     let mut carry_allowed = Vec::with_capacity(d);
+    // Only the hashers the floorplan uses limit the message length.
+    let mut max_message_len = usize::MAX;
     let mut level = 0;
     while level < d {
         arities.push(floorplan.arity(layer_backend, level));
-        // Promotion at this level is allowed when the tree stays well
-        // formed with it as the only carrying level.
-        let mut only_here = alloc::vec![false; d];
-        only_here[level] = true;
-        let only_here: &[bool] = &only_here;
-        carry_allowed.push(
-            level > 0
-                && layer_backend
-                    .is_well_formed_tree(floorplan, &only_here, M::default().into())
-                    .is_ok(),
-        );
+        let (_, hasher) = floorplan.levels()[level];
+        max_message_len = core::cmp::min(max_message_len, layer_backend.max_message_len(hasher));
+        // The top level never promotes.
+        carry_allowed.push(level > 0 && promotable[level]);
         level += 1;
     }
-    (arities, carry_allowed)
+    (arities, carry_allowed, max_message_len)
 }
 
 /// Arrivals at a level: the promoted tail with its digests, the last completed
@@ -319,6 +333,125 @@ pub(crate) mod tests {
             (AdapterKey::Identity, HasherKey::arity3),
             (AdapterKey::Identity, HasherKey::arity3),
         ])
+    }
+
+    /// The previous `direct_levels`: one `is_well_formed_tree` call per
+    /// level, each over the whole floorplan.
+    fn old_direct_levels<const N: usize, B: LayerBackend<N>, M: Default + Into<B::Layer>>(
+        layer_backend: &B,
+        floorplan: &Floorplan<B::AdapterKey, B::HasherKey>,
+    ) -> (Vec<usize>, Vec<bool>) {
+        let d = floorplan.depth();
+        let mut arities = Vec::new();
+        let mut carry_allowed = Vec::new();
+        for level in 0..d {
+            arities.push(floorplan.arity(layer_backend, level));
+            let mut only_here = alloc::vec![false; d];
+            only_here[level] = true;
+            let only_here: &[bool] = &only_here;
+            carry_allowed.push(
+                level > 0
+                    && layer_backend
+                        .is_well_formed_tree(floorplan, &only_here, M::default().into())
+                        .is_ok(),
+            );
+        }
+        (arities, carry_allowed)
+    }
+
+    #[test]
+    fn direct_levels_agrees_with_the_previous_implementation() {
+        let collections = collections();
+        let plans = [
+            crate::core::floorplan::tests::test_floorplan(),
+            mixed_floorplan(),
+            deep_mixed_floorplan(),
+            Floorplan::new(alloc::vec![(AdapterKey::Identity, HasherKey::arity3)]),
+        ];
+        for plan in &plans {
+            let (arities, carry, max) =
+                direct_levels::<SEP_LEN_BYTES, _, Vec<[u8; 32]>>(&collections, plan);
+            let (old_arities, old_carry) =
+                old_direct_levels::<SEP_LEN_BYTES, _, Vec<[u8; 32]>>(&collections, plan);
+            assert_eq!((arities, carry), (old_arities, old_carry));
+            assert_eq!(max, usize::MAX);
+        }
+        // 32-byte items arrive at the bottom level and 16-byte digests leave
+        // it, so that level cannot promote; the one above it can.
+        let collection = shrinking::Collection::new(Shrink, Small);
+        let plan = Floorplan::new(alloc::vec![
+            (shrinking::AdapterKey::Identity, shrinking::HasherKey::small),
+            (shrinking::AdapterKey::Identity, shrinking::HasherKey::small),
+            (
+                shrinking::AdapterKey::Identity,
+                shrinking::HasherKey::shrink
+            ),
+        ]);
+        let new = direct_levels::<SEP_LEN_BYTES, _, Vec<[u8; 32]>>(&collection, &plan);
+        let old = old_direct_levels::<SEP_LEN_BYTES, _, Vec<[u8; 32]>>(&collection, &plan);
+        assert_eq!((new.0, new.1.clone()), old);
+        assert_eq!(new.1, [false, true, false]);
+    }
+
+    /// Hashers for construction tests only: they never run.
+    struct Shrink;
+    impl crate::InternalLayerHasher<SEP_LEN_BYTES> for Shrink {
+        type Input = [[u8; 32]];
+        type Output = Vec<[u8; 16]>;
+        fn arity(&self) -> usize {
+            2
+        }
+        fn hash_layer(&self, _: &Separator<'_, SEP_LEN_BYTES>, _: &[[u8; 32]]) -> Vec<[u8; 16]> {
+            panic!("construction must not hash")
+        }
+    }
+    struct Small;
+    impl crate::InternalLayerHasher<SEP_LEN_BYTES> for Small {
+        type Input = [[u8; 16]];
+        type Output = Vec<[u8; 16]>;
+        fn arity(&self) -> usize {
+            2
+        }
+        fn hash_layer(&self, _: &Separator<'_, SEP_LEN_BYTES>, _: &[[u8; 16]]) -> Vec<[u8; 16]> {
+            panic!("construction must not hash")
+        }
+    }
+    crate::layer_collections! {
+        mod shrinking<SEP_LEN_BYTES> {
+            alphabets { Bytes32: [u8; 32], Bytes16: [u8; 16] }
+            hashers { shrink: Shrink, small: Small }
+            adapters {}
+        }
+    }
+
+    #[test]
+    fn a_floorplan_too_deep_for_the_separator_is_refused() {
+        let collections = collections();
+        let deep = Floorplan::new(alloc::vec![
+            (AdapterKey::Identity, HasherKey::arity2);
+            u16::MAX as usize
+        ]);
+        let tree = Tree::<SEP_LEN_BYTES, _, DirectLeafLayer<Vec<[u8; 32]>>, _>::direct(
+            1,
+            &collections,
+            &deep,
+            crate::NeverCarry,
+            separator_prefix(),
+        );
+        assert_eq!(tree.err(), Some(TreeError::InvalidPlacement));
+        let deepest = Floorplan::new(alloc::vec![
+            (AdapterKey::Identity, HasherKey::arity2);
+            u16::MAX as usize - 1
+        ]);
+        let tree = Tree::<SEP_LEN_BYTES, _, DirectLeafLayer<Vec<[u8; 32]>>, _>::direct(
+            1,
+            &collections,
+            &deepest,
+            crate::NeverCarry,
+            separator_prefix(),
+        )
+        .unwrap();
+        assert!(tree.is_valid_placement(1));
     }
 
     pub(crate) fn msg(n: usize, base: u8) -> Vec<[u8; 32]> {

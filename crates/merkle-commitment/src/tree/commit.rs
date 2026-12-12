@@ -1,20 +1,37 @@
 use crate::{
     core::layer_backend::LayerBackend,
     tree::{Tree, TreeError},
-    BasedLeafLayer, CommitOutput, LayerAdapter, LeafLayerHasher, PlacementOracle, Separator,
-    Trapdoor,
+    BasedLeafLayer, CommitOutput, DirectLeafLayer, LayerAdapter, LeafLayerHasher, PlacementOracle,
+    Separator, Trapdoor,
 };
 use alloc::vec::Vec;
 
-impl<'a, const N: usize, B: LayerBackend<N>, Leaf, P: PlacementOracle> Tree<'a, N, B, Leaf, P> {
+impl<'a, const N: usize, B: LayerBackend<N>, M, P: PlacementOracle>
+    Tree<'a, N, B, DirectLeafLayer<M>, P>
+{
     /// Commit to `message` directly: its symbols are the bottom level's arrivals.
+    ///
+    /// Only a tree with a direct leaf layer has this method. A based tree
+    /// hashes its symbols under the leaf hasher first:
+    ///
+    /// ```compile_fail
+    /// use ark_mc::hashers::sha256_byte_layout::{Digest, Sha256BasedConfig, Sha256SaltedLeaf};
+    /// let config = Sha256BasedConfig::<Sha256SaltedLeaf<16, 16, 115>, 16>::arity2(
+    ///     &[1; 32], &[2; 32], 3, 1, Sha256SaltedLeaf,
+    /// );
+    /// let tree = config.tree().unwrap();
+    /// let leaves: Vec<Digest> = vec![[0; 32]; 8];
+    /// let _ = tree.commit_direct::<Vec<Digest>>(&leaves.into());
+    /// ```
     pub fn commit_direct<Cap: TryFrom<B::Layer>>(
         &self,
         message: &B::Layer,
     ) -> Result<CommitOutput<Cap, (), B::Layer>, TreeError> {
         self.commit_above(message, Vec::new())
     }
+}
 
+impl<'a, const N: usize, B: LayerBackend<N>, Leaf, P: PlacementOracle> Tree<'a, N, B, Leaf, P> {
     /// Commit to `message` given the internal layers of the bottom
     /// `lower.len()` levels, bottom level first, which the caller already
     /// hashed (for instance per block, while the block was in cache). They are
@@ -87,6 +104,49 @@ impl<'a, const N: usize, B: LayerBackend<N>, A, H, P: PlacementOracle>
         if !self.is_valid_placement(message.len()) {
             return Err(TreeError::InvalidPlacement);
         }
+        let leaves = self.hash_leaf_layer(message, salts)?;
+        self.commit_leaf_digests(leaves, salts.to_vec())
+    }
+
+    /// As `commit_based`, with one fresh salt per symbol drawn from `rng`.
+    /// The length and placement are checked before anything is sampled or
+    /// allocated, and the salts are moved into the trapdoor. A failure of
+    /// `rng` is returned as [`TreeError::Randomness`].
+    #[cfg(feature = "rand")]
+    pub(crate) fn commit_with_fresh_salts<M, Cap, R, const SALT: usize>(
+        &self,
+        message: &[M],
+        rng: &mut R,
+    ) -> Result<CommitOutput<Cap, [u8; SALT], B::Layer>, TreeError>
+    where
+        A: LayerAdapter<Input = [M], Output = H::InputLayer>,
+        H: LeafLayerHasher<N, Salt = [u8; SALT]>,
+        H::OutputLayer: Into<B::Layer>,
+        Cap: TryFrom<B::Layer>,
+        R: rand_core::TryCryptoRng + ?Sized,
+    {
+        if !self.is_valid_placement(message.len()) {
+            return Err(TreeError::InvalidPlacement);
+        }
+        let mut salts = Vec::with_capacity(message.len());
+        for _ in 0..message.len() {
+            let mut salt = [0u8; SALT];
+            rng.try_fill_bytes(&mut salt)
+                .map_err(|_| TreeError::Randomness)?;
+            salts.push(salt);
+        }
+        let leaves = self.hash_leaf_layer(message, &salts)?;
+        self.commit_leaf_digests(leaves, salts)
+    }
+
+    /// The leaf layer of `message` under `salts` (one per symbol), checked
+    /// to have one digest per symbol.
+    fn hash_leaf_layer<M>(&self, message: &[M], salts: &[H::Salt]) -> Result<B::Layer, TreeError>
+    where
+        A: LayerAdapter<Input = [M], Output = H::InputLayer>,
+        H: LeafLayerHasher<N>,
+        H::OutputLayer: Into<B::Layer>,
+    {
         let inputs = self.leaf_layer.adapter().adapt_layer(message);
         let separator =
             Separator::for_layer(&self.separator_prefix, message.len(), self.depth() as u16);
@@ -100,7 +160,7 @@ impl<'a, const N: usize, B: LayerBackend<N>, A, H, P: PlacementOracle>
                 level: self.depth(),
             });
         }
-        self.commit_leaf_digests(leaves, salts.to_vec())
+        Ok(leaves)
     }
 
     /// The separator of the leaf layer for a message of `message_len` symbols.

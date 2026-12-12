@@ -108,6 +108,12 @@ impl<const ARITY: usize, const ENCODED: usize> InternalLayerHasher<SEPARATOR_LEN
         ARITY
     }
 
+    // The separator holds a 64-bit index. Written out rather than inherited:
+    // Aeneas mistranslates a call to an inherited default method.
+    fn max_message_len(&self) -> usize {
+        usize::MAX
+    }
+
     fn hash_layer(
         &self,
         separator: &Separator<'_, SEPARATOR_LEN>,
@@ -347,11 +353,12 @@ impl Sha256Config {
     }
 }
 
-/// Hiding: a uniform SHA-256 tree over `SYMBOL`-byte symbols, each hashed
-/// with its own salt by the leaf hasher `L` (a [`Sha256SaltedLeaf`]). It
-/// hides only if the salts passed to `commit_based` are sampled uniformly.
+/// Based: a uniform SHA-256 tree over `SYMBOL`-byte symbols, each hashed by
+/// the leaf hasher `L` with the salt the caller passes to `commit_based`
+/// (`()` for [`Sha256Leaf`]). It hides nothing by itself; for hiding use
+/// [`Sha256HidingConfig`], which samples the salts.
 #[derive(Clone, Debug)]
-pub struct Sha256HidingConfig<L, const SYMBOL: usize> {
+pub struct Sha256BasedConfig<L, const SYMBOL: usize> {
     collection: collection::Collection,
     floorplan: Floorplan<collection::AdapterKey, collection::HasherKey>,
     leaf: L,
@@ -361,11 +368,11 @@ pub struct Sha256HidingConfig<L, const SYMBOL: usize> {
     cap_width: usize,
 }
 
-/// The tree a [`Sha256HidingConfig`] configures.
-pub type Sha256HidingTree<'a, L, const SYMBOL: usize> =
+/// The tree a [`Sha256BasedConfig`] configures.
+pub type Sha256BasedTree<'a, L, const SYMBOL: usize> =
     Tree<'a, SEPARATOR_LEN, collection::Collection, BasedLeafLayer<'a, Rows<SYMBOL>, L>, MinHashes>;
 
-impl<L, const SYMBOL: usize> Sha256HidingConfig<L, SYMBOL>
+impl<L, const SYMBOL: usize> Sha256BasedConfig<L, SYMBOL>
 where
     L: LeafLayerHasher<SEPARATOR_LEN, InputLayer = Vec<[u8; SYMBOL]>, OutputLayer = Vec<Digest>>,
 {
@@ -393,7 +400,7 @@ where
         }
     }
 
-    /// Preset: SHA-256 at every level, arity 2, hiding. Smallest openings.
+    /// Preset: SHA-256 at every level, arity 2. Smallest openings.
     pub fn arity2(
         protocol_id: &[u8; 32],
         session_id: &[u8; 32],
@@ -404,7 +411,7 @@ where
         Self::new(protocol_id, session_id, Arity::Two, depth, cap_width, leaf)
     }
 
-    /// Preset: SHA-256 at every level, arity 8, hiding. Fewest hashes to commit.
+    /// Preset: SHA-256 at every level, arity 8. Fewest hashes to commit.
     pub fn arity8(
         protocol_id: &[u8; 32],
         session_id: &[u8; 32],
@@ -423,7 +430,7 @@ where
     }
 
     /// The configured tree.
-    pub fn tree(&self) -> Result<Sha256HidingTree<'_, L, SYMBOL>, TreeError> {
+    pub fn tree(&self) -> Result<Sha256BasedTree<'_, L, SYMBOL>, TreeError> {
         let prefix = Separator::prefix(&self.protocol_id, &self.session_id)
             .ok_or(TreeError::SeparatorLength)?;
         Tree::based(
@@ -435,6 +442,108 @@ where
             MinHashes,
             prefix,
         )
+    }
+}
+
+/// Salt length of the hiding configurations, in bytes.
+pub const HIDING_SALT_LEN: usize = 32;
+
+/// The leaf hasher of [`Sha256HidingConfig`]: `ENCODED = 83 + 32 + SYMBOL`.
+pub type Sha256HidingLeaf<const SYMBOL: usize, const ENCODED: usize> =
+    Sha256SaltedLeaf<SYMBOL, HIDING_SALT_LEN, ENCODED>;
+
+/// The tree a [`Sha256HidingConfig`] configures.
+pub type Sha256HidingTree<'a, const SYMBOL: usize, const ENCODED: usize> =
+    Sha256BasedTree<'a, Sha256HidingLeaf<SYMBOL, ENCODED>, SYMBOL>;
+
+/// Hiding: a uniform SHA-256 tree over `SYMBOL`-byte symbols, each hashed
+/// with its own 32-byte salt by [`Sha256SaltedLeaf`]; `ENCODED` must equal
+/// `83 + 32 + SYMBOL`. Commit with `commit_hiding` (feature `rand`), which
+/// samples the salts.
+///
+/// - The salts must be uniform and independent, one per symbol, and secret
+///   until opened: hiding rests on them alone. `commit_hiding` draws them
+///   from a cryptographic RNG; a caller that passes its own salts to
+///   `commit_based` must sample them the same way.
+/// - The protocol id must fix the symbol width and the salt width. The
+///   separator binds the ids, the message length and positions, not the
+///   configuration, so two configurations under one protocol id are not
+///   separated.
+/// - Unsalted trees, and trees whose salts the caller supplies, use
+///   [`Sha256BasedConfig`].
+///
+/// The leaf hasher is fixed; an unsalted leaf does not fit:
+///
+/// ```compile_fail
+/// use ark_mc::hashers::sha256_byte_layout::{Sha256HidingConfig, Sha256Leaf};
+/// let _ = Sha256HidingConfig::<Sha256Leaf<32, 115>, 32>::arity2(&[1; 32], &[2; 32], 3, 1);
+/// ```
+#[derive(Clone, Debug)]
+pub struct Sha256HidingConfig<const SYMBOL: usize, const ENCODED: usize> {
+    based: Sha256BasedConfig<Sha256HidingLeaf<SYMBOL, ENCODED>, SYMBOL>,
+}
+
+impl<const SYMBOL: usize, const ENCODED: usize> Sha256HidingConfig<SYMBOL, ENCODED> {
+    /// `depth` levels of the given arity above the leaf layer, under a cap of
+    /// up to `cap_width` digests: up to `cap_width * arity^depth` symbols.
+    pub fn new(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        arity: Arity,
+        depth: usize,
+        cap_width: usize,
+    ) -> Self {
+        Self {
+            based: Sha256BasedConfig::new(
+                protocol_id,
+                session_id,
+                arity,
+                depth,
+                cap_width,
+                Sha256SaltedLeaf,
+            ),
+        }
+    }
+
+    /// Preset: SHA-256 at every level, arity 2, hiding. Smallest openings.
+    pub fn arity2(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+    ) -> Self {
+        Self::new(protocol_id, session_id, Arity::Two, depth, cap_width)
+    }
+
+    /// Preset: SHA-256 at every level, arity 8, hiding. Fewest hashes to commit.
+    pub fn arity8(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+    ) -> Self {
+        Self::new(protocol_id, session_id, Arity::Eight, depth, cap_width)
+    }
+
+    /// The configured tree.
+    pub fn tree(&self) -> Result<Sha256HidingTree<'_, SYMBOL, ENCODED>, TreeError> {
+        self.based.tree()
+    }
+}
+
+#[cfg(feature = "rand")]
+impl<const SYMBOL: usize, const ENCODED: usize> Sha256HidingTree<'_, SYMBOL, ENCODED> {
+    /// Commit to `message` with one fresh 32-byte salt per symbol drawn from
+    /// `rng`: the output `commit_based` gives under those salts, which the
+    /// trapdoor holds. The length and placement are checked before anything
+    /// is sampled; a failure of `rng` returns [`TreeError::Randomness`].
+    pub fn commit_hiding<R: rand_core::TryCryptoRng + ?Sized>(
+        &self,
+        message: &[[u8; SYMBOL]],
+        rng: &mut R,
+    ) -> Result<crate::CommitOutput<Vec<Digest>, [u8; HIDING_SALT_LEN], collection::Layer>, TreeError>
+    {
+        self.commit_with_fresh_salts(message, rng)
     }
 }
 
@@ -691,8 +800,8 @@ mod tests {
         let symbols: Vec<[u8; 48]> = (0..100usize).map(|i| [i as u8; 48]).collect();
         let salts: Vec<[u8; 32]> = (0..100usize).map(|i| [!(i as u8); 32]).collect();
         for config in [
-            Sha256HidingConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf),
-            Sha256HidingConfig::arity8(&[1; 32], &[2; 32], 3, 1, leaf),
+            Sha256BasedConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf),
+            Sha256BasedConfig::arity8(&[1; 32], &[2; 32], 3, 1, leaf),
         ] {
             let tree = config.tree().unwrap();
             let committed = tree
@@ -723,7 +832,7 @@ mod tests {
         let leaf = Sha256Leaf::<48, { 83 + 48 }>;
         let symbols: Vec<[u8; 48]> = (0..100usize).map(|i| [i as u8; 48]).collect();
         let salts = vec![(); 100];
-        let tree_config = Sha256HidingConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf);
+        let tree_config = Sha256BasedConfig::arity2(&[1; 32], &[2; 32], 7, 1, leaf);
         let tree = tree_config.tree().unwrap();
         let copied = tree
             .commit_based::<_, Vec<Digest>>(&symbols, &salts)

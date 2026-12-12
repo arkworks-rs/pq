@@ -12,11 +12,15 @@ pub trait LayerBackend<const N: usize>: CapVerifier<Self::Layer, Self::Layer> {
     type HasherKey: Copy + PartialEq;
     type Layer: Clone;
 
-    /// Select proof nodes and advance query indices across one level.
+    /// Select proof nodes and advance query indices across one level whose
+    /// arrivals are `input` followed by `tail` (the items the level below
+    /// promoted), and whose own stored digest layer is `digests`. Returns the
+    /// siblings, the items this level promotes, and the next indices.
     /// Inputs and digests must come from a validated tree and its trapdoor.
     fn select_siblings(
         &self,
         input: &Self::Layer,
+        tail: &Option<Self::Layer>,
         digests: &Self::Layer,
         tracked: &[usize],
         arity: usize,
@@ -50,6 +54,17 @@ pub trait LayerBackend<const N: usize>: CapVerifier<Self::Layer, Self::Layer> {
     ) -> Self::Layer;
 
     fn arity(&self, hasher: Self::HasherKey) -> usize;
+    /// The longest message the hasher can encode the positions of
+    /// ([`crate::InternalLayerHasher::max_message_len`]).
+    fn max_message_len(&self, hasher: Self::HasherKey) -> usize;
+    /// For each level of a well-formed floorplan (index 0 the top), whether
+    /// its output alphabet equals the alphabet arriving at it, so that items
+    /// can be promoted past it unchanged. One bottom-up pass.
+    fn promotable_levels(
+        &self,
+        plan: &Floorplan<Self::AdapterKey, Self::HasherKey>,
+        input: Self::Layer,
+    ) -> alloc::vec::Vec<bool>;
     fn is_well_formed_tree<P: PlacementOracle>(
         &self,
         plan: &Floorplan<Self::AdapterKey, Self::HasherKey>,
