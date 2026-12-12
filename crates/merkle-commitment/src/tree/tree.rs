@@ -27,6 +27,8 @@ pub enum TreeError {
     Trapdoor,
     /// The separator length is not twice the id length plus nineteen bytes.
     SeparatorLength,
+    /// The random number generator failed to produce salts.
+    Randomness,
 }
 
 /// Whether `flags` (index 0 the top level) is a valid placement for a message

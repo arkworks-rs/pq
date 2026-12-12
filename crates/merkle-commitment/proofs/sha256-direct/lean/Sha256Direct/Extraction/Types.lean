@@ -124,7 +124,7 @@ def core_1.leaf_layer.DirectLeafLayer (MessageLayer : Type) :=
 def core_1.placement.MinHashes := Unit
 
 /-- [ark_mc::tree::tree::Tree]
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 77:0-92:1
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 79:0-94:1
     Visibility: public -/
 structure tree.tree.Tree (B : Type) (LeafLayer : Type) (Placement : Type)
   (Clause0_AdapterKey : Type) (Clause0_HasherKey : Type) (Clause0_Layer : Type)
@@ -140,7 +140,7 @@ structure tree.tree.Tree (B : Type) (LeafLayer : Type) (Placement : Type)
   max_message_len : Std.Usize
 
 /-- [ark_mc::tree::tree::TreeError]
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 9:0-30:1
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 9:0-32:1
     Visibility: public -/
 @[discriminant isize]
 inductive tree.tree.TreeError where
@@ -153,6 +153,7 @@ inductive tree.tree.TreeError where
 | CommitmentLayer : tree.tree.TreeError
 | Trapdoor : tree.tree.TreeError
 | SeparatorLength : tree.tree.TreeError
+| Randomness : tree.tree.TreeError
 
 /-- [ark_mc::tree::output::Trapdoor]
     Source: 'crates/merkle-commitment/src/tree/output.rs', lines 3:0-7:1
@@ -170,7 +171,7 @@ structure tree.output.CommitOutput (Commitment : Type) (Salt : Type) (Layer :
   trapdoor : tree.output.Trapdoor Salt Layer
 
 /-- [ark_mc::tree::commit::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::commit_above::closure]
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 60:52-60:82 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 77:52-77:82 -/
 @[reducible]
 def tree.commit.Tree.commit_above.closure (B : Type) (Leaf : Type) (P : Type)
   (Cap : Type) (Clause0_AdapterKey : Type) (Clause0_HasherKey : Type)

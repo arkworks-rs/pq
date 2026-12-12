@@ -16,6 +16,8 @@ ark-hashers = { version = "0.1.0", path = "../hashers", optional = true }
 ark-hardware = { version = "0.1.0", path = "../hardware", optional = true }
 # disabled by default, needs replacement by somthing formally verifiable
 rayon = { version = "1.10", optional = true }
+# `commit_hiding` samples salts from a caller-supplied RNG
+rand_core = { version = "0.10", default-features = false, optional = true }
 
 [features]
 sha256 = ["dep:ark-hashers", "ark-hardware?/sha256"]
@@ -26,15 +28,22 @@ hardware = ["dep:ark-hardware"]
 # (for instance by `-C target-cpu=native`).
 std = ["ark-hardware?/std"]
 parallel = ["dep:rayon"]
+# `commit_hiding` on the hiding configs' trees.
+rand = ["dep:rand_core"]
 
 [dev-dependencies]
-ark-mc = { path = ".", features = ["sha256", "blake3"] }
+ark-mc = { path = ".", features = ["sha256", "blake3", "rand"] }
 ark-hashers = { version = "0.1.0", path = "../hashers" }
+rand_core = { version = "0.10", default-features = false }
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 
 [[test]]
 name = "vectors"
 required-features = ["sha256", "blake3"]
+
+[[test]]
+name = "hiding"
+required-features = ["sha256", "blake3", "rand"]
 
 [[bench]]
 name = "commit"

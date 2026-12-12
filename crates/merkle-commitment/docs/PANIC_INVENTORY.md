@@ -77,6 +77,6 @@ pass without a panic.
 Of the two options (reject at configuration, reject at verification), the
 second was chosen: `Tree` carries a maximum message length (default
 `usize::MAX`), `placement_for` refuses longer messages, and
-`Blake3Config::tree` and `Blake3HidingConfig::tree` set it to 2^56. Every
+`Blake3Config::tree`, `Blake3BasedConfig::tree` and `Blake3HidingConfig::tree` set it to 2^56. Every
 configuration that worked before still builds; only messages longer than 2^56
 symbols are refused, and the hashed bytes are unchanged.

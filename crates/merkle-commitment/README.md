@@ -47,6 +47,18 @@ assert!(
 );
 ```
 
+### Migrating
+
+- `Sha256HidingConfig<L, SYMBOL>` and `Blake3HidingConfig<L, SYMBOL>`, which
+  took any leaf hasher, are now `Sha256BasedConfig` and `Blake3BasedConfig`,
+  with the same parameters and behaviour; their tree types are
+  `Sha256BasedTree` and `Blake3BasedTree`.
+- `Sha256HidingConfig<SYMBOL, ENCODED>` and `Blake3HidingConfig<SYMBOL, ENCODED>`
+  are new. They take no leaf hasher: the leaf is salted, with 32-byte salts.
+- `commit_direct` exists only on trees with a direct leaf layer
+  (`Sha256Config`, `Blake3Config`, `Tree::direct`).
+- `TreeError` has a new variant, `Randomness`.
+
 ## Benchmarks
 
 AWS c7i (Xeon Platinum 8488C), `-C target-cpu=native`, one thread, no salts.
@@ -166,9 +178,12 @@ function. [Model definitions and bounds](https://github.com/z-tech/z-lean/blob/9
   these must not share a `(protocol_id, session_id)` pair: fix one complete,
   versioned configuration per protocol id, and if a protocol negotiates the
   configuration, authenticate that choice in its transcript.
-- **Salts.** A based tree hides only if every salt passed to `commit_based`
-  is sampled independently and uniformly, and is long enough for the
-  application. The library does not sample salts.
+- **Salts.** `Sha256HidingConfig` and `Blake3HidingConfig` fix a 32-byte
+  salt, and their trees' `commit_hiding` (feature `rand`) draws one salt per
+  symbol from a cryptographic RNG the caller passes. A tree from
+  `Sha256BasedConfig` or `Blake3BasedConfig` takes its salts from the caller
+  in `commit_based`, and hides only if every one is sampled independently and
+  uniformly and is long enough for the application.
 - **Malformed openings.** The [verification tests](tests/vectors.rs) exercise
   rejection of malformed inputs. The [panic inventory](docs/PANIC_INVENTORY.md)
   lists checks and preconditions in the implementation.

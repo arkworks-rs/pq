@@ -36,6 +36,7 @@ jobs:
           - sha256,blake3,hardware
           - sha256,blake3,parallel
           - sha256,blake3,hardware,parallel
+          - sha256,blake3,rand
         include:
           - package: ark-hashers
             features: ""
@@ -119,6 +120,7 @@ jobs:
           - blake3
           - sha256,blake3
           - sha256,blake3,hardware
+          - sha256,blake3,rand
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

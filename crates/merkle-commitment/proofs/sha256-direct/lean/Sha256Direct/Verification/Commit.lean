@@ -519,11 +519,11 @@ Hypotheses and where they are meant to be discharged:
 * `harities_len`, `harity`, `hD`: the concrete tree configuration (`Level.lean`).
 * `htop`: the concrete backend's `Clone` and the `Cap: TryFrom<Layer>` instance,
   for the top layer only. -/
-theorem commit_direct_spec_bounded {B Leaf P Cap AK HK L E : Type} {N : Std.Usize}
+theorem commit_direct_spec_bounded {B M P Cap AK HK L E : Type} {N : Std.Usize}
     (inst : core_1.layer_backend.LayerBackend B AK HK L N)
     (pinst : core_1.placement.PlacementOracle P)
     (tinst : core.convert.TryFrom Cap L E)
-    (self : tree.tree.Tree B Leaf P AK HK L N) (message : L)
+    (self : tree.tree.Tree B (core_1.leaf_layer.DirectLeafLayer M) P AK HK L N) (message : L)
     (flags : alloc.vec.Vec Bool) (shape : alloc.vec.Vec (Std.Usize × Std.Usize))
     (hashRange : AK → HK → L → Nat → core_1.separator.Separator N → L)
     (len : L → Std.Usize) (sepAt : Nat → core_1.separator.Separator N) (cap : Cap)
@@ -552,12 +552,12 @@ theorem commit_direct_spec_bounded {B Leaf P Cap AK HK L E : Type} {N : Std.Usiz
     (htop : ∀ top, (spec.hashLevels hashRange sepAt self.floorplan.levels.val self.arities.val
         message (len message).val).getLast? = some top →
       inst.corecloneCloneInst.clone top = ok top ∧ tinst.try_from top = ok (.Ok cap)) :
-    tree.commit.Tree.commit_direct inst pinst tinst self message ⦃ r =>
+    tree.commit.TreeABDirectLeafLayerPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.commit_direct inst pinst tinst self message ⦃ r =>
       ∃ out, r = .Ok out ∧
         out.trapdoor.layers.val = spec.hashLevels hashRange sepAt self.floorplan.levels.val
           self.arities.val message (len message).val ∧
         out.commitment = cap ∧ out.trapdoor.salts.val = [] ⦄ := by
-  unfold tree.commit.Tree.commit_direct tree.commit.Tree.commit_above
+  unfold tree.commit.TreeABDirectLeafLayerPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.commit_direct tree.commit.Tree.commit_above
   simp only [alloc.vec.Vec.new, rust_primitives.sequence.seq_empty, bind_tc_ok, hlen, hplace,
     core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry_traitTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch,
@@ -894,7 +894,7 @@ theorem tree_commit_direct_spec (t : Sha256Tree) (d : Nat) (hd : 1 ≤ d)
     (hfp : t.floorplan.levels.val = List.replicate d (AdapterKey.Identity, HasherKey.binary))
     (msg : alloc.vec.Vec Digest) (hmsg : msg.val.length = 2 ^ d)
     (hmaxlen : 2 ^ d ≤ t.max_message_len.val) :
-    tree.commit.Tree.commit_direct
+    tree.commit.TreeABDirectLeafLayerPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.commit_direct
       Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
       core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle
       (core.convert.TryFromTUInfallible.Blanket

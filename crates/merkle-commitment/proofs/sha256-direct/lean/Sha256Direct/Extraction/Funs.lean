@@ -958,7 +958,7 @@ def core_1.separator.Separator.for_node
   Array.update buf i count1
 
 /-- [ark_mc::tree::tree::layer_shape]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 166:4-173:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 168:4-175:5 -/
 @[rust_loop_body]
 def tree.tree.layer_shape_loop.body
   (arities : Slice Std.Usize) (flags : Slice Bool)
@@ -998,7 +998,7 @@ def tree.tree.layer_shape_loop.body
   else ok (done shape)
 
 /-- [ark_mc::tree::tree::layer_shape]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 166:4-173:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 168:4-175:5 -/
 @[rust_loop]
 def tree.tree.layer_shape_loop
   (arities : Slice Std.Usize) (flags : Slice Bool)
@@ -1012,7 +1012,7 @@ def tree.tree.layer_shape_loop
     (shape, width, j)
 
 /-- [ark_mc::tree::tree::layer_shape]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 161:0-175:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 163:0-177:1 -/
 def tree.tree.layer_shape
   (arities : Slice Std.Usize) (flags : Slice Bool) (message_len : Std.Usize) :
   RustM (alloc.vec.Vec (Std.Usize × Std.Usize))
@@ -1024,7 +1024,7 @@ def tree.tree.layer_shape
   tree.tree.layer_shape_loop arities flags shape message_len d
 
 /-- [ark_mc::tree::tree::{ark_mc::tree::tree::Tree<'a, B, LeafLayer, Placement, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::shape]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 156:4-158:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 158:4-160:5 -/
 def tree.tree.Tree.shape
   {B : Type} {LeafLayer : Type} {Placement : Type} {Clause0_AdapterKey : Type}
   {Clause0_HasherKey : Type} {Clause0_Layer : Type} {N : Std.Usize}
@@ -1041,7 +1041,7 @@ def tree.tree.Tree.shape
   tree.tree.layer_shape s flags message_len
 
 /-- [ark_mc::tree::tree::valid_placement]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 56:4-71:5
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 58:4-73:5
     Visibility: public -/
 @[rust_loop_body]
 def tree.tree.valid_placement_loop.body
@@ -1076,7 +1076,7 @@ def tree.tree.valid_placement_loop.body
   else ok (done (num_arriving_items, valid))
 
 /-- [ark_mc::tree::tree::valid_placement]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 56:4-71:5
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 58:4-73:5
     Visibility: public -/
 @[rust_loop]
 def tree.tree.valid_placement_loop
@@ -1091,7 +1091,7 @@ def tree.tree.valid_placement_loop
     (num_arriving_items, j, valid)
 
 /-- [ark_mc::tree::tree::valid_placement]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 35:0-73:1
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 37:0-75:1
     Visibility: public -/
 def tree.tree.valid_placement
   (cap_width : Std.Usize) (arities : Slice Std.Usize) (flags : Slice Bool)
@@ -1127,7 +1127,7 @@ def tree.tree.valid_placement
               else ok false
 
 /-- [ark_mc::tree::tree::{ark_mc::tree::tree::Tree<'a, B, LeafLayer, Placement, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::placement_for]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 119:4-136:5
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 121:4-138:5
     Visibility: public -/
 def tree.tree.Tree.placement_for
   {B : Type} {LeafLayer : Type} {Placement : Type} {Clause0_AdapterKey : Type}
@@ -1157,7 +1157,7 @@ def tree.tree.Tree.placement_for
     else ok core.option.Option.None
 
 /-- [ark_mc::tree::tree::arrivals_at]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 295:0-307:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 297:0-309:1 -/
 def tree.tree.arrivals_at
   {L : Type} (carried : core.option.Option L) (completed : Slice L)
   (message : L) :
@@ -1172,7 +1172,7 @@ def tree.tree.arrivals_at
   | core.option.Option.Some layer => ok layer
 
 /-- [ark_mc::tree::commit::hash_levels]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 264:4-293:1 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 324:4-353:1 -/
 @[rust_loop_body]
 def tree.commit.hash_levels_loop.body
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -1242,7 +1242,7 @@ def tree.commit.hash_levels_loop.body
   else ok (done (core.result.Result.Ok layers))
 
 /-- [ark_mc::tree::commit::hash_levels]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 264:4-293:1 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 324:4-353:1 -/
 @[rust_loop]
 def tree.commit.hash_levels_loop
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -1264,7 +1264,7 @@ def tree.commit.hash_levels_loop
     (layer_len, layers, carried, level)
 
 /-- [ark_mc::tree::commit::hash_levels]:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 251:0-293:1 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 311:0-353:1 -/
 def tree.commit.hash_levels
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -1284,7 +1284,7 @@ def tree.commit.hash_levels
     core.option.Option.None level
 
 /-- [ark_mc::tree::commit::lower_width]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 235:4-245:1 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 295:4-305:1 -/
 @[rust_loop_body]
 def tree.commit.lower_width_loop.body
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -1315,7 +1315,7 @@ def tree.commit.lower_width_loop.body
   else ok (done (core.result.Result.Ok layer_len))
 
 /-- [ark_mc::tree::commit::lower_width]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 235:4-245:1 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 295:4-305:1 -/
 @[rust_loop]
 def tree.commit.lower_width_loop
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -1333,7 +1333,7 @@ def tree.commit.lower_width_loop
     (layer_len, done1)
 
 /-- [ark_mc::tree::commit::lower_width]:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 225:0-245:1 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 285:0-305:1 -/
 def tree.commit.lower_width
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -1348,7 +1348,7 @@ def tree.commit.lower_width
     lower flags shape depth message_len 0#usize
 
 /-- [ark_mc::tree::commit::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::commit_above::{impl core::ops::function::FnOnce<(Clause2_Error,), ark_mc::tree::tree::TreeError> for ark_mc::tree::commit::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, N>[TraitClause0]}::commit_above::closure<'a, B, Leaf, P, Cap, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, Clause2_Error, N>}::call_once]:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 60:52-60:82 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 77:52-77:82 -/
 def
   tree.commit.Tree.commit_above.closure.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorTreeError.call_once
   {B : Type} {Leaf : Type} {P : Type} {Cap : Type} {Clause0_AdapterKey : Type}
@@ -1366,7 +1366,7 @@ def
   ok tree.tree.TreeError.CommitmentLayer
 
 /-- Trait implementation: [ark_mc::tree::commit::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::commit_above::{impl core::ops::function::FnOnce<(Clause2_Error,), ark_mc::tree::tree::TreeError> for ark_mc::tree::commit::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, N>[TraitClause0]}::commit_above::closure<'a, B, Leaf, P, Cap, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, Clause2_Error, N>}]
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 60:52-60:82 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 77:52-77:82 -/
 @[reducible]
 def
   tree.commit.Tree.commit_above.closure.Insts.CoreOpsFunctionFnOnceTupleClause2_ErrorTreeError
@@ -1387,7 +1387,7 @@ def
 }
 
 /-- [ark_mc::tree::commit::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::commit_above]:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 23:4-65:5 -/
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 40:4-82:5 -/
 def tree.commit.Tree.commit_above
   {B : Type} {Leaf : Type} {P : Type} {Cap : Type} {Clause0_AdapterKey : Type}
   {Clause0_HasherKey : Type} {Clause0_Layer : Type} {Clause2_Error : Type} {N :
@@ -1486,19 +1486,21 @@ def tree.commit.Tree.commit_above
       (tree.output.CommitOutput Cap Unit Clause0_Layer)
       (core.convert.From.Blanket tree.tree.TreeError) residual
 
-/-- [ark_mc::tree::commit::{ark_mc::tree::tree::Tree<'a, B, Leaf, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::commit_direct]:
-    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 11:4-16:5
+/-- [ark_mc::tree::commit::{ark_mc::tree::tree::Tree<'a, B, ark_mc::core#1::leaf_layer::DirectLeafLayer<M>, P, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::commit_direct]:
+    Source: 'crates/merkle-commitment/src/tree/commit.rs', lines 26:4-31:5
     Visibility: public -/
-def tree.commit.Tree.commit_direct
-  {B : Type} {Leaf : Type} {P : Type} {Cap : Type} {Clause0_AdapterKey : Type}
+def
+  tree.commit.TreeABDirectLeafLayerPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.commit_direct
+  {B : Type} {M : Type} {P : Type} {Cap : Type} {Clause0_AdapterKey : Type}
   {Clause0_HasherKey : Type} {Clause0_Layer : Type} {Clause2_Error : Type} {N :
   Std.Usize} (core_1layer_backendLayerBackendInst :
   core_1.layer_backend.LayerBackend B Clause0_AdapterKey Clause0_HasherKey
   Clause0_Layer N) (core_1placementPlacementOracleInst :
   core_1.placement.PlacementOracle P) (coreconvertTryFromInst :
   core.convert.TryFrom Cap Clause0_Layer Clause2_Error)
-  (self : tree.tree.Tree B Leaf P Clause0_AdapterKey Clause0_HasherKey
-  Clause0_Layer N) (message : Clause0_Layer) :
+  (self : tree.tree.Tree B (core_1.leaf_layer.DirectLeafLayer M) P
+  Clause0_AdapterKey Clause0_HasherKey Clause0_Layer N)
+  (message : Clause0_Layer) :
   RustM (core.result.Result (tree.output.CommitOutput Cap Unit Clause0_Layer)
     tree.tree.TreeError)
   := do
@@ -3880,7 +3882,7 @@ def
 }
 
 /-- [ark_mc::tree::tree::level_shapes]: loop body 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 282:4-289:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 284:4-291:5 -/
 @[rust_loop_body]
 def tree.tree.level_shapes_loop.body
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3923,7 +3925,7 @@ def tree.tree.level_shapes_loop.body
   else ok (done (arities, carry_allowed, max_message_len))
 
 /-- [ark_mc::tree::tree::level_shapes]: loop 0:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 282:4-289:5 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 284:4-291:5 -/
 @[rust_loop]
 def tree.tree.level_shapes_loop
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
@@ -3944,7 +3946,7 @@ def tree.tree.level_shapes_loop
     (arities, carry_allowed, max_message_len, level)
 
 /-- [ark_mc::tree::tree::level_shapes]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 271:0-291:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 273:0-293:1 -/
 def tree.tree.level_shapes
   {B : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -3961,7 +3963,7 @@ def tree.tree.level_shapes
     floorplan promotable d arities carry_allowed core.num.Usize.MAX 0#usize
 
 /-- [ark_mc::tree::tree::direct_levels]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 261:0-267:1 -/
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 263:0-269:1 -/
 def tree.tree.direct_levels
   {B : Type} {M : Type} {Clause0_AdapterKey : Type} {Clause0_HasherKey : Type}
   {Clause0_Layer : Type} {N : Std.Usize} (core_1layer_backendLayerBackendInst :
@@ -3982,7 +3984,7 @@ def tree.tree.direct_levels
     floorplan s
 
 /-- [ark_mc::tree::tree::{ark_mc::tree::tree::Tree<'a, B, ark_mc::core#1::leaf_layer::DirectLeafLayer<MessageLayer>, Placement, Clause0_AdapterKey, Clause0_HasherKey, Clause0_Layer, N>}::direct]:
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 184:4-217:5
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 186:4-219:5
     Visibility: public -/
 def
   tree.tree.TreeABDirectLeafLayerPlacementClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.direct
@@ -4104,7 +4106,7 @@ def extraction.direct.commit
   let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue t =>
-    tree.commit.Tree.commit_direct
+    tree.commit.TreeABDirectLeafLayerPClause0_AdapterKeyClause0_HasherKeyClause0_LayerN.commit_direct
       hashers.sha256_byte_layout.collection.Collection.Insts.Ark_mcCore_1Layer_backendLayerBackendAdapterKeyHasherKeyLayer83
       core_1.placement.MinHashes.Insts.Ark_mcCore_1PlacementPlacementOracle
       (core.convert.TryFromTUInfallible.Blanket (core.convert.Into.Blanket
