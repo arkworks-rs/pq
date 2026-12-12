@@ -124,6 +124,13 @@ open and verify operations to their counterparts in z-lean’s non-hiding Merkle
 Its scope ends at the extracted code, before compilation or hardware acceleration.
 [Proof statements](proofs/sha256-direct/lean/Sha256Direct/Verification/ZLeanMain.lean)
 
+The statements hold for a tree of `depth ≥ 1` binary levels on a message of
+exactly `2^depth` symbols, so there is one root and no promotion. The
+700-symbol, depth-10 example above is valid Rust outside that scope. A normal
+build also hashes eight inputs at a time through a portable batched SHA-256
+that is excluded from the extraction (`cfg(not(hax))`); tests compare it with
+the extracted one-input code.
+
 For SHA-256, the hash proofs cover the compression function and the 147-byte
 node input used by this tree.
 [SHA-256 proofs](proofs/sha256-direct/lean/Sha256Direct/Verification/FipsMain.lean)
@@ -152,6 +159,16 @@ function. [Model definitions and bounds](https://github.com/z-tech/z-lean/blob/9
 - **Limits.** Fewer than 65 535 levels, arities from 1 to 255, and for BLAKE3
   at most 2^56 symbols. Outside them, commit and open return
   `TreeError::InvalidPlacement` and verification returns `false`.
+- **One configuration per protocol id.** A separator holds the ids, the
+  message length and a vertex position. It does not hold the arities, depth,
+  cap width, placement rule, digest length, or whether leaves are hashed and
+  how a leaf splits into salt and symbol. Two trees that differ in any of
+  these must not share a `(protocol_id, session_id)` pair: fix one complete,
+  versioned configuration per protocol id, and if a protocol negotiates the
+  configuration, authenticate that choice in its transcript.
+- **Salts.** A based tree hides only if every salt passed to `commit_based`
+  is sampled independently and uniformly, and is long enough for the
+  application. The library does not sample salts.
 - **Malformed openings.** The [verification tests](tests/vectors.rs) exercise
   rejection of malformed inputs. The [panic inventory](docs/PANIC_INVENTORY.md)
   lists checks and preconditions in the implementation.
@@ -159,4 +176,6 @@ function. [Model definitions and bounds](https://github.com/z-tech/z-lean/blob/9
   handling has not been reviewed for side channels.
 - **`unsafe`.** Only in `ark-hardware`, which no proof covers. The portable
   path is the reference, and the frozen vectors match with and without
-  `hardware`.
+  `hardware`. The SHA-256 kernels are used only if the CPU's SHA instructions
+  are enabled at compile time or, with the `std` feature, detected at run
+  time; on big-endian AArch64 the portable code is always used.
