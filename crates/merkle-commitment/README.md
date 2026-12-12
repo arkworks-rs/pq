@@ -139,7 +139,19 @@ implementation extracts and type-checks in Lean. A suitable Lean target remains 
 | Position binding | Two accepted openings that disagree at a shared position yield a hash collision. |
 | Extractability | In the classical random-oracle model, an extractor uses the prover’s hash queries to recover a message consistent with accepted openings, up to the theorem’s error bound. |
 | Hiding (salted) | For a fixed batch, a simulator given the opened positions and values can reproduce the observer’s view up to the theorem’s error bound in the classical random-oracle model. |
-| Equivocation (salted) | For a fixed message and opening batch, a simulator can publish the cap before learning the opened values and later supply a convincing opening in the programmable random-oracle model. [Lean theorem](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Hiding/Equivocation.lean#L567-L574) |
+| Equivocation (salted) | For a fixed message and opening batch, a simulator publishes the cap before learning the opened positions and values, and later supplies a proof together with oracle answers. In the programmable random-oracle model, an observer making at most `q` oracle calls distinguishes this from an honest commitment and opening with advantage at most `n q / 2^s` (`n` symbols, `s`-bit salts), under the theorem's hypotheses. [Lean theorem](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Hiding/Equivocation.lean#L567-L574) |
+
+Chiesa–Yogev's [Lemma 18.7.1](https://github.com/hash-based-snargs-book/hash-based-snargs-book/blob/305fa3d9d19ee6dba135de64b3156d1760df8426/snargs-book.tex#L14443-L14478)
+gives a different equivocation guarantee, for the classical salted binary tree:
+the adversary chooses the positions after seeing the root, and an inefficient
+simulator only queries the same random oracle, with a regularity-dependent
+error. For a simulator that cannot program the oracle, z-lean shows that the
+error `n q / 2^s + V q / 2^κ` (`V` internal vertices, `κ`-bit digests) does
+not hold for every configuration of the generalized construction: it fails
+for one symbol with no internal level
+([counterexample](https://github.com/z-tech/z-lean/blob/9a3b678842b359ad00c875cb9472db87aa11a143/VectorCommitment/Instances/ArkMc/Counterexamples/EquivocationCounter.lean#L270)),
+a tree the Rust constructors reject. Equivocation in the classical
+random-oracle model for the generalized trees is not proved.
 
 Nuances:
 The salted results concern the Lean model. The Rust equivalence proofs above
