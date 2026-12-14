@@ -451,7 +451,7 @@ mod tests {
 
     #[test]
     fn rows_with_tail_equal_the_joined_input() {
-        // CI sets this under an AVX-512 emulator, so the 16-row routine
+        // CI sets this where the runner has AVX-512F, so the 16-row routine
         // cannot go untested there without the job failing.
         assert!(
             option_env!("ARK_REQUIRE_AVX512").is_none() || KeyedBlake3::finishes_rows_wide(),

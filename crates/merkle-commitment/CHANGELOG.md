@@ -24,7 +24,8 @@ No digest changes: the frozen vectors in `tests/vectors.rs` are untouched.
 - Examples (`examples/`), run by CI.
 - `benches/benches/your_shape.rs`: any tree shape against a hand-written
   keyed-BLAKE3 tree; CI fails if the library stops being faster.
-- CI: the AVX-512 routines under Intel SDE, the oldest accepted `blake3`.
+- CI: a job that requires the AVX-512 routines to be the ones tested where
+  the runner has AVX-512F, and a job on the oldest accepted `blake3`.
 - `AGENTS.md`, `MIGRATING.md`, a root `README.md`.
 
 ### Changed
