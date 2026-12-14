@@ -79,7 +79,7 @@ has a runnable file in [`crates/merkle-commitment/examples`](crates/merkle-commi
   `hash_row_leaves_into_slots` return `RowShapeError::RowLength`.
 - **A run-time row is passed as a slice** (`&[u8]`, or `Vec<u8>`) to
   `commit_based`, `open_based` and in an `Opening`. One of another length
-  than the tree's is `TreeError::HasherOutput` on commit and `false` on
+  than the tree's is `TreeError::LeafInput` on commit and `false` on
   verify.
 - **One configuration per protocol id.** The separator does not hold the
   arity, depth, cap width or digest length. Two different trees must not

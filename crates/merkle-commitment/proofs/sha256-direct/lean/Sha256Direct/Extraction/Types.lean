@@ -101,7 +101,7 @@ structure core_1.layer_backend.LayerBackend (Self : Type) (Self_AdapterKey :
     core_1.separator.Separator N → RustM Self_Layer
 
 /-- Trait declaration: [ark_mc::core#1::hasher::InternalLayerHasher]
-    Source: 'crates/merkle-commitment/src/core/hasher.rs', lines 22:0-39:1
+    Source: 'crates/merkle-commitment/src/core/hasher.rs', lines 29:0-46:1
     Visibility: public -/
 structure core_1.hasher.InternalLayerHasher (Self : Type) (Self_Input : Type)
   (Self_Output : Type) (SEP_LEN_BYTES : Std.Usize) where
@@ -124,7 +124,7 @@ def core_1.leaf_layer.DirectLeafLayer (MessageLayer : Type) :=
 def core_1.placement.MinHashes := Unit
 
 /-- [ark_mc::tree::tree::Tree]
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 79:0-94:1
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 82:0-97:1
     Visibility: public -/
 structure tree.tree.Tree (B : Type) (LeafLayer : Type) (Placement : Type)
   (Clause0_AdapterKey : Type) (Clause0_HasherKey : Type) (Clause0_Layer : Type)
@@ -140,7 +140,7 @@ structure tree.tree.Tree (B : Type) (LeafLayer : Type) (Placement : Type)
   max_message_len : Std.Usize
 
 /-- [ark_mc::tree::tree::TreeError]
-    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 9:0-32:1
+    Source: 'crates/merkle-commitment/src/tree/tree.rs', lines 9:0-35:1
     Visibility: public -/
 @[discriminant isize]
 inductive tree.tree.TreeError where
@@ -150,6 +150,7 @@ inductive tree.tree.TreeError where
 | InvalidQuery : tree.tree.TreeError
 | LengthMismatch : tree.tree.TreeError
 | HasherOutput : Std.Usize → tree.tree.TreeError
+| LeafInput : tree.tree.TreeError
 | CommitmentLayer : tree.tree.TreeError
 | Trapdoor : tree.tree.TreeError
 | SeparatorLength : tree.tree.TreeError

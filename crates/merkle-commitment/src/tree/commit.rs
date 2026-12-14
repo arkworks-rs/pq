@@ -148,6 +148,9 @@ impl<'a, const N: usize, B: LayerBackend<N>, A, H, P: PlacementOracle>
         H::OutputLayer: Into<B::Layer>,
     {
         let inputs = self.leaf_layer.adapter().adapt_layer(message);
+        if !self.leaf_layer.hasher().accepts(&inputs) {
+            return Err(TreeError::LeafInput);
+        }
         let separator =
             Separator::for_layer(&self.separator_prefix, message.len(), self.depth() as u16);
         let leaves = self

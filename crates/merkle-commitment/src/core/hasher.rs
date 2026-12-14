@@ -16,6 +16,13 @@ pub trait LeafLayerHasher<const SEP_LEN_BYTES: usize> {
     fn max_message_len(&self) -> usize {
         usize::MAX
     }
+
+    /// Whether `input` is a layer this hasher can hash. A tree refuses a
+    /// message whose adapted layer is not, with `TreeError::LeafInput`, and
+    /// rejects an opening whose values are not.
+    fn accepts(&self, _input: &Self::InputLayer) -> bool {
+        true
+    }
 }
 
 // hashes an entire internal layer.

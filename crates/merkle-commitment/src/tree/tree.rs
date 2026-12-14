@@ -21,6 +21,9 @@ pub enum TreeError {
     LengthMismatch,
     /// A hasher returned a layer of the wrong length.
     HasherOutput { level: usize },
+    /// The leaf hasher does not accept the message's symbols: for instance a
+    /// row of another length than the tree's.
+    LeafInput,
     /// The top layer is not of the requested commitment type.
     CommitmentLayer,
     /// The trapdoor does not belong to a message of this length under this tree.

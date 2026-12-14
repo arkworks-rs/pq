@@ -903,6 +903,8 @@ pub enum BlockCommitError {
     BlockNotHashed { block: usize },
     /// A block was given a number of symbols other than its length.
     SymbolCount { block: usize },
+    /// A block was given a buffer that is not its length in whole rows.
+    RowBytes { block: usize },
     /// The tree refused the message length, the salts or the layers.
     Tree(TreeError),
 }
@@ -920,6 +922,10 @@ impl core::fmt::Display for BlockCommitError {
             Self::SymbolCount { block } => {
                 write!(f, "block {block} was given a number of symbols other than `LeafBlock::len`")
             }
+            Self::RowBytes { block } => write!(
+                f,
+                "block {block} was given a buffer that is not `RowBlock::len` rows of the tree's row length"
+            ),
             Self::Tree(error) => write!(f, "the tree refused the commitment: {error:?}"),
         }
     }
@@ -1181,7 +1187,8 @@ impl RowBytes {
 /// The leaf adapter of a tree whose row length is chosen at run time: each
 /// symbol is one row, held as any `R` that derefs to its bytes (`&[u8]`,
 /// `Vec<u8>`, `Box<[u8]>`). A row of another length than the configured one
-/// makes `commit_based` fail and `verify_based` return `false`.
+/// makes `commit_based` fail with `TreeError::LeafInput` and `verify_based`
+/// return `false`.
 #[derive(Clone, Copy, Debug)]
 pub struct RowSlices<R> {
     row_len: usize,
@@ -1286,16 +1293,20 @@ impl<const SALT: usize, const D: usize> LeafLayerHasher<SEPARATOR_LEN> for Blake
         max_message_len()
     }
 
-    /// One digest per row. No digests (which the tree refuses) if a row had
-    /// another length than this hasher's, or the rows and salts differ in
-    /// number.
+    /// Whether every row has this hasher's row length.
+    fn accepts(&self, input: &RowBytes) -> bool {
+        input.uniform && input.row_len == self.row_len
+    }
+
+    /// One digest per row. No digests (which a tree refuses) for rows this
+    /// hasher does not accept, or if the rows and salts differ in number.
     fn hash_layer(
         &self,
         separator: &Separator<'_, SEPARATOR_LEN>,
         input: &RowBytes,
         salts: &[[u8; SALT]],
     ) -> Vec<[u8; D]> {
-        if !input.uniform || input.row_len != self.row_len || input.rows != salts.len() {
+        if !self.accepts(input) || input.rows != salts.len() {
             return Vec::new();
         }
         self.leaves(separator, &input.bytes, salts, !self.serial)
@@ -1502,7 +1513,7 @@ impl<const SALT: usize> RowBlock<'_, SALT> {
         );
         if hashed.is_err() {
             // The tree's row length fits a chunk: only the buffer can be wrong.
-            *parts.state = Err(BlockCommitError::SymbolCount { block: parts.index });
+            *parts.state = Err(BlockCommitError::RowBytes { block: parts.index });
             return;
         }
         parts.hash_levels();
@@ -2353,7 +2364,7 @@ mod tests {
         rows[6].push(0);
         assert!(matches!(
             tree.commit_based::<_, Vec<Digest28>>(&rows, &salts),
-            Err(TreeError::HasherOutput { level: 3 })
+            Err(TreeError::LeafInput)
         ));
         // One byte moved between two rows: the total length is right.
         rows[6].pop();
@@ -2361,7 +2372,7 @@ mod tests {
         rows[3].push(0);
         assert!(matches!(
             tree.commit_based::<_, Vec<Digest28>>(&rows, &salts),
-            Err(TreeError::HasherOutput { level: 3 })
+            Err(TreeError::LeafInput)
         ));
 
         // More rows than the tree holds, and a buffer that is not whole rows.
@@ -2389,7 +2400,7 @@ mod tests {
         assert_eq!(commit(usize::MAX, usize::MAX), Ok(()));
         assert_eq!(
             commit(1, usize::MAX),
-            Err(BlockCommitError::SymbolCount { block: 1 })
+            Err(BlockCommitError::RowBytes { block: 1 })
         );
         assert_eq!(
             commit(usize::MAX, 2),
