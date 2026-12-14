@@ -35,7 +35,8 @@ use crate::{
     LeafLayerHasher, LeafRangeHasher, MinHashes, Separator,
 };
 use alloc::{vec, vec::Vec};
-use ark_hashers::KeyedBlake3;
+/// A layer's key, as [`layer_key`] derives it.
+pub use ark_hashers::KeyedBlake3;
 
 /// Separator length: 32-byte ids.
 pub const SEPARATOR_LEN: usize = crate::separator_len_bytes(16);
@@ -136,9 +137,19 @@ impl<const ARITY: usize, const D: usize, const ENCODED: usize> Blake3Node<ARITY,
             assert!(ARITY >= 1 && ARITY <= 255);
             assert!(ENCODED == encoded_len(ARITY * D));
         }
+        self.vertices_keyed(&layer_key(separator), separator, children, out, parallel);
+    }
+
+    fn vertices_keyed(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        children: &[[u8; D]],
+        out: &mut [[u8; D]],
+        parallel: bool,
+    ) {
         assert_eq!(out.len(), children.len().div_ceil(ARITY));
-        let key = layer_key(separator);
-        hash_all(&key, out, parallel, |vertex| {
+        hash_all(key, out, parallel, |vertex| {
             let start = vertex * ARITY;
             let own = &children[start..children.len().min(start + ARITY)];
             let used = own.len() * D;
@@ -147,6 +158,21 @@ impl<const ARITY: usize, const D: usize, const ENCODED: usize> Blake3Node<ARITY,
             write_tag(&mut buf, separator.index(vertex), own.len());
             buf
         });
+    }
+}
+
+impl<const ARITY: usize, const D: usize, const ENCODED: usize> Blake3Node<ARITY, D, ENCODED> {
+    /// As [`InternalRangeHasher::hash_vertices_into`], with the layer's key
+    /// supplied: `key` must be [`layer_key`] of `separator`. A caller that
+    /// hashes a layer in many small runs derives the key once.
+    pub fn hash_vertices_into_keyed(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        children: &[[u8; D]],
+        out: &mut [[u8; D]],
+    ) {
+        self.vertices_keyed(key, separator, children, out, false);
     }
 }
 
@@ -214,15 +240,47 @@ impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usiz
         const {
             assert!(ENCODED == encoded_len(SYMBOL + SALT));
         }
+        self.leaves_keyed(
+            &layer_key(separator),
+            separator,
+            symbols,
+            salts,
+            out,
+            parallel,
+        );
+    }
+
+    fn leaves_keyed(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        salts: &[[u8; SALT]],
+        out: &mut [[u8; D]],
+        parallel: bool,
+    ) {
         assert!(symbols.len() == out.len() && salts.len() == out.len());
-        let key = layer_key(separator);
-        hash_all(&key, out, parallel, |leaf| {
+        hash_all(key, out, parallel, |leaf| {
             let mut buf = [0u8; ENCODED];
             buf[..SYMBOL].copy_from_slice(&symbols[leaf]);
             buf[SYMBOL..SYMBOL + SALT].copy_from_slice(&salts[leaf]);
             write_tag(&mut buf, separator.index(leaf), 1);
             buf
         });
+    }
+
+    /// As [`LeafRangeHasher::hash_leaves_into`], with the layer's key
+    /// supplied: `key` must be [`layer_key`] of `separator`. A caller that
+    /// hashes the leaves in many small runs derives the key once.
+    pub fn hash_leaves_into_keyed(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        salts: &[[u8; SALT]],
+        out: &mut [[u8; D]],
+    ) {
+        self.leaves_keyed(key, separator, symbols, salts, out, false);
     }
 }
 
@@ -714,6 +772,41 @@ mod tests {
             );
         }
         assert_eq!(streamed, all);
+    }
+
+    /// The keyed leaf entry, in runs at their offsets, gives the digests of
+    /// `hash_layer`.
+    #[test]
+    fn keyed_leaves_match() {
+        let separator = separator(64, 6);
+        let (symbols, salts) = data(37);
+        let leaf = Blake3Leaf::<48, 8, 28, 64>::default();
+        let all = leaf.hash_layer(&separator, &symbols, &salts);
+        let key = layer_key(&separator);
+        let mut streamed = vec![[0u8; 28]; 37];
+        for (block, out) in streamed.chunks_mut(5).enumerate() {
+            let first = 5 * block;
+            leaf.hash_leaves_into_keyed(
+                &key,
+                &separator.starting_at(first),
+                &symbols[first..first + out.len()],
+                &salts[first..first + out.len()],
+                out,
+            );
+        }
+        assert_eq!(streamed, all);
+    }
+
+    /// The keyed vertex entry gives the digests of `hash_vertices_into`.
+    #[test]
+    fn keyed_vertices_match() {
+        let separator = separator(77, 3);
+        let children: Vec<[u8; 28]> = (0..38u8).map(|i| [i; 28]).collect();
+        let node = Binary28::default();
+        let (mut plain, mut keyed) = (vec![[0u8; 28]; 19], vec![[0u8; 28]; 19]);
+        node.hash_vertices_into(&separator, &children, &mut plain);
+        node.hash_vertices_into_keyed(&layer_key(&separator), &separator, &children, &mut keyed);
+        assert_eq!(plain, keyed);
     }
 
     fn data(len: usize) -> (Vec<[u8; 48]>, Vec<[u8; 8]>) {
