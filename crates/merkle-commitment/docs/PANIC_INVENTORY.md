@@ -38,6 +38,8 @@ Verdicts:
 | `hashers/src/blake3/single_chunk.rs` | 85 | `assert!` (one chunk) | caller bug: `KeyedBlake3` asserts `E <= MAX_INPUT` at compile time. |
 | `merkle-commitment/src/hashers/blake3_byte_layout.rs` | 123, 195 | `assert!` (lengths) | caller bug: trait precondition; `verify` checks value and salt counts first (`negative_vectors_*` pass). |
 | `merkle-commitment/src/hashers/sha256_byte_layout.rs` | 202 | `assert!` (lengths) | caller bug: as above. |
+| `merkle-commitment/src/hashers/blake3_byte_layout.rs` | `tag_bytes`, `hash_vertex_slots_into_keyed`, `hash_leaf_slots_into_keyed` | `assert!` (index below 2^56; lengths) | prover-side entries that no tree method calls. The index bound is the one in `write_tag`; the lengths are the caller's. |
+| `hardware/src/ark_hashers/blake3.rs` | `compress_many_into_slots`, `compress_rows_with_tail` | `assert!` (lengths; row a whole number of blocks, row plus last block at most one chunk, head at most 56 bytes) | caller bug: `hash_leaf_slots_into_keyed` selects the row path only for sizes that fit. |
 | `merkle-commitment/src/tree/open.rs` | 25, 28 | `assert!` | deferred; prover side, inputs are the caller's own trapdoor. |
 | `merkle-commitment/src/tree/open.rs` | 54 | `expect` | deferred; file-level `allow` added. |
 | `merkle-commitment/src/macros/collection.rs` | 258, 281 | `panic!`, `expect` | deferred; guarded by floorplan validation at construction. Clippy does not report them (macro expansion). |

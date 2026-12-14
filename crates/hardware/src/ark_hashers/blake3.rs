@@ -73,6 +73,317 @@ impl<const E: usize, const D: usize> BatchCompression<E, D> for KeyedBlake3 {
     }
 }
 
+impl KeyedBlake3 {
+    /// Whether [`Self::compress_rows_with_tail`] finishes 16 rows per SIMD
+    /// call on this machine (x86-64 with AVX-512F). Where it does not, it
+    /// finishes them one at a time, and assembling the inputs for
+    /// [`BatchCompression::compress_many`] is the faster way to the same
+    /// digests.
+    pub fn finishes_rows_wide() -> bool {
+        #[cfg(target_arch = "x86_64")]
+        return x86::wide_available();
+        #[allow(unreachable_code)]
+        false
+    }
+
+    /// As [`BatchCompression::compress_many`], into slots of `W >= D` bytes:
+    /// `outputs[i][..D]` is the digest of `inputs[i]` and `outputs[i][D..]`
+    /// is zero. A caller that keeps its digests in wider slots (28-byte
+    /// digests in 32-byte slots, say) gets them written where they live.
+    pub fn compress_many_into_slots<const E: usize, const D: usize, const W: usize>(
+        &self,
+        inputs: &[[u8; E]],
+        outputs: &mut [[u8; W]],
+    ) {
+        const {
+            assert!(E.is_multiple_of(BLOCK) && E >= BLOCK && E <= CHUNK);
+            assert!(D >= 1 && D <= 32 && W >= D);
+        }
+        assert_eq!(inputs.len(), outputs.len());
+        let platform = blake3::platform::Platform::detect();
+        let mut wide = [0u8; 32 * BATCH];
+        for (ins, outs) in inputs.chunks(BATCH).zip(outputs.chunks_mut(BATCH)) {
+            let n = ins.len();
+            let refs: [&[u8; E]; BATCH] = core::array::from_fn(|lane| &ins[lane.min(n - 1)]);
+            // A 32-byte slot takes the kernel's whole output directly.
+            let direct = W == 32;
+            let target = if direct {
+                outs.as_flattened_mut()
+            } else {
+                &mut wide[..32 * n]
+            };
+            platform.hash_many(
+                &refs[..n],
+                &self.key,
+                0,
+                blake3::IncrementCounter::No,
+                KEYED_HASH,
+                CHUNK_START,
+                CHUNK_END | ROOT,
+                target,
+            );
+            for (slot, full) in outs.iter_mut().zip(wide.as_chunks::<32>().0) {
+                if !direct {
+                    slot[..D].copy_from_slice(&full[..D]);
+                }
+                slot[D..].fill(0);
+            }
+        }
+    }
+
+    /// `outputs[i][..D] = BLAKE3-keyed(key, rows[i] ‖ last_i)[..D]` and
+    /// `outputs[i][D..] = 0`, where the last block is `last_i = heads[i] ‖
+    /// 0… ‖ tag(i)`, 64 bytes. These are the digests
+    /// [`Self::compress_many_into_slots`] gives the same bytes laid end to
+    /// end, without assembling them: the row blocks are hashed where they
+    /// lie, 16 rows per SIMD call, and each row's chaining value is then
+    /// finished with its last block.
+    ///
+    /// `S` is a whole number of blocks, `S + 64` is at most one chunk, and
+    /// `H <= 56`.
+    pub fn compress_rows_with_tail<
+        const S: usize,
+        const H: usize,
+        const D: usize,
+        const W: usize,
+    >(
+        &self,
+        rows: &[[u8; S]],
+        heads: &[[u8; H]],
+        tag: impl Fn(usize) -> [u8; 8],
+        outputs: &mut [[u8; W]],
+    ) {
+        const {
+            assert!(D >= 1 && D <= 32 && W >= D);
+        }
+        // Checked when called, not when instantiated: a caller generic over
+        // the sizes may select this path only for those that fit.
+        assert!(S.is_multiple_of(BLOCK) && S >= BLOCK && S + BLOCK <= CHUNK && H <= BLOCK - 8);
+        assert!(rows.len() == outputs.len() && heads.len() == outputs.len());
+        let platform = blake3::platform::Platform::detect();
+        // The 16-byte quarters of a last block that can be nonzero: those of
+        // the head, and the last, which holds the tag.
+        #[cfg(target_arch = "x86_64")]
+        let (wide_finish, live) = (
+            Self::finishes_rows_wide(),
+            ((1u8 << H.div_ceil(16)) - 1) | 0b1000,
+        );
+        // A 32-byte slot holds the chaining value while it is finished.
+        let direct = W == 32;
+        let mut wide = [0u8; 32 * BATCH];
+        // The last blocks: the bytes between head and tag stay zero.
+        let mut last = [[0u8; BLOCK]; BATCH];
+        let mut done = 0;
+        for (ins, outs) in rows.chunks(BATCH).zip(outputs.chunks_mut(BATCH)) {
+            let n = ins.len();
+            let refs: [&[u8; S]; BATCH] = core::array::from_fn(|lane| &ins[lane.min(n - 1)]);
+            for (lane, block) in last[..n].iter_mut().enumerate() {
+                block[..H].copy_from_slice(&heads[done + lane]);
+                block[BLOCK - 8..].copy_from_slice(&tag(done + lane));
+            }
+            let cvs = if direct {
+                outs.as_flattened_mut()
+            } else {
+                &mut wide[..32 * n]
+            };
+            // The chaining value after the row blocks: no CHUNK_END, no ROOT.
+            platform.hash_many(
+                &refs[..n],
+                &self.key,
+                0,
+                blake3::IncrementCounter::No,
+                KEYED_HASH,
+                CHUNK_START,
+                0,
+                cvs,
+            );
+            #[cfg(target_arch = "x86_64")]
+            let finished = match <&mut [u8; 32 * BATCH]>::try_from(&mut *cvs) {
+                Ok(cvs) if wide_finish => {
+                    // SAFETY: `finishes_rows_wide` found AVX-512F.
+                    unsafe { x86::finish16(cvs, &last, live, KEYED_HASH | CHUNK_END | ROOT) };
+                    true
+                }
+                _ => false,
+            };
+            #[cfg(not(target_arch = "x86_64"))]
+            let finished = false;
+            if !finished {
+                for (cv_bytes, block) in cvs.as_chunks_mut::<32>().0.iter_mut().zip(&last) {
+                    let (words, _) = cv_bytes.as_chunks_mut::<4>();
+                    let mut cv: [u32; 8] = core::array::from_fn(|i| u32::from_le_bytes(words[i]));
+                    platform.compress_in_place(
+                        &mut cv,
+                        block,
+                        BLOCK as u8,
+                        0,
+                        KEYED_HASH | CHUNK_END | ROOT,
+                    );
+                    for (bytes, word) in words.iter_mut().zip(cv) {
+                        *bytes = word.to_le_bytes();
+                    }
+                }
+            }
+            for (slot, full) in outs.iter_mut().zip(wide.as_chunks::<32>().0) {
+                if !direct {
+                    slot[..D].copy_from_slice(&full[..D]);
+                }
+                slot[D..].fill(0);
+            }
+            done += n;
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+mod x86 {
+    use core::arch::x86_64::*;
+
+    const IV: [u32; 4] = [0x6A09_E667, 0xBB67_AE85, 0x3C6E_F372, 0xA54F_F53A];
+    /// The message-word permutation between rounds (BLAKE3 paper, table 2).
+    const PERMUTATION: [usize; 16] = [2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8];
+
+    pub(super) fn wide_available() -> bool {
+        #[cfg(target_feature = "avx512f")]
+        return true;
+        #[cfg(all(feature = "std", not(target_feature = "avx512f")))]
+        return std::is_x86_feature_detected!("avx512f");
+        #[allow(unreachable_code)]
+        false
+    }
+
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    fn g(v: &mut [__m512i; 16], a: usize, b: usize, c: usize, d: usize, x: __m512i, y: __m512i) {
+        v[a] = _mm512_add_epi32(_mm512_add_epi32(v[a], v[b]), x);
+        v[d] = _mm512_ror_epi32::<16>(_mm512_xor_si512(v[d], v[a]));
+        v[c] = _mm512_add_epi32(v[c], v[d]);
+        v[b] = _mm512_ror_epi32::<12>(_mm512_xor_si512(v[b], v[c]));
+        v[a] = _mm512_add_epi32(_mm512_add_epi32(v[a], v[b]), y);
+        v[d] = _mm512_ror_epi32::<8>(_mm512_xor_si512(v[d], v[a]));
+        v[c] = _mm512_add_epi32(v[c], v[d]);
+        v[b] = _mm512_ror_epi32::<7>(_mm512_xor_si512(v[b], v[c]));
+    }
+
+    /// The transpose of four vectors within each 128-bit quarter: with
+    /// `x[i]` holding, in quarter `q`, the four words `a[4 q + i][0..4]`,
+    /// the result `y[w]` holds, at word `4 q + i`, the word `a[4 q + i][w]`.
+    /// It is its own inverse.
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    fn transpose(x: [__m512i; 4]) -> [__m512i; 4] {
+        let (t0, t1) = (
+            _mm512_unpacklo_epi32(x[0], x[1]),
+            _mm512_unpackhi_epi32(x[0], x[1]),
+        );
+        let (t2, t3) = (
+            _mm512_unpacklo_epi32(x[2], x[3]),
+            _mm512_unpackhi_epi32(x[2], x[3]),
+        );
+        [
+            _mm512_unpacklo_epi64(t0, t2),
+            _mm512_unpackhi_epi64(t0, t2),
+            _mm512_unpacklo_epi64(t1, t3),
+            _mm512_unpackhi_epi64(t1, t3),
+        ]
+    }
+
+    /// Word columns of 16 rows: `y[w]` holds, at word `l`, the 4-byte word
+    /// `w` of the 16 bytes at `base + l * stride`.
+    ///
+    /// # Safety
+    /// Those 16 bytes are readable for every `l < 16`.
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    unsafe fn columns(base: *const u8, stride: usize) -> [__m512i; 4] {
+        // SAFETY: the caller's contract.
+        let row = |l: usize| unsafe { _mm_loadu_si128(base.add(l * stride).cast()) };
+        let lanes = |i: usize| {
+            let v = _mm512_castsi128_si512(row(i));
+            let v = _mm512_inserti32x4::<1>(v, row(4 + i));
+            let v = _mm512_inserti32x4::<2>(v, row(8 + i));
+            _mm512_inserti32x4::<3>(v, row(12 + i))
+        };
+        transpose([lanes(0), lanes(1), lanes(2), lanes(3)])
+    }
+
+    /// The inverse of [`columns`]: writes the 16 bytes at `base + l * stride`.
+    ///
+    /// # Safety
+    /// Those 16 bytes are writable for every `l < 16`.
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    unsafe fn store_columns(y: [__m512i; 4], base: *mut u8, stride: usize) {
+        let x = transpose(y);
+        for (i, lanes) in x.into_iter().enumerate() {
+            let rows = [
+                _mm512_castsi512_si128(lanes),
+                _mm512_extracti32x4_epi32::<1>(lanes),
+                _mm512_extracti32x4_epi32::<2>(lanes),
+                _mm512_extracti32x4_epi32::<3>(lanes),
+            ];
+            for (q, row) in rows.into_iter().enumerate() {
+                // SAFETY: the caller's contract, with `l = 4 q + i < 16`.
+                unsafe { _mm_storeu_si128(base.add((4 * q + i) * stride).cast(), row) };
+            }
+        }
+    }
+
+    /// One BLAKE3 compression in each of 16 lanes: lane `l` compresses the
+    /// 64-byte block `blocks[l]` (counter 0, `flags`) into the chaining value
+    /// held as 32 little-endian bytes at `cvs[32 l ..]`, in place. Bit `q` of
+    /// `live` is set if the 16-byte quarter `q` of some block can be nonzero;
+    /// the other quarters are taken as zero and not read.
+    ///
+    /// # Safety
+    /// The CPU must support AVX-512F.
+    #[target_feature(enable = "avx512f")]
+    pub(super) unsafe fn finish16(
+        cvs: &mut [u8; 512],
+        blocks: &[[u8; 64]; 16],
+        live: u8,
+        flags: u8,
+    ) {
+        let zero = _mm512_setzero_si512();
+        let mut m = [zero; 16];
+        for q in (0..4).filter(|q| live >> q & 1 == 1) {
+            // SAFETY: quarter `q` of each of the 16 blocks, 64 bytes apart.
+            let words = unsafe { columns(blocks.as_ptr().cast::<u8>().add(16 * q), 64) };
+            m[4 * q..4 * q + 4].copy_from_slice(&words);
+        }
+        let mut v = [zero; 16];
+        for half in 0..2 {
+            // SAFETY: half `half` of each of the 16 chaining values, 32 bytes apart.
+            let words = unsafe { columns(cvs.as_ptr().add(16 * half), 32) };
+            v[4 * half..4 * half + 4].copy_from_slice(&words);
+        }
+        for w in 0..4 {
+            v[8 + w] = _mm512_set1_epi32(IV[w] as i32);
+        }
+        // v[12], v[13]: the counter, zero. v[14]: the block length.
+        v[14] = _mm512_set1_epi32(64);
+        v[15] = _mm512_set1_epi32(i32::from(flags));
+        let mut order: [usize; 16] = core::array::from_fn(|i| i);
+        for _ in 0..7 {
+            g(&mut v, 0, 4, 8, 12, m[order[0]], m[order[1]]);
+            g(&mut v, 1, 5, 9, 13, m[order[2]], m[order[3]]);
+            g(&mut v, 2, 6, 10, 14, m[order[4]], m[order[5]]);
+            g(&mut v, 3, 7, 11, 15, m[order[6]], m[order[7]]);
+            g(&mut v, 0, 5, 10, 15, m[order[8]], m[order[9]]);
+            g(&mut v, 1, 6, 11, 12, m[order[10]], m[order[11]]);
+            g(&mut v, 2, 7, 8, 13, m[order[12]], m[order[13]]);
+            g(&mut v, 3, 4, 9, 14, m[order[14]], m[order[15]]);
+            order = core::array::from_fn(|i| order[PERMUTATION[i]]);
+        }
+        for half in 0..2 {
+            let out: [__m512i; 4] =
+                core::array::from_fn(|w| _mm512_xor_si512(v[4 * half + w], v[4 * half + w + 8]));
+            // SAFETY: as the read above.
+            unsafe { store_columns(out, cvs.as_mut_ptr().add(16 * half), 32) };
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     extern crate alloc;
@@ -86,6 +397,67 @@ mod tests {
         let b = KeyedBlake3::new(&::ark_hashers::KeyedBlake3::new(&[2; 32]));
         assert_eq!(alloc::format!("{a:?}"), alloc::format!("{b:?}"));
         assert_eq!(alloc::format!("{a:#?}"), alloc::format!("{b:#?}"));
+    }
+
+    fn check_rows<const S: usize, const H: usize, const E: usize, const D: usize>(count: usize) {
+        let key = KeyedBlake3::new(&::ark_hashers::KeyedBlake3::new(&[0x3c; 32]));
+        let rows: alloc::vec::Vec<[u8; S]> = (0..count)
+            .map(|i| {
+                core::array::from_fn(|b| (i as u8).wrapping_mul(29) ^ (b as u8).wrapping_mul(7))
+            })
+            .collect();
+        let heads: alloc::vec::Vec<[u8; H]> = (0..count)
+            .map(|i| {
+                core::array::from_fn(|b| {
+                    (i as u8).wrapping_mul(5) ^ (b as u8).wrapping_mul(13) ^ 0x80
+                })
+            })
+            .collect();
+        let tag = |i: usize| -> [u8; 8] {
+            core::array::from_fn(|b| !(i as u8) ^ (b as u8).wrapping_mul(17))
+        };
+        let whole: alloc::vec::Vec<[u8; E]> = (0..count)
+            .map(|i| {
+                let mut buf = [0u8; E];
+                buf[..S].copy_from_slice(&rows[i]);
+                buf[S..S + H].copy_from_slice(&heads[i]);
+                buf[E - 8..].copy_from_slice(&tag(i));
+                buf
+            })
+            .collect();
+        let mut joined = vec![[0u8; D]; count];
+        key.compress_many(&whole, &mut joined);
+        // Slots of 32 bytes (written directly) and of 40 (copied).
+        let (mut split, mut split40) = (vec![[0xffu8; 32]; count], vec![[0xffu8; 40]; count]);
+        let (mut staged, mut staged40) = (vec![[0xffu8; 32]; count], vec![[0xffu8; 40]; count]);
+        key.compress_rows_with_tail::<S, H, D, 32>(&rows, &heads, tag, &mut split);
+        key.compress_rows_with_tail::<S, H, D, 40>(&rows, &heads, tag, &mut split40);
+        key.compress_many_into_slots::<E, D, 32>(&whole, &mut staged);
+        key.compress_many_into_slots::<E, D, 40>(&whole, &mut staged40);
+        for i in 0..count {
+            assert_eq!(
+                split[i][..D],
+                joined[i][..],
+                "S {S} H {H} D {D} count {count}"
+            );
+            assert_eq!((staged[i], staged40[i]), (split[i], split40[i]));
+            assert_eq!(split40[i][..D], joined[i][..]);
+            assert!(split[i][D..]
+                .iter()
+                .chain(&split40[i][D..])
+                .all(|&b| b == 0));
+        }
+    }
+
+    #[test]
+    fn rows_with_tail_equal_the_joined_input() {
+        for count in [0, 1, 3, 16, 17, 37] {
+            check_rows::<64, 0, 128, 32>(count);
+            check_rows::<512, 16, 576, 28>(count);
+            check_rows::<512, 13, 576, 28>(count);
+            check_rows::<512, 56, 576, 28>(count);
+            check_rows::<960, 16, 1024, 20>(count);
+        }
     }
 
     fn check<const E: usize, const D: usize>(count: usize) {

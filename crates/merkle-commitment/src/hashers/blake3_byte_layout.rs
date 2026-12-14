@@ -76,6 +76,15 @@ fn write_tag(buf: &mut [u8], index: usize, count: usize) {
     buf[end - 1] = count as u8;
 }
 
+/// The tag as its eight bytes: the index in seven, then the count.
+#[inline]
+fn tag_bytes(index: usize, count: usize) -> [u8; TAG] {
+    // Unreachable through a tree, as in `write_tag`.
+    let index = index as u64;
+    assert!(index < 1 << 56, "vertex index exceeds 56 bits");
+    (index | (count as u64 & 0xff) << 56).to_le_bytes()
+}
+
 /// Vertices per task on the thread pool, and half the least layer worth splitting.
 #[cfg(feature = "parallel")]
 const TASK: usize = 512;
@@ -115,6 +124,55 @@ fn hash_all<const E: usize, const D: usize>(
         return;
     }
     hash_serial(key, 0, out, &encode);
+}
+
+/// Hash encodings `0, 1, …` on the calling thread into slots of `W >= D`
+/// bytes: `out[i][..D]` is the digest and `out[i][D..]` is zero. `fill(i,
+/// buf)` writes every byte of encoding `i` to `buf`; `S` encodings are staged
+/// at a time, each built where it is hashed.
+fn hash_slots<const S: usize, const E: usize, const D: usize, const W: usize>(
+    key: &KeyedBlake3,
+    out: &mut [[u8; W]],
+    fill: &impl Fn(usize, &mut [u8; E]),
+) {
+    const {
+        assert!(W >= D);
+    }
+    #[cfg(feature = "hardware")]
+    let fast = ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key);
+    let mut staging = [[0u8; E]; S];
+    for (batch, outs) in out.chunks_mut(S).enumerate() {
+        let n = outs.len();
+        for (lane, staged) in staging[..n].iter_mut().enumerate() {
+            fill(batch * S + lane, staged);
+        }
+        #[cfg(feature = "hardware")]
+        fast.compress_many_into_slots::<E, D, W>(&staging[..n], outs);
+        #[cfg(not(feature = "hardware"))]
+        {
+            use ark_hashers::BatchCompression;
+            let mut digests = [[0u8; D]; S];
+            key.compress_many(&staging[..n], &mut digests[..n]);
+            for (slot, digest) in outs.iter_mut().zip(&digests) {
+                slot[..D].copy_from_slice(digest);
+                slot[D..].fill(0);
+            }
+        }
+    }
+}
+
+/// [`hash_slots`], staging 16 encodings at a time, or 4 for a handful of
+/// outputs (a verifier's layer), which does not pay for clearing more.
+fn hash_into_slots<const E: usize, const D: usize, const W: usize>(
+    key: &KeyedBlake3,
+    out: &mut [[u8; W]],
+    fill: impl Fn(usize, &mut [u8; E]),
+) {
+    if out.len() <= 4 {
+        hash_slots::<4, E, D, W>(key, out, &fill);
+    } else {
+        hash_slots::<16, E, D, W>(key, out, &fill);
+    }
 }
 
 /// Internal vertices of `ARITY` children with `D`-byte digests;
@@ -173,6 +231,45 @@ impl<const ARITY: usize, const D: usize, const ENCODED: usize> Blake3Node<ARITY,
         out: &mut [[u8; D]],
     ) {
         self.vertices_keyed(key, separator, children, out, false);
+    }
+
+    /// As [`Self::hash_vertices_into_keyed`], on digests kept in slots of
+    /// `W >= D` bytes, read and written where they are: a child's digest is
+    /// the first `D` bytes of its slot (the rest is not read), and
+    /// `out[v][..D]` is the vertex digest with `out[v][D..]` zero. The
+    /// digests are those of [`InternalRangeHasher::hash_vertices_into`].
+    pub fn hash_vertex_slots_into_keyed<const W: usize>(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        children: &[[u8; W]],
+        out: &mut [[u8; W]],
+    ) {
+        const {
+            assert!(ARITY >= 1 && ARITY <= 255);
+            assert!(ENCODED == encoded_len(ARITY * D));
+            assert!(W >= D);
+        }
+        assert_eq!(out.len(), children.len().div_ceil(ARITY));
+        // Every vertex but possibly the last has all `ARITY` children: its
+        // block is built with fixed-size copies.
+        let (groups, rest) = children.as_chunks::<ARITY>();
+        let (whole, last) = out.split_at_mut(groups.len());
+        hash_into_slots::<ENCODED, D, W>(key, whole, |vertex, buf| {
+            for (place, child) in buf.as_chunks_mut::<D>().0.iter_mut().zip(&groups[vertex]) {
+                place.copy_from_slice(&child[..D]);
+            }
+            buf[ARITY * D..ENCODED - TAG].fill(0);
+            buf[ENCODED - TAG..].copy_from_slice(&tag_bytes(separator.index(vertex), ARITY));
+        });
+        hash_into_slots::<ENCODED, D, W>(key, last, |_, buf| {
+            for (place, child) in buf.as_chunks_mut::<D>().0.iter_mut().zip(rest) {
+                place.copy_from_slice(&child[..D]);
+            }
+            buf[rest.len() * D..ENCODED - TAG].fill(0);
+            buf[ENCODED - TAG..]
+                .copy_from_slice(&tag_bytes(separator.index(groups.len()), rest.len()));
+        });
     }
 }
 
@@ -281,6 +378,51 @@ impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usiz
         out: &mut [[u8; D]],
     ) {
         self.leaves_keyed(key, separator, symbols, salts, out, false);
+    }
+
+    /// As [`Self::hash_leaves_into_keyed`], into slots of `W >= D` bytes:
+    /// `out[i][..D]` is the leaf digest and `out[i][D..]` is zero. The
+    /// digests are those of [`LeafRangeHasher::hash_leaves_into`].
+    ///
+    /// With the `hardware` feature on a CPU with AVX-512, a symbol of whole
+    /// 64-byte blocks whose salt and tag fit one more block is hashed where
+    /// it lies, without being copied into its encoding. That pays when the
+    /// symbols are already in cache, as in a prover that hashes each row
+    /// right after computing it.
+    pub fn hash_leaf_slots_into_keyed<const W: usize>(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        salts: &[[u8; SALT]],
+        out: &mut [[u8; W]],
+    ) {
+        const {
+            assert!(ENCODED == encoded_len(SYMBOL + SALT));
+            assert!(W >= D);
+        }
+        assert!(symbols.len() == out.len() && salts.len() == out.len());
+        #[cfg(feature = "hardware")]
+        if SYMBOL.is_multiple_of(BLOCK)
+            && SYMBOL >= BLOCK
+            && ENCODED == SYMBOL + BLOCK
+            && ark_hardware::ark_hashers::blake3::KeyedBlake3::finishes_rows_wide()
+        {
+            let fast = ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key);
+            fast.compress_rows_with_tail::<SYMBOL, SALT, D, W>(
+                symbols,
+                salts,
+                |leaf| tag_bytes(separator.index(leaf), 1),
+                out,
+            );
+            return;
+        }
+        hash_into_slots::<ENCODED, D, W>(key, out, |leaf, buf| {
+            buf[..SYMBOL].copy_from_slice(&symbols[leaf]);
+            buf[SYMBOL..SYMBOL + SALT].copy_from_slice(&salts[leaf]);
+            buf[SYMBOL + SALT..ENCODED - TAG].fill(0);
+            buf[ENCODED - TAG..].copy_from_slice(&tag_bytes(separator.index(leaf), 1));
+        });
     }
 }
 
@@ -795,6 +937,74 @@ mod tests {
             );
         }
         assert_eq!(streamed, all);
+    }
+
+    /// The slot entries give the digests of the plain ones, in the first
+    /// `D` bytes of each slot, and clear the rest.
+    #[test]
+    fn slot_entries_match() {
+        fn leaves<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>() {
+            let separator = separator(64, 6);
+            let symbols: Vec<[u8; SYMBOL]> = (0..37usize)
+                .map(|i| core::array::from_fn(|b| (i * 31 + b * 7) as u8))
+                .collect();
+            let salts: Vec<[u8; SALT]> = (0..37usize).map(|i| [!(i as u8); SALT]).collect();
+            let leaf = Blake3Leaf::<SYMBOL, SALT, 28, ENCODED>::default();
+            let all = leaf.hash_layer(&separator, &symbols, &salts);
+            let key = layer_key(&separator);
+            // Runs of 21 (a full SIMD batch and a rest) and of 3.
+            for run in [21, 3] {
+                let (mut wide, mut exact) = (vec![[0xffu8; 32]; 37], vec![[0xffu8; 28]; 37]);
+                for first in (0..37).step_by(run) {
+                    let end = 37.min(first + run);
+                    let separator = separator.starting_at(first);
+                    let (symbols, salts) = (&symbols[first..end], &salts[first..end]);
+                    leaf.hash_leaf_slots_into_keyed(
+                        &key,
+                        &separator,
+                        symbols,
+                        salts,
+                        &mut wide[first..end],
+                    );
+                    leaf.hash_leaf_slots_into_keyed(
+                        &key,
+                        &separator,
+                        symbols,
+                        salts,
+                        &mut exact[first..end],
+                    );
+                }
+                assert_eq!(exact, all);
+                for (slot, digest) in wide.iter().zip(&all) {
+                    assert_eq!((&slot[..28], &slot[28..]), (&digest[..], &[0u8; 4][..]));
+                }
+            }
+        }
+        leaves::<48, 8, 64>();
+        leaves::<64, 0, 128>();
+        leaves::<512, 16, 576>();
+        leaves::<512, 56, 576>();
+        leaves::<960, 16, 1024>();
+        leaves::<512, 57, 640>();
+
+        let separator = separator(77, 3);
+        let children: Vec<[u8; 28]> = (0..77u8).map(|i| [i.wrapping_mul(37); 28]).collect();
+        // Slot bytes past the digest are not hashed.
+        let slots: Vec<[u8; 32]> = children
+            .iter()
+            .map(|c| core::array::from_fn(|b| if b < 28 { c[b] } else { 0xee }))
+            .collect();
+        let node = Binary28::default();
+        let key = layer_key(&separator);
+        let mut plain = vec![[0u8; 28]; 39];
+        node.hash_vertices_into(&separator, &children, &mut plain);
+        let (mut wide, mut exact) = (vec![[0xffu8; 32]; 39], vec![[0xffu8; 28]; 39]);
+        node.hash_vertex_slots_into_keyed(&key, &separator, &slots, &mut wide);
+        node.hash_vertex_slots_into_keyed(&key, &separator, &children, &mut exact);
+        assert_eq!(exact, plain);
+        for (slot, digest) in wide.iter().zip(&plain) {
+            assert_eq!((&slot[..28], &slot[28..]), (&digest[..], &[0u8; 4][..]));
+        }
     }
 
     /// The keyed vertex entry gives the digests of `hash_vertices_into`.
