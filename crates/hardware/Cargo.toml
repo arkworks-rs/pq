@@ -21,8 +21,10 @@ undocumented_unsafe_blocks = "deny"
 # The interface the kernels implement, and the portable key type.
 ark-hashers = { version = "0.1.0", path = "../hashers" }
 # `blake3`: the SIMD kernels of the `blake3` crate, 16 inputs per call.
-# Pinned: the batched entry point `blake3::platform` is public but undocumented.
-blake3 = { version = "=1.8.9", default-features = false, optional = true }
+# The batched entry point `blake3::platform` is public but undocumented, so
+# only the 1.8 releases the CI tests are accepted (`min-blake3` runs the
+# oldest, the lock file holds the newest).
+blake3 = { version = ">=1.8.3, <1.9", default-features = false, optional = true }
 
 [features]
 default = []

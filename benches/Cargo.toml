@@ -44,6 +44,10 @@ name = "zook_shape"
 harness = false
 
 [[bench]]
+name = "your_shape"
+harness = false
+
+[[bench]]
 name = "tables"
 harness = false
 

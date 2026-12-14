@@ -16,48 +16,74 @@ No hasher is on by default. Enable `sha256`, `blake3`, or both. With neither,
 the crate is the hasher-generic core and you supply the hashers.
 
 ```toml
-ark-mc = { version = "0.1", features = ["sha256"] }
+ark-mc = { version = "0.1", features = ["blake3", "hardware", "parallel", "std"] }
 ```
+
+`hardware` hashes in SIMD batches (same digests), `std` detects CPU features
+at run time, `parallel` uses the rayon pool, `rand` adds `commit_hiding`.
+Without `std` the crate is `no_std` with `alloc`.
+
+### A prover's commitment: salted rows, BLAKE3
 
 ```rust
-use ark_mc::hashers::sha256_byte_layout::{Digest, Sha256Config};
+use ark_mc::hashers::blake3_byte_layout::{encoded_len, Blake3BasedConfig, Blake3Leaf, Digest28};
 
-let protocol_id = [1; 32];
-let session_id = [2; 32];
+const ROW: usize = 512;
+const SALT: usize = 16;
+
+let (protocol_id, session_id) = ([1u8; 32], [2u8; 32]);
 let (depth, cap_width) = (10, 1);
-let config = Sha256Config::arity2(
-  &protocol_id,
-  &session_id,
-  depth,
-  cap_width
-);
+let leaf = Blake3Leaf::<ROW, SALT, 28, { encoded_len(ROW + SALT) }>::default();
+let config = Blake3BasedConfig::arity2(&protocol_id, &session_id, depth, cap_width, leaf);
 let tree = config.tree().unwrap();
-let message: Vec<Digest> = (0..700u32).map(|i| [i as u8; 32]).collect();
 
-let committed = tree.commit_direct::<Vec<Digest>>(
-  &message.clone().into()
-).unwrap();
-let opening = tree.open_direct(
-  message.clone(),
-  &committed.trapdoor,
-  &[3, 699]
-).unwrap();
-assert!(
-  tree.verify_direct(&committed.commitment, 700, &[3, 699], &opening)
-);
+let rows: Vec<[u8; ROW]> = (0..1000u32).map(|i| [i as u8; ROW]).collect();
+let salts: Vec<[u8; SALT]> = /* one fresh uniform salt per row */;
+
+let committed = tree.commit_based::<_, Vec<Digest28>>(&rows, &salts).unwrap();
+
+let positions = [3, 512, 999];
+let opened: Vec<[u8; ROW]> = positions.iter().map(|&i| rows[i]).collect();
+let opening = tree.open_based(&opened, &committed.trapdoor, &positions).unwrap();
+
+assert!(tree.verify_based(&committed.commitment, rows.len(), &positions, &opening));
 ```
 
-### Migrating
+### Which call
 
-- `Sha256HidingConfig<L, SYMBOL>` and `Blake3HidingConfig<L, SYMBOL>`, which
-  took any leaf hasher, are now `Sha256BasedConfig` and `Blake3BasedConfig`,
-  with the same parameters and behaviour; their tree types are
-  `Sha256BasedTree` and `Blake3BasedTree`.
-- `Sha256HidingConfig<SYMBOL, ENCODED>` and `Blake3HidingConfig<SYMBOL, ENCODED>`
-  are new. They take no leaf hasher: the leaf is salted, with 32-byte salts.
-- `commit_direct` exists only on trees with a direct leaf layer
-  (`Sha256Config`, `Blake3Config`, `Tree::direct`).
-- `TreeError` has a new variant, `Randomness`.
+Each has a file in [`examples/`](examples) that CI runs.
+
+| You have | Call | Example |
+|---|---|---|
+| All rows in memory | `commit_based`, `open_based`, `verify_based` | [`commit_open_verify.rs`](examples/commit_open_verify.rs) |
+| Rows computed block by block on your own threads | `commit_blocks` | [`streaming_blocks.rs`](examples/streaming_blocks.rs) |
+| A row length known at run time, or your own digest storage | `hash_row_leaves_into_slots`, `hash_vertex_slots_into_keyed` | [`runtime_rows.rs`](examples/runtime_rows.rs) |
+| 32-byte symbols, no salts, SHA-256 (the proved tree) | `commit_direct`, `open_direct`, `verify_direct` | [`sha256_direct.rs`](examples/sha256_direct.rs) |
+
+[AGENTS.md](../../AGENTS.md) has the longer table and the mistakes to avoid.
+Changes are in [CHANGELOG.md](CHANGELOG.md).
+
+### Against the tree you would write yourself
+
+`benches/benches/your_shape.rs` times a twenty-line keyed-BLAKE3 tree (one
+call per leaf and per parent, on the rayon pool) and this library, for the
+shape you give it:
+
+```sh
+cd benches
+ROW=512 SALT=16 LOG=18 cargo bench --features lib-hardware --bench your_shape
+```
+
+Apple M1 Pro, 8 threads, best of 5, 28-byte digests:
+
+| Rows | Twenty-line tree | `ark-mc` |
+|---|---|---|
+| 2^18 of 512 bytes + 16-byte salt | 31.3 ms | 14.2 ms |
+| 2^18 of 512 bytes, no salt | 28.4 ms | 14.1 ms |
+| 2^18 of 500 bytes + 16-byte salt | 32.5 ms | 14.7 ms |
+| 2^20 of 64 bytes + 16-byte salt | 39.8 ms | 18.0 ms |
+| 2^17 of 960 bytes + 32-byte salt | 28.2 ms | 12.7 ms |
+| 2^20 of 32 bytes, no salt | 28.0 ms | 12.9 ms |
 
 ## Benchmarks
 
