@@ -37,6 +37,22 @@ ark-hashers = { version = "0.1.0", path = "../hashers" }
 rand_core = { version = "0.10", default-features = false }
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 
+[[example]]
+name = "commit_open_verify"
+required-features = ["blake3"]
+
+[[example]]
+name = "streaming_blocks"
+required-features = ["blake3"]
+
+[[example]]
+name = "runtime_rows"
+required-features = ["blake3"]
+
+[[example]]
+name = "sha256_direct"
+required-features = ["sha256"]
+
 [[test]]
 name = "vectors"
 required-features = ["sha256", "blake3"]

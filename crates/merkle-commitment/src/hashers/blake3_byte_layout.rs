@@ -35,7 +35,8 @@ use crate::{
     LeafLayerHasher, LeafRangeHasher, MinHashes, Separator,
 };
 use alloc::{vec, vec::Vec};
-use ark_hashers::KeyedBlake3;
+/// A layer's key, as [`layer_key`] derives it.
+pub use ark_hashers::KeyedBlake3;
 
 /// Separator length: 32-byte ids.
 pub const SEPARATOR_LEN: usize = crate::separator_len_bytes(16);
@@ -63,57 +64,102 @@ pub fn layer_key(separator: &Separator<'_, SEPARATOR_LEN>) -> KeyedBlake3 {
     KeyedBlake3::derive(CONTEXT, separator.layer_bytes())
 }
 
+/// The tag as its eight bytes: the index in seven, then the count.
 #[inline]
-fn write_tag(buf: &mut [u8], index: usize, count: usize) {
+fn tag_bytes(index: usize, count: usize) -> [u8; TAG] {
     // Unreachable through a tree: these hashers report `MAX_MESSAGE_LEN` as
     // their limit, every tree constructor enforces it, and every index is
     // below the message length.
     let index = index as u64;
     assert!(index < 1 << 56, "vertex index exceeds 56 bits");
+    (index | (count as u64 & 0xff) << 56).to_le_bytes()
+}
+
+/// Write the tag over the last eight bytes of an encoding.
+#[inline]
+fn write_tag(buf: &mut [u8], index: usize, count: usize) {
     let end = buf.len();
-    buf[end - TAG..end - 1].copy_from_slice(&index.to_le_bytes()[..7]);
-    buf[end - 1] = count as u8;
+    buf[end - TAG..].copy_from_slice(&tag_bytes(index, count));
 }
 
 /// Vertices per task on the thread pool, and half the least layer worth splitting.
 #[cfg(feature = "parallel")]
 const TASK: usize = 512;
 
-/// Hash the encodings `encode(first), encode(first + 1), …` on the calling
-/// thread: the SIMD kernels with `hardware`, the portable code otherwise.
-fn hash_serial<const E: usize, const D: usize>(
+/// Hash encodings `first, first + 1, …` on the calling thread into slots of
+/// `W >= D` bytes: `out[i][..D]` is the digest and `out[i][D..]` is zero (for
+/// `W = D` the slot is the digest). `fill(i, buf)` writes every byte of
+/// encoding `i` to `buf`; `S` encodings are staged at a time.
+///
+/// Each encoding is built where it is hashed. Building it elsewhere and
+/// copying it in makes the copy read bytes that narrower stores have just
+/// written, which the CPU cannot forward: measured at 45% of the time of a
+/// parent layer.
+fn hash_slots<const S: usize, const E: usize, const D: usize, const W: usize>(
     key: &KeyedBlake3,
     first: usize,
-    out: &mut [[u8; D]],
-    encode: &impl Fn(usize) -> [u8; E],
+    out: &mut [[u8; W]],
+    fill: &impl Fn(usize, &mut [u8; E]),
 ) {
+    const {
+        assert!(W >= D, "a slot holds at least the digest");
+    }
     #[cfg(feature = "hardware")]
-    super::staging::hash_staged(
-        &ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key),
-        first,
-        out,
-        encode,
-    );
-    #[cfg(not(feature = "hardware"))]
-    super::staging::hash_staged(key, first, out, encode);
+    let fast = ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key);
+    let mut staging = [[0u8; E]; S];
+    for (batch, outs) in out.chunks_mut(S).enumerate() {
+        let n = outs.len();
+        for (lane, staged) in staging[..n].iter_mut().enumerate() {
+            fill(first + batch * S + lane, staged);
+        }
+        #[cfg(feature = "hardware")]
+        fast.compress_many_into_slots::<E, D, W>(&staging[..n], outs);
+        #[cfg(not(feature = "hardware"))]
+        {
+            use ark_hashers::BatchCompression;
+            let mut digests = [[0u8; D]; S];
+            key.compress_many(&staging[..n], &mut digests[..n]);
+            for (slot, digest) in outs.iter_mut().zip(&digests) {
+                slot[..D].copy_from_slice(digest);
+                slot[D..].fill(0);
+            }
+        }
+    }
 }
 
-#[allow(unused_variables)]
-fn hash_all<const E: usize, const D: usize>(
+/// [`hash_slots`], staging 16 encodings at a time, or 4 for a handful of
+/// outputs (a verifier's layer), which does not pay for clearing more.
+fn hash_serial<const E: usize, const D: usize, const W: usize>(
     key: &KeyedBlake3,
-    out: &mut [[u8; D]],
+    first: usize,
+    out: &mut [[u8; W]],
+    fill: &impl Fn(usize, &mut [u8; E]),
+) {
+    if out.len() <= 4 {
+        hash_slots::<4, E, D, W>(key, first, out, fill);
+    } else {
+        hash_slots::<16, E, D, W>(key, first, out, fill);
+    }
+}
+
+/// Hash encodings `0, 1, …` into `out`, as [`hash_slots`]: on the thread
+/// pool when `parallel` and the layer is worth splitting.
+#[allow(unused_variables)]
+fn hash_all<const E: usize, const D: usize, const W: usize>(
+    key: &KeyedBlake3,
+    out: &mut [[u8; W]],
     parallel: bool,
-    encode: impl Fn(usize) -> [u8; E] + Sync,
+    fill: impl Fn(usize, &mut [u8; E]) + Sync,
 ) {
     #[cfg(feature = "parallel")]
     if parallel && out.len() >= 2 * TASK {
         use rayon::prelude::*;
         out.par_chunks_mut(TASK)
             .enumerate()
-            .for_each(|(task, outs)| hash_serial(key, task * TASK, outs, &encode));
+            .for_each(|(task, outs)| hash_serial::<E, D, W>(key, task * TASK, outs, &fill));
         return;
     }
-    hash_serial(key, 0, out, &encode);
+    hash_serial::<E, D, W>(key, 0, out, &fill);
 }
 
 /// Internal vertices of `ARITY` children with `D`-byte digests;
@@ -132,21 +178,90 @@ impl<const ARITY: usize, const D: usize, const ENCODED: usize> Blake3Node<ARITY,
         out: &mut [[u8; D]],
         parallel: bool,
     ) {
+        self.vertices_keyed(&layer_key(separator), separator, children, out, parallel);
+    }
+
+    /// Vertices from children kept in slots of `W >= D` bytes, into such
+    /// slots (`W = D`: plain digests).
+    fn vertex_slots<const W: usize>(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        children: &[[u8; W]],
+        out: &mut [[u8; W]],
+        parallel: bool,
+    ) {
         const {
-            assert!(ARITY >= 1 && ARITY <= 255);
-            assert!(ENCODED == encoded_len(ARITY * D));
+            assert!(
+                ARITY >= 1 && ARITY <= 255,
+                "the count byte holds at most 255 children"
+            );
+            assert!(
+                ENCODED == encoded_len(ARITY * D),
+                "ENCODED must be encoded_len(ARITY * D)"
+            );
+            assert!(W >= D, "a slot holds at least the digest");
         }
         assert_eq!(out.len(), children.len().div_ceil(ARITY));
-        let key = layer_key(separator);
-        hash_all(&key, out, parallel, |vertex| {
-            let start = vertex * ARITY;
-            let own = &children[start..children.len().min(start + ARITY)];
-            let used = own.len() * D;
-            let mut buf = [0u8; ENCODED];
-            buf[..used].copy_from_slice(own.as_flattened());
-            write_tag(&mut buf, separator.index(vertex), own.len());
-            buf
+        // Every vertex but possibly the last has all `ARITY` children: its
+        // block is built with fixed-size copies.
+        let (groups, rest) = children.as_chunks::<ARITY>();
+        let (whole, last) = out.split_at_mut(groups.len());
+        hash_all::<ENCODED, D, W>(key, whole, parallel, |vertex, buf| {
+            for (place, child) in buf.as_chunks_mut::<D>().0.iter_mut().zip(&groups[vertex]) {
+                place.copy_from_slice(&child[..D]);
+            }
+            buf[ARITY * D..ENCODED - TAG].fill(0);
+            write_tag(buf, separator.index(vertex), ARITY);
         });
+        hash_all::<ENCODED, D, W>(key, last, false, |_, buf| {
+            for (place, child) in buf.as_chunks_mut::<D>().0.iter_mut().zip(rest) {
+                place.copy_from_slice(&child[..D]);
+            }
+            buf[rest.len() * D..ENCODED - TAG].fill(0);
+            write_tag(buf, separator.index(groups.len()), rest.len());
+        });
+    }
+
+    fn vertices_keyed(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        children: &[[u8; D]],
+        out: &mut [[u8; D]],
+        parallel: bool,
+    ) {
+        self.vertex_slots::<D>(key, separator, children, out, parallel);
+    }
+}
+
+impl<const ARITY: usize, const D: usize, const ENCODED: usize> Blake3Node<ARITY, D, ENCODED> {
+    /// As [`InternalRangeHasher::hash_vertices_into`], with the layer's key
+    /// supplied: `key` must be [`layer_key`] of `separator`. A caller that
+    /// hashes a layer in many small runs derives the key once.
+    pub fn hash_vertices_into_keyed(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        children: &[[u8; D]],
+        out: &mut [[u8; D]],
+    ) {
+        self.vertices_keyed(key, separator, children, out, false);
+    }
+
+    /// As [`Self::hash_vertices_into_keyed`], on digests kept in slots of
+    /// `W >= D` bytes, read and written where they are: a child's digest is
+    /// the first `D` bytes of its slot (the rest is not read), and
+    /// `out[v][..D]` is the vertex digest with `out[v][D..]` zero. The
+    /// digests are those of [`InternalRangeHasher::hash_vertices_into`].
+    pub fn hash_vertex_slots_into_keyed<const W: usize>(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        children: &[[u8; W]],
+        out: &mut [[u8; W]],
+    ) {
+        self.vertex_slots::<W>(key, separator, children, out, false);
     }
 }
 
@@ -211,18 +326,106 @@ impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usiz
         out: &mut [[u8; D]],
         parallel: bool,
     ) {
+        self.leaves_keyed(
+            &layer_key(separator),
+            separator,
+            symbols,
+            salts,
+            out,
+            parallel,
+        );
+    }
+
+    fn leaves_keyed(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        salts: &[[u8; SALT]],
+        out: &mut [[u8; D]],
+        parallel: bool,
+    ) {
+        self.staged_leaves::<D>(key, separator, symbols, salts, out, parallel);
+    }
+
+    /// Leaves from their assembled encodings, into slots of `W >= D` bytes.
+    fn staged_leaves<const W: usize>(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        salts: &[[u8; SALT]],
+        out: &mut [[u8; W]],
+        parallel: bool,
+    ) {
         const {
-            assert!(ENCODED == encoded_len(SYMBOL + SALT));
+            assert!(
+                ENCODED == encoded_len(SYMBOL + SALT),
+                "ENCODED must be encoded_len(SYMBOL + SALT)"
+            );
+            assert!(
+                ENCODED <= 1024,
+                "a leaf is one BLAKE3 chunk: SYMBOL + SALT + 8 is at most 1024 bytes; hash a longer row first and commit to its digest"
+            );
+            assert!(W >= D, "a slot holds at least the digest");
         }
         assert!(symbols.len() == out.len() && salts.len() == out.len());
-        let key = layer_key(separator);
-        hash_all(&key, out, parallel, |leaf| {
-            let mut buf = [0u8; ENCODED];
+        hash_all::<ENCODED, D, W>(key, out, parallel, |leaf, buf| {
             buf[..SYMBOL].copy_from_slice(&symbols[leaf]);
             buf[SYMBOL..SYMBOL + SALT].copy_from_slice(&salts[leaf]);
-            write_tag(&mut buf, separator.index(leaf), 1);
-            buf
+            buf[SYMBOL + SALT..ENCODED - TAG].fill(0);
+            write_tag(buf, separator.index(leaf), 1);
         });
+    }
+
+    /// As [`LeafRangeHasher::hash_leaves_into`], with the layer's key
+    /// supplied: `key` must be [`layer_key`] of `separator`. A caller that
+    /// hashes the leaves in many small runs derives the key once.
+    pub fn hash_leaves_into_keyed(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        salts: &[[u8; SALT]],
+        out: &mut [[u8; D]],
+    ) {
+        self.leaves_keyed(key, separator, symbols, salts, out, false);
+    }
+
+    /// As [`Self::hash_leaves_into_keyed`], into slots of `W >= D` bytes:
+    /// `out[i][..D]` is the leaf digest and `out[i][D..]` is zero. The
+    /// digests are those of [`LeafRangeHasher::hash_leaves_into`].
+    ///
+    /// With the `hardware` feature on a CPU with AVX-512, a symbol of whole
+    /// 64-byte blocks whose salt and tag fit one more block is hashed where
+    /// it lies, without being copied into its encoding. That pays when the
+    /// symbols are already in cache, as in a prover that hashes each row
+    /// right after computing it.
+    pub fn hash_leaf_slots_into_keyed<const W: usize>(
+        &self,
+        key: &KeyedBlake3,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        symbols: &[[u8; SYMBOL]],
+        salts: &[[u8; SALT]],
+        out: &mut [[u8; W]],
+    ) {
+        assert!(symbols.len() == out.len() && salts.len() == out.len());
+        #[cfg(feature = "hardware")]
+        if SYMBOL.is_multiple_of(BLOCK)
+            && SYMBOL >= BLOCK
+            && ENCODED == SYMBOL + BLOCK
+            && ark_hardware::ark_hashers::blake3::KeyedBlake3::finishes_rows_wide()
+        {
+            let fast = ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key);
+            fast.compress_rows_with_tail::<SYMBOL, SALT, D, W>(
+                symbols,
+                salts,
+                |leaf| tag_bytes(separator.index(leaf), 1),
+                out,
+            );
+            return;
+        }
+        self.staged_leaves::<W>(key, separator, symbols, salts, out, false);
     }
 }
 
@@ -276,6 +479,144 @@ impl<const SYMBOL: usize, const SALT: usize, const D: usize, const ENCODED: usiz
 pub use super::{Arity, Rows};
 
 /// 28-byte digests: a binary vertex is one compression.
+/// Why rows of a given shape have no leaf encoding, or do not match the
+/// buffers passed with them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowShapeError {
+    /// `row_len + salt_len + 8` exceeds one BLAKE3 chunk (1024 bytes), or
+    /// `row_len` is zero.
+    RowLength { row_len: usize, salt_len: usize },
+    /// `rows` is not `row_len` bytes per output, or `salts` is not
+    /// `salt_len` bytes per output.
+    BufferLength,
+}
+
+impl core::fmt::Display for RowShapeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::RowLength { row_len, salt_len } => write!(
+                f,
+                "a leaf is one BLAKE3 chunk: a row of {row_len} bytes with a salt of {salt_len} needs \
+                 {} bytes and at most 1024 fit (and a row has at least one byte); hash a longer row first \
+                 and commit to its digest",
+                row_len.saturating_add(*salt_len).saturating_add(TAG)
+            ),
+            Self::BufferLength => f.write_str(
+                "`rows` must hold `row_len` bytes and `salts` `salt_len` bytes for each output slot",
+            ),
+        }
+    }
+}
+
+impl core::error::Error for RowShapeError {}
+
+/// Leaves of rows whose length is known only at run time, into slots of
+/// `W >= D` bytes: row `i` is `rows[i * row_len..][..row_len]`, its salt is
+/// `salts[i * salt_len..][..salt_len]` (`salt_len = 0`: unsalted), and
+/// `out[i][..D]` is the leaf digest with `out[i][D..]` zero.
+///
+/// The digests are those of [`Blake3Leaf`]`<row_len, salt_len, D, _>` under
+/// the same separator, so a tree built from them opens and verifies with
+/// that leaf type. `key` must be [`layer_key`] of `separator`. Runs on the
+/// calling thread; call it per block from your own threads.
+///
+/// This is the entry for a prover whose row width is a parameter: it selects
+/// the route [`Blake3Leaf::hash_leaf_slots_into_keyed`] would take (rows of
+/// whole 64-byte blocks with a salt of 0, 16 or 32 bytes are hashed where
+/// they lie on AVX-512 with the `hardware` feature).
+pub fn hash_row_leaves_into_slots<const D: usize, const W: usize>(
+    key: &KeyedBlake3,
+    separator: &Separator<'_, SEPARATOR_LEN>,
+    rows: &[u8],
+    row_len: usize,
+    salts: &[u8],
+    salt_len: usize,
+    out: &mut [[u8; W]],
+) -> Result<(), RowShapeError> {
+    const {
+        assert!(
+            D >= 1 && D <= 32 && W >= D,
+            "a slot holds at least the digest"
+        );
+    }
+    let payload = row_len.saturating_add(salt_len);
+    if row_len == 0 || payload > 1024 - TAG {
+        return Err(RowShapeError::RowLength { row_len, salt_len });
+    }
+    if rows.len() != row_len * out.len() || salts.len() != salt_len * out.len() {
+        return Err(RowShapeError::BufferLength);
+    }
+    let encoded = encoded_len(payload);
+    #[cfg(feature = "hardware")]
+    if row_len.is_multiple_of(BLOCK)
+        && encoded == row_len + BLOCK
+        && ark_hardware::ark_hashers::blake3::KeyedBlake3::finishes_rows_wide()
+    {
+        // One instance per row length in blocks and per common salt length.
+        macro_rules! in_place {
+            ($($blocks:literal)*) => {
+                match (row_len / BLOCK, salt_len) {
+                    $(
+                        ($blocks, 0) => return Ok(rows_in_place::<{ $blocks * BLOCK }, 0, D, W>(key, separator, rows, salts, out)),
+                        ($blocks, 16) => return Ok(rows_in_place::<{ $blocks * BLOCK }, 16, D, W>(key, separator, rows, salts, out)),
+                        ($blocks, 32) => return Ok(rows_in_place::<{ $blocks * BLOCK }, 32, D, W>(key, separator, rows, salts, out)),
+                    )*
+                    _ => {}
+                }
+            };
+        }
+        in_place!(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15);
+    }
+    // One instance per encoded length in blocks.
+    macro_rules! staged {
+        ($($blocks:literal)*) => {
+            match encoded / BLOCK {
+                $(
+                    $blocks => hash_all::<{ $blocks * BLOCK }, D, W>(key, out, false, |leaf, buf| {
+                        buf[..row_len].copy_from_slice(&rows[leaf * row_len..][..row_len]);
+                        buf[row_len..payload].copy_from_slice(&salts[leaf * salt_len..][..salt_len]);
+                        buf[payload..$blocks * BLOCK - TAG].fill(0);
+                        write_tag(buf, separator.index(leaf), 1);
+                    }),
+                )*
+                _ => return Err(RowShapeError::RowLength { row_len, salt_len }),
+            }
+        };
+    }
+    staged!(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16);
+    Ok(())
+}
+
+/// Rows of `S` bytes with salts of `H`, as byte slices, hashed where they lie.
+#[cfg(feature = "hardware")]
+fn rows_in_place<const S: usize, const H: usize, const D: usize, const W: usize>(
+    key: &KeyedBlake3,
+    separator: &Separator<'_, SEPARATOR_LEN>,
+    rows: &[u8],
+    salts: &[u8],
+    out: &mut [[u8; W]],
+) {
+    let fast = ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key);
+    // `as_chunks` refuses a chunk length of zero: unsalted rows get a
+    // slice of empty salts, which allocates nothing.
+    let none = if H == 0 {
+        vec![[0u8; H]; out.len()]
+    } else {
+        Vec::new()
+    };
+    let heads = if H == 0 {
+        &none[..]
+    } else {
+        salts.as_chunks::<H>().0
+    };
+    fast.compress_rows_with_tail::<S, H, D, W>(
+        rows.as_chunks::<S>().0,
+        heads,
+        |leaf| tag_bytes(separator.index(leaf), 1),
+        out,
+    );
+}
+
 pub type Digest28 = [u8; 28];
 pub type Binary28 = Blake3Node<2, 28, 64>;
 pub type Quaternary28 = Blake3Node<4, 28, 128>;
@@ -497,6 +838,234 @@ where
 /// Salt length of the hiding configuration, in bytes.
 pub const HIDING_SALT_LEN: usize = 32;
 
+/// What a [`Blake3BasedTree`] with `SALT`-byte salts commits to: the cap and
+/// the trapdoor.
+pub type Blake3BasedOutput<const SALT: usize> =
+    crate::CommitOutput<Vec<Digest28>, [u8; SALT], collection28::Layer>;
+
+/// Why [`Blake3BasedTree::commit_blocks`] could not commit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockCommitError {
+    /// The block length is not a power of two that divides the message
+    /// length, or the levels a block spans are not all binary.
+    BlockLength,
+    /// A block was dropped without being hashed.
+    BlockNotHashed { block: usize },
+    /// A block was given a number of symbols other than its length.
+    SymbolCount { block: usize },
+    /// The tree refused the message length, the salts or the layers.
+    Tree(TreeError),
+}
+
+impl core::fmt::Display for BlockCommitError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::BlockLength => f.write_str(
+                "the block length must be a power of two that divides the message length, and the tree \
+                 must be binary over the levels one block spans",
+            ),
+            Self::BlockNotHashed { block } => {
+                write!(f, "block {block} was not hashed: call `LeafBlock::hash` on every block")
+            }
+            Self::SymbolCount { block } => {
+                write!(f, "block {block} was given a number of symbols other than `LeafBlock::len`")
+            }
+            Self::Tree(error) => write!(f, "the tree refused the commitment: {error:?}"),
+        }
+    }
+}
+
+impl core::error::Error for BlockCommitError {}
+
+/// One block of consecutive leaves of a [`Blake3BasedTree::commit_blocks`]
+/// run. It owns the places its digests go, so blocks can be hashed from
+/// different threads, in any order.
+pub struct LeafBlock<'a, const SYMBOL: usize, const SALT: usize, const ENCODED: usize> {
+    index: usize,
+    first: usize,
+    /// The separator and key of the leaf layer, then of each level above it
+    /// that a block spans.
+    layers: &'a [(Separator<'static, SEPARATOR_LEN>, KeyedBlake3)],
+    salts: &'a [[u8; SALT]],
+    leaves: &'a mut [Digest28],
+    /// This block's vertices of each spanned level, the lowest first.
+    lower: Vec<&'a mut [Digest28]>,
+    state: &'a mut Result<(), BlockCommitError>,
+}
+
+/// The position only: the layer keys are not printed.
+impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize> core::fmt::Debug
+    for LeafBlock<'_, SYMBOL, SALT, ENCODED>
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "LeafBlock {{ index: {}, range: {:?} }}",
+            self.index,
+            self.range()
+        )
+    }
+}
+
+impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
+    LeafBlock<'_, SYMBOL, SALT, ENCODED>
+{
+    /// The position of this block: it holds leaves [`Self::range`].
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    /// The number of leaves in this block.
+    pub fn len(&self) -> usize {
+        self.leaves.len()
+    }
+
+    /// Never: a block has at least one leaf.
+    pub fn is_empty(&self) -> bool {
+        self.leaves.is_empty()
+    }
+
+    /// The indices of this block's leaves in the message.
+    pub fn range(&self) -> core::ops::Range<usize> {
+        self.first..self.first + self.leaves.len()
+    }
+
+    /// Hash this block: its leaves from `symbols` (the symbols at
+    /// [`Self::range`], with the salts given to `commit_blocks`), then every
+    /// tree level inside the block while those digests are in cache. On the
+    /// calling thread. A wrong number of symbols is reported by
+    /// `commit_blocks`.
+    pub fn hash(&mut self, symbols: &[[u8; SYMBOL]]) {
+        if symbols.len() != self.leaves.len() {
+            *self.state = Err(BlockCommitError::SymbolCount { block: self.index });
+            return;
+        }
+        let (separator, key) = &self.layers[0];
+        Blake3Leaf::<SYMBOL, SALT, 28, ENCODED> { serial: true }.hash_leaf_slots_into_keyed(
+            key,
+            &separator.starting_at(self.first),
+            symbols,
+            self.salts,
+            self.leaves,
+        );
+        let node = Binary28 { serial: true };
+        let mut below: &[Digest28] = self.leaves;
+        for (t, (here, (separator, key))) in
+            self.lower.iter_mut().zip(&self.layers[1..]).enumerate()
+        {
+            let first = self.first >> (t + 1);
+            node.hash_vertices_into_keyed(key, &separator.starting_at(first), below, here);
+            below = here;
+        }
+        *self.state = Ok(());
+    }
+}
+
+impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
+    Blake3BasedTree<'_, Blake3Leaf<SYMBOL, SALT, 28, ENCODED>, SYMBOL>
+{
+    /// Commit to a message that is produced block by block, hashing each
+    /// block's leaves and the tree levels inside it as soon as its symbols
+    /// exist, while they are in cache. The message is never held whole by
+    /// the library and nothing is copied.
+    ///
+    /// `run` receives the blocks, `message_len / block_len` of them in
+    /// order, and must call [`LeafBlock::hash`] on each, from any threads:
+    ///
+    /// ```
+    /// # use ark_mc::hashers::blake3_byte_layout::{Blake3BasedConfig, Blake3Leaf};
+    /// let leaf = Blake3Leaf::<64, 16, 28, 128>::default();
+    /// let config = Blake3BasedConfig::arity2(&[1; 32], &[2; 32], 10, 1, leaf);
+    /// let tree = config.tree().unwrap();
+    /// let salts = vec![[7u8; 16]; 1024];
+    /// let (committed, ()) = tree
+    ///     .commit_blocks(1024, 256, salts, |blocks| {
+    ///         for mut block in blocks {
+    ///             // Compute this block's rows here; they are hashed at once.
+    ///             let rows: Vec<[u8; 64]> = block.range().map(|i| [i as u8; 64]).collect();
+    ///             block.hash(&rows);
+    ///         }
+    ///     })
+    ///     .unwrap();
+    /// assert_eq!(committed.commitment.len(), 1);
+    /// ```
+    ///
+    /// The output is that of `commit_based` on the whole message with the
+    /// same salts, so it opens and verifies as usual. `block_len` is a power
+    /// of two that divides `message_len`; a block of a few thousand leaves
+    /// (its digests fit the L2 cache) is a good choice. The value `run`
+    /// returns is passed through.
+    pub fn commit_blocks<R>(
+        &self,
+        message_len: usize,
+        block_len: usize,
+        salts: Vec<[u8; SALT]>,
+        run: impl FnOnce(Vec<LeafBlock<'_, SYMBOL, SALT, ENCODED>>) -> R,
+    ) -> Result<(Blake3BasedOutput<SALT>, R), BlockCommitError> {
+        if salts.len() != message_len {
+            return Err(BlockCommitError::Tree(TreeError::LengthMismatch));
+        }
+        if !self.is_valid_placement(message_len) {
+            return Err(BlockCommitError::Tree(TreeError::InvalidPlacement));
+        }
+        let depth = self.depth();
+        let spanned = block_len.trailing_zeros() as usize;
+        if !block_len.is_power_of_two()
+            || !message_len.is_multiple_of(block_len)
+            || spanned > depth
+            || (0..spanned).any(|t| self.arity(depth - 1 - t) != 2)
+        {
+            return Err(BlockCommitError::BlockLength);
+        }
+        let layers: Vec<_> = (0..=spanned)
+            .map(|t| {
+                let separator = self.level_separator(message_len, depth - t);
+                let key = layer_key(&separator);
+                (separator, key)
+            })
+            .collect();
+        let count = message_len / block_len;
+        let mut leaves = vec![[0u8; 28]; message_len];
+        let mut lower: Vec<Vec<Digest28>> = (1..=spanned)
+            .map(|t| vec![[0u8; 28]; message_len >> t])
+            .collect();
+        let mut states = vec![Ok(()); count];
+        for (block, state) in states.iter_mut().enumerate() {
+            *state = Err(BlockCommitError::BlockNotHashed { block });
+        }
+        let returned = {
+            let mut pieces: Vec<_> = lower
+                .iter_mut()
+                .enumerate()
+                .map(|(t, level)| level.chunks_mut(block_len >> (t + 1)))
+                .collect();
+            let blocks = leaves
+                .chunks_mut(block_len)
+                .zip(salts.chunks(block_len))
+                .zip(states.iter_mut())
+                .enumerate()
+                .map(|(index, ((leaves, salts), state))| LeafBlock {
+                    index,
+                    first: index * block_len,
+                    layers: &layers,
+                    salts,
+                    leaves,
+                    lower: pieces.iter_mut().filter_map(Iterator::next).collect(),
+                    state,
+                })
+                .collect();
+            run(blocks)
+        };
+        if let Some(error) = states.into_iter().find_map(Result::err) {
+            return Err(error);
+        }
+        let lower = lower.into_iter().map(Into::into).collect();
+        self.commit_leaf_digests_above(leaves.into(), lower, salts)
+            .map(|committed| (committed, returned))
+            .map_err(BlockCommitError::Tree)
+    }
+}
+
 /// The leaf hasher of [`Blake3HidingConfig`]:
 /// `ENCODED = encoded_len(SYMBOL + 32)`.
 pub type Blake3HidingLeaf<const SYMBOL: usize, const ENCODED: usize> =
@@ -714,6 +1283,268 @@ mod tests {
             );
         }
         assert_eq!(streamed, all);
+    }
+
+    /// The keyed leaf entry, in runs at their offsets, gives the digests of
+    /// `hash_layer`.
+    #[test]
+    fn keyed_leaves_match() {
+        let separator = separator(64, 6);
+        let (symbols, salts) = data(37);
+        let leaf = Blake3Leaf::<48, 8, 28, 64>::default();
+        let all = leaf.hash_layer(&separator, &symbols, &salts);
+        let key = layer_key(&separator);
+        let mut streamed = vec![[0u8; 28]; 37];
+        for (block, out) in streamed.chunks_mut(5).enumerate() {
+            let first = 5 * block;
+            leaf.hash_leaves_into_keyed(
+                &key,
+                &separator.starting_at(first),
+                &symbols[first..first + out.len()],
+                &salts[first..first + out.len()],
+                out,
+            );
+        }
+        assert_eq!(streamed, all);
+    }
+
+    /// The slot entries give the digests of the plain ones, in the first
+    /// `D` bytes of each slot, and clear the rest.
+    #[test]
+    fn slot_entries_match() {
+        fn leaves<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>() {
+            let separator = separator(64, 6);
+            let symbols: Vec<[u8; SYMBOL]> = (0..37usize)
+                .map(|i| core::array::from_fn(|b| (i * 31 + b * 7) as u8))
+                .collect();
+            let salts: Vec<[u8; SALT]> = (0..37usize).map(|i| [!(i as u8); SALT]).collect();
+            let leaf = Blake3Leaf::<SYMBOL, SALT, 28, ENCODED>::default();
+            let all = leaf.hash_layer(&separator, &symbols, &salts);
+            let key = layer_key(&separator);
+            // Runs of 21 (a full SIMD batch and a rest) and of 3.
+            for run in [21, 3] {
+                let (mut wide, mut exact) = (vec![[0xffu8; 32]; 37], vec![[0xffu8; 28]; 37]);
+                for first in (0..37).step_by(run) {
+                    let end = 37.min(first + run);
+                    let separator = separator.starting_at(first);
+                    let (symbols, salts) = (&symbols[first..end], &salts[first..end]);
+                    leaf.hash_leaf_slots_into_keyed(
+                        &key,
+                        &separator,
+                        symbols,
+                        salts,
+                        &mut wide[first..end],
+                    );
+                    leaf.hash_leaf_slots_into_keyed(
+                        &key,
+                        &separator,
+                        symbols,
+                        salts,
+                        &mut exact[first..end],
+                    );
+                }
+                assert_eq!(exact, all);
+                for (slot, digest) in wide.iter().zip(&all) {
+                    assert_eq!((&slot[..28], &slot[28..]), (&digest[..], &[0u8; 4][..]));
+                }
+            }
+        }
+        leaves::<48, 8, 64>();
+        leaves::<64, 0, 128>();
+        leaves::<512, 16, 576>();
+        leaves::<512, 56, 576>();
+        leaves::<960, 16, 1024>();
+        leaves::<512, 57, 640>();
+
+        let separator = separator(77, 3);
+        let children: Vec<[u8; 28]> = (0..77u8).map(|i| [i.wrapping_mul(37); 28]).collect();
+        // Slot bytes past the digest are not hashed.
+        let slots: Vec<[u8; 32]> = children
+            .iter()
+            .map(|c| core::array::from_fn(|b| if b < 28 { c[b] } else { 0xee }))
+            .collect();
+        let node = Binary28::default();
+        let key = layer_key(&separator);
+        let mut plain = vec![[0u8; 28]; 39];
+        node.hash_vertices_into(&separator, &children, &mut plain);
+        let (mut wide, mut exact) = (vec![[0xffu8; 32]; 39], vec![[0xffu8; 28]; 39]);
+        node.hash_vertex_slots_into_keyed(&key, &separator, &slots, &mut wide);
+        node.hash_vertex_slots_into_keyed(&key, &separator, &children, &mut exact);
+        assert_eq!(exact, plain);
+        for (slot, digest) in wide.iter().zip(&plain) {
+            assert_eq!((&slot[..28], &slot[28..]), (&digest[..], &[0u8; 4][..]));
+        }
+    }
+
+    /// Rows given as bytes with a run-time length hash to the digests of
+    /// the leaf type of that length, for aligned and unaligned rows, salted
+    /// and unsalted, and odd shapes are refused with an error.
+    #[test]
+    fn row_leaves_match_the_typed_leaf() {
+        fn check<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>() {
+            let separator = separator(64, 6);
+            let symbols: Vec<[u8; SYMBOL]> = (0..37usize)
+                .map(|i| core::array::from_fn(|b| (i * 31 + b * 7) as u8))
+                .collect();
+            let salts: Vec<[u8; SALT]> = (0..37usize).map(|i| [!(i as u8); SALT]).collect();
+            let typed = Blake3Leaf::<SYMBOL, SALT, 28, ENCODED>::default()
+                .hash_layer(&separator, &symbols, &salts);
+            let key = layer_key(&separator);
+            for run in [37, 21, 3] {
+                let mut slots = vec![[0xffu8; 32]; 37];
+                for first in (0..37).step_by(run) {
+                    let end = 37.min(first + run);
+                    hash_row_leaves_into_slots::<28, 32>(
+                        &key,
+                        &separator.starting_at(first),
+                        symbols[first..end].as_flattened(),
+                        SYMBOL,
+                        salts[first..end].as_flattened(),
+                        SALT,
+                        &mut slots[first..end],
+                    )
+                    .unwrap();
+                }
+                for (slot, digest) in slots.iter().zip(&typed) {
+                    assert_eq!((&slot[..28], &slot[28..]), (&digest[..], &[0u8; 4][..]));
+                }
+            }
+        }
+        check::<48, 8, 64>();
+        check::<64, 0, 128>();
+        check::<512, 0, 576>();
+        check::<512, 16, 576>();
+        check::<512, 32, 576>();
+        check::<512, 24, 576>();
+        check::<960, 16, 1024>();
+        check::<500, 16, 576>();
+        check::<1000, 16, 1024>();
+
+        let separator = separator(64, 6);
+        let key = layer_key(&separator);
+        let mut out = [[0u8; 32]; 2];
+        let hash = |rows: &[u8], row_len, salts: &[u8], salt_len, out: &mut [[u8; 32]]| {
+            hash_row_leaves_into_slots::<28, 32>(
+                &key, &separator, rows, row_len, salts, salt_len, out,
+            )
+        };
+        assert_eq!(
+            hash(&[0; 2034], 1017, &[], 0, &mut out),
+            Err(RowShapeError::RowLength {
+                row_len: 1017,
+                salt_len: 0
+            })
+        );
+        assert_eq!(
+            hash(&[], 0, &[], 0, &mut out),
+            Err(RowShapeError::RowLength {
+                row_len: 0,
+                salt_len: 0
+            })
+        );
+        assert_eq!(
+            hash(&[0; 127], 64, &[], 0, &mut out),
+            Err(RowShapeError::BufferLength)
+        );
+        assert_eq!(
+            hash(&[0; 128], 64, &[0; 3], 2, &mut out),
+            Err(RowShapeError::BufferLength)
+        );
+        assert_eq!(hash(&[0; 2032], 1016, &[], 0, &mut out), Ok(()));
+    }
+
+    /// `commit_blocks` gives the commitment and trapdoor of `commit_based`,
+    /// whatever the block length and the order of the blocks, and reports a
+    /// block that was skipped or misused.
+    #[test]
+    fn commit_blocks_equals_commit_based() {
+        let leaf = Blake3Leaf::<64, 16, 28, 128>::default();
+        let symbols: Vec<[u8; 64]> = (0..768usize)
+            .map(|i| core::array::from_fn(|b| (i * 13 + b) as u8))
+            .collect();
+        let salts: Vec<[u8; 16]> = (0..768usize).map(|i| [(i % 251) as u8; 16]).collect();
+        // 768 = 3 * 2^8 leaves under a cap of 3.
+        let config = Blake3BasedConfig::arity2(&[1; 32], &[2; 32], 8, 3, leaf);
+        let tree = config.tree().unwrap();
+        let whole = tree
+            .commit_based::<_, Vec<Digest28>>(&symbols, &salts)
+            .unwrap();
+        for block_len in [1, 2, 64, 256] {
+            let (blocks, count) = tree
+                .commit_blocks(768, block_len, salts.clone(), |blocks| {
+                    let count = blocks.len();
+                    // Last block first.
+                    for mut block in blocks.into_iter().rev() {
+                        assert_eq!(block.range().start, block.index() * block_len);
+                        assert_eq!(block.len(), block_len);
+                        block.hash(&symbols[block.range()]);
+                    }
+                    count
+                })
+                .unwrap();
+            assert_eq!(count, 768 / block_len);
+            assert_eq!(blocks.commitment, whole.commitment);
+            assert_eq!(blocks.trapdoor.salts, whole.trapdoor.salts);
+            let layers = |t: &crate::Trapdoor<_, collection28::Layer>| -> Vec<Vec<Digest28>> {
+                t.layers.iter().cloned().map(Into::into).collect()
+            };
+            assert_eq!(layers(&blocks.trapdoor), layers(&whole.trapdoor));
+            let opening = tree
+                .open_based(&[symbols[5], symbols[700]], &blocks.trapdoor, &[5, 700])
+                .unwrap();
+            assert!(tree.verify_based(&whole.commitment, 768, &[5, 700], &opening));
+        }
+        let commit = |block_len, salts: Vec<[u8; 16]>, skip: usize, short: usize| {
+            tree.commit_blocks(768, block_len, salts, |blocks| {
+                for mut block in blocks {
+                    if block.index() == short {
+                        block.hash(&symbols[..1]);
+                    } else if block.index() != skip {
+                        block.hash(&symbols[block.range()]);
+                    }
+                }
+            })
+            .map(|_| ())
+        };
+        assert_eq!(
+            commit(64, salts.clone(), 3, usize::MAX),
+            Err(BlockCommitError::BlockNotHashed { block: 3 })
+        );
+        assert_eq!(
+            commit(64, salts.clone(), usize::MAX, 2),
+            Err(BlockCommitError::SymbolCount { block: 2 })
+        );
+        assert_eq!(
+            commit(48, salts.clone(), usize::MAX, usize::MAX),
+            Err(BlockCommitError::BlockLength)
+        );
+        assert_eq!(
+            commit(512, salts.clone(), usize::MAX, usize::MAX),
+            Err(BlockCommitError::BlockLength)
+        );
+        assert_eq!(
+            commit(64, salts[..700].to_vec(), usize::MAX, usize::MAX),
+            Err(BlockCommitError::Tree(TreeError::LengthMismatch))
+        );
+        // An octal tree has no binary levels for a block to span.
+        let octal = Blake3BasedConfig::arity8(&[1; 32], &[2; 32], 3, 1, leaf);
+        let result = octal
+            .tree()
+            .unwrap()
+            .commit_blocks(512, 64, salts[..512].to_vec(), |_| ());
+        assert_eq!(result.map(|_| ()), Err(BlockCommitError::BlockLength));
+    }
+
+    /// The keyed vertex entry gives the digests of `hash_vertices_into`.
+    #[test]
+    fn keyed_vertices_match() {
+        let separator = separator(77, 3);
+        let children: Vec<[u8; 28]> = (0..38u8).map(|i| [i; 28]).collect();
+        let node = Binary28::default();
+        let (mut plain, mut keyed) = (vec![[0u8; 28]; 19], vec![[0u8; 28]; 19]);
+        node.hash_vertices_into(&separator, &children, &mut plain);
+        node.hash_vertices_into_keyed(&layer_key(&separator), &separator, &children, &mut keyed);
+        assert_eq!(plain, keyed);
     }
 
     fn data(len: usize) -> (Vec<[u8; 48]>, Vec<[u8; 8]>) {

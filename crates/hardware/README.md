@@ -38,6 +38,15 @@ src/ark_hashers/blake3.rs   KeyedBlake3          the `blake3` crate's SIMD kerne
 Both implement `ark_hashers::BatchCompression`, so a caller written against
 the trait takes either tier.
 
+`KeyedBlake3` has two more entries, for a caller that keeps its digests in
+slots wider than the digest. `compress_many_into_slots` writes each digest
+into its slot. `compress_rows_with_tail` hashes rows of whole blocks where
+they lie and finishes each with a last block made of a per-row head and tag;
+on x86-64 with AVX-512 the last blocks are compressed 16 at a time by an
+intrinsics routine in this file (`x86::finish16`), otherwise one at a time by
+the `blake3` crate. The test `rows_with_tail_equal_the_joined_input` compares
+both with `compress_many` on the assembled inputs.
+
 ## No fallbacks
 
 This crate has no portable code of its own. `Sha256SharedPrefix::new` returns

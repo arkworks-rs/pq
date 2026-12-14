@@ -4,7 +4,7 @@
 //! Prints wall-clock milliseconds, best and median of `TRIALS` (default 3)
 //! after `WARM` (default 2) warm-ups, at the thread count of the rayon pool.
 
-use ark_mc::hashers::blake3_byte_layout::{Arity, Blake3BasedConfig, Blake3Leaf, Digest28};
+use ark_mc::hashers::blake3_byte_layout::{layer_key, Arity, Blake3BasedConfig, Blake3Leaf, Digest28};
 use ark_mc::InternalRangeHasher;
 use rayon::prelude::*;
 use std::time::Instant;
@@ -117,6 +117,29 @@ fn main() {
         );
     }
 
+    // The same through `commit_blocks`, which owns the buffers and the levels.
+    {
+        let (warm, trials) = (env("WARM", 2), env("TRIALS", 3));
+        let mut ms = Vec::new();
+        let mut cap = Vec::new();
+        for i in 0..warm + trials {
+            let s = salts.clone();
+            let t = Instant::now();
+            let (c, ()) = tree
+                .commit_blocks(n, BLOCK, s, |blocks| {
+                    blocks.into_par_iter().for_each(|mut block| block.hash(&rows[block.range()]));
+                })
+                .unwrap();
+            if i >= warm {
+                ms.push(t.elapsed().as_secs_f64() * 1e3);
+            }
+            cap = c.commitment;
+        }
+        ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        println!("{:<44} best {:8.3} ms   median {:8.3} ms", "commit_blocks (leaves + 12 levels per block)", ms[0], ms[ms.len() / 2]);
+        std::hint::black_box(cap);
+    }
+
     // Streaming leaf entry: one call per block, blocks spread over the pool.
     let mut leaves = vec![[0u8; 28]; n];
     time("leaf hashing, streamed per 4096-leaf block", || {
@@ -126,6 +149,39 @@ fn main() {
             tree.hash_leaves_into(n, first, &rows[first..end], &salts[first..end], out).unwrap();
         });
     });
+
+    // The slot entries, for a caller that keeps 28-byte digests in 32-byte
+    // slots: leaves, then the layer above them, one call per block, against
+    // the range entry on the same layer.
+    {
+        let level = tree.level_separator(n, log);
+        let key = layer_key(&level);
+        let mut slots = vec![[0u8; 32]; n];
+        time("leaf hashing, slot entry per block", || {
+            slots.par_chunks_mut(BLOCK).enumerate().for_each(|(b, out)| {
+                let first = b * BLOCK;
+                let end = first + out.len();
+                leaf.hash_leaf_slots_into_keyed(&key, &level.starting_at(first), &rows[first..end], &salts[first..end], out);
+            });
+        });
+        assert!(slots.iter().zip(&leaves).all(|(slot, digest)| slot[..28] == digest[..] && slot[28..] == [0; 4]));
+
+        let above = tree.level_separator(n, log - 1);
+        let key = layer_key(&above);
+        let mut plain = vec![[0u8; 28]; n / 2];
+        time("first parent layer, range entry per block", || {
+            plain.par_chunks_mut(BLOCK / 2).zip(leaves.par_chunks(BLOCK)).enumerate().for_each(|(b, (out, below))| {
+                config.binary().hash_vertices_into(&above.starting_at(b * BLOCK / 2), below, out);
+            });
+        });
+        let mut wide = vec![[0u8; 32]; n / 2];
+        time("first parent layer, slot entry per block", || {
+            wide.par_chunks_mut(BLOCK / 2).zip(slots.par_chunks(BLOCK)).enumerate().for_each(|(b, (out, below))| {
+                config.binary().hash_vertex_slots_into_keyed(&key, &above.starting_at(b * BLOCK / 2), below, out);
+            });
+        });
+        assert!(wide.iter().zip(&plain).all(|(slot, digest)| slot[..28] == digest[..]));
+    }
 
     // Parents: commit from the leaf digests (ownership passes in; nothing is copied).
     let committed = time("parents: commit_leaf_digests", || {
