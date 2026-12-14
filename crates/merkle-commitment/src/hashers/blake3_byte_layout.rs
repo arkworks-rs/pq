@@ -533,6 +533,22 @@ pub fn hash_row_leaves_into_slots<const D: usize, const W: usize>(
     salt_len: usize,
     out: &mut [[u8; W]],
 ) -> Result<(), RowShapeError> {
+    row_leaves::<D, W>(key, separator, rows, row_len, salts, salt_len, out, false)
+}
+
+/// [`hash_row_leaves_into_slots`], on the thread pool when `parallel` (with
+/// the `parallel` feature) and the layer is worth splitting.
+#[allow(clippy::too_many_arguments)]
+fn row_leaves<const D: usize, const W: usize>(
+    key: &KeyedBlake3,
+    separator: &Separator<'_, SEPARATOR_LEN>,
+    rows: &[u8],
+    row_len: usize,
+    salts: &[u8],
+    salt_len: usize,
+    out: &mut [[u8; W]],
+    parallel: bool,
+) -> Result<(), RowShapeError> {
     const {
         assert!(
             D >= 1 && D <= 32 && W >= D,
@@ -557,9 +573,9 @@ pub fn hash_row_leaves_into_slots<const D: usize, const W: usize>(
             ($($blocks:literal)*) => {
                 match (row_len / BLOCK, salt_len) {
                     $(
-                        ($blocks, 0) => return Ok(rows_in_place::<{ $blocks * BLOCK }, 0, D, W>(key, separator, rows, salts, out)),
-                        ($blocks, 16) => return Ok(rows_in_place::<{ $blocks * BLOCK }, 16, D, W>(key, separator, rows, salts, out)),
-                        ($blocks, 32) => return Ok(rows_in_place::<{ $blocks * BLOCK }, 32, D, W>(key, separator, rows, salts, out)),
+                        ($blocks, 0) => return Ok(rows_in_place::<{ $blocks * BLOCK }, 0, D, W>(key, separator, rows, salts, out, parallel)),
+                        ($blocks, 16) => return Ok(rows_in_place::<{ $blocks * BLOCK }, 16, D, W>(key, separator, rows, salts, out, parallel)),
+                        ($blocks, 32) => return Ok(rows_in_place::<{ $blocks * BLOCK }, 32, D, W>(key, separator, rows, salts, out, parallel)),
                     )*
                     _ => {}
                 }
@@ -572,7 +588,7 @@ pub fn hash_row_leaves_into_slots<const D: usize, const W: usize>(
         ($($blocks:literal)*) => {
             match encoded / BLOCK {
                 $(
-                    $blocks => hash_all::<{ $blocks * BLOCK }, D, W>(key, out, false, |leaf, buf| {
+                    $blocks => hash_all::<{ $blocks * BLOCK }, D, W>(key, out, parallel, |leaf, buf| {
                         buf[..row_len].copy_from_slice(&rows[leaf * row_len..][..row_len]);
                         buf[row_len..payload].copy_from_slice(&salts[leaf * salt_len..][..salt_len]);
                         buf[payload..$blocks * BLOCK - TAG].fill(0);
@@ -595,6 +611,40 @@ fn rows_in_place<const S: usize, const H: usize, const D: usize, const W: usize>
     rows: &[u8],
     salts: &[u8],
     out: &mut [[u8; W]],
+    parallel: bool,
+) {
+    #[cfg(feature = "parallel")]
+    if parallel && out.len() >= 2 * TASK {
+        use rayon::prelude::*;
+        out.par_chunks_mut(TASK)
+            .enumerate()
+            .for_each(|(task, outs)| {
+                let first = task * TASK;
+                rows_in_place_from::<S, H, D, W>(
+                    key,
+                    separator,
+                    first,
+                    &rows[first * S..][..outs.len() * S],
+                    &salts[first * H..][..outs.len() * H],
+                    outs,
+                );
+            });
+        return;
+    }
+    let _ = parallel;
+    rows_in_place_from::<S, H, D, W>(key, separator, 0, rows, salts, out);
+}
+
+/// [`rows_in_place`] on the calling thread, for the rows at positions
+/// `first, first + 1, …` of the separator.
+#[cfg(feature = "hardware")]
+fn rows_in_place_from<const S: usize, const H: usize, const D: usize, const W: usize>(
+    key: &KeyedBlake3,
+    separator: &Separator<'_, SEPARATOR_LEN>,
+    first: usize,
+    rows: &[u8],
+    salts: &[u8],
+    out: &mut [[u8; W]],
 ) {
     let fast = ark_hardware::ark_hashers::blake3::KeyedBlake3::new(key);
     // `as_chunks` refuses a chunk length of zero: unsalted rows get a
@@ -612,7 +662,7 @@ fn rows_in_place<const S: usize, const H: usize, const D: usize, const W: usize>
     fast.compress_rows_with_tail::<S, H, D, W>(
         rows.as_chunks::<S>().0,
         heads,
-        |leaf| tag_bytes(separator.index(leaf), 1),
+        |leaf| tag_bytes(separator.index(first + leaf), 1),
         out,
     );
 }
@@ -853,6 +903,8 @@ pub enum BlockCommitError {
     BlockNotHashed { block: usize },
     /// A block was given a number of symbols other than its length.
     SymbolCount { block: usize },
+    /// A block was given a buffer that is not its length in whole rows.
+    RowBytes { block: usize },
     /// The tree refused the message length, the salts or the layers.
     Tree(TreeError),
 }
@@ -870,6 +922,10 @@ impl core::fmt::Display for BlockCommitError {
             Self::SymbolCount { block } => {
                 write!(f, "block {block} was given a number of symbols other than `LeafBlock::len`")
             }
+            Self::RowBytes { block } => write!(
+                f,
+                "block {block} was given a buffer that is not `RowBlock::len` rows of the tree's row length"
+            ),
             Self::Tree(error) => write!(f, "the tree refused the commitment: {error:?}"),
         }
     }
@@ -881,6 +937,11 @@ impl core::error::Error for BlockCommitError {}
 /// run. It owns the places its digests go, so blocks can be hashed from
 /// different threads, in any order.
 pub struct LeafBlock<'a, const SYMBOL: usize, const SALT: usize, const ENCODED: usize> {
+    parts: BlockParts<'a, SALT>,
+}
+
+/// What a block of either committer owns: where its digests go.
+struct BlockParts<'a, const SALT: usize> {
     index: usize,
     first: usize,
     /// The separator and key of the leaf layer, then of each level above it
@@ -893,61 +954,14 @@ pub struct LeafBlock<'a, const SYMBOL: usize, const SALT: usize, const ENCODED: 
     state: &'a mut Result<(), BlockCommitError>,
 }
 
-/// The position only: the layer keys are not printed.
-impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize> core::fmt::Debug
-    for LeafBlock<'_, SYMBOL, SALT, ENCODED>
-{
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "LeafBlock {{ index: {}, range: {:?} }}",
-            self.index,
-            self.range()
-        )
-    }
-}
-
-impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
-    LeafBlock<'_, SYMBOL, SALT, ENCODED>
-{
-    /// The position of this block: it holds leaves [`Self::range`].
-    pub fn index(&self) -> usize {
-        self.index
-    }
-
-    /// The number of leaves in this block.
-    pub fn len(&self) -> usize {
-        self.leaves.len()
-    }
-
-    /// Never: a block has at least one leaf.
-    pub fn is_empty(&self) -> bool {
-        self.leaves.is_empty()
-    }
-
-    /// The indices of this block's leaves in the message.
-    pub fn range(&self) -> core::ops::Range<usize> {
+impl<const SALT: usize> BlockParts<'_, SALT> {
+    fn range(&self) -> core::ops::Range<usize> {
         self.first..self.first + self.leaves.len()
     }
 
-    /// Hash this block: its leaves from `symbols` (the symbols at
-    /// [`Self::range`], with the salts given to `commit_blocks`), then every
-    /// tree level inside the block while those digests are in cache. On the
-    /// calling thread. A wrong number of symbols is reported by
-    /// `commit_blocks`.
-    pub fn hash(&mut self, symbols: &[[u8; SYMBOL]]) {
-        if symbols.len() != self.leaves.len() {
-            *self.state = Err(BlockCommitError::SymbolCount { block: self.index });
-            return;
-        }
-        let (separator, key) = &self.layers[0];
-        Blake3Leaf::<SYMBOL, SALT, 28, ENCODED> { serial: true }.hash_leaf_slots_into_keyed(
-            key,
-            &separator.starting_at(self.first),
-            symbols,
-            self.salts,
-            self.leaves,
-        );
+    /// Hash every tree level inside the block from its leaf digests, and
+    /// record the block as hashed.
+    fn hash_levels(&mut self) {
         let node = Binary28 { serial: true };
         let mut below: &[Digest28] = self.leaves;
         for (t, (here, (separator, key))) in
@@ -959,6 +973,141 @@ impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
         }
         *self.state = Ok(());
     }
+}
+
+/// The position only: the layer keys are not printed.
+impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize> core::fmt::Debug
+    for LeafBlock<'_, SYMBOL, SALT, ENCODED>
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "LeafBlock {{ index: {}, range: {:?} }}",
+            self.parts.index,
+            self.range()
+        )
+    }
+}
+
+impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
+    LeafBlock<'_, SYMBOL, SALT, ENCODED>
+{
+    /// The position of this block: it holds leaves [`Self::range`].
+    pub fn index(&self) -> usize {
+        self.parts.index
+    }
+
+    /// The number of leaves in this block.
+    pub fn len(&self) -> usize {
+        self.parts.leaves.len()
+    }
+
+    /// Never: a block has at least one leaf.
+    pub fn is_empty(&self) -> bool {
+        self.parts.leaves.is_empty()
+    }
+
+    /// The indices of this block's leaves in the message.
+    pub fn range(&self) -> core::ops::Range<usize> {
+        self.parts.range()
+    }
+
+    /// Hash this block: its leaves from `symbols` (the symbols at
+    /// [`Self::range`], with the salts given to `commit_blocks`), then every
+    /// tree level inside the block while those digests are in cache. On the
+    /// calling thread. A wrong number of symbols is reported by
+    /// `commit_blocks`.
+    pub fn hash(&mut self, symbols: &[[u8; SYMBOL]]) {
+        let parts = &mut self.parts;
+        if symbols.len() != parts.leaves.len() {
+            *parts.state = Err(BlockCommitError::SymbolCount { block: parts.index });
+            return;
+        }
+        let (separator, key) = &parts.layers[0];
+        Blake3Leaf::<SYMBOL, SALT, 28, ENCODED> { serial: true }.hash_leaf_slots_into_keyed(
+            key,
+            &separator.starting_at(parts.first),
+            symbols,
+            parts.salts,
+            parts.leaves,
+        );
+        parts.hash_levels();
+    }
+}
+
+/// The body of both block committers: lay out the digest layers, hand `run`
+/// one [`BlockParts`] per block, then hash the levels above the blocks.
+fn commit_in_blocks<'t, A, H, R, const SALT: usize>(
+    tree: &Tree<'t, SEPARATOR_LEN, collection28::Collection, BasedLeafLayer<'t, A, H>, MinHashes>,
+    message_len: usize,
+    block_len: usize,
+    salts: Vec<[u8; SALT]>,
+    run: impl FnOnce(Vec<BlockParts<'_, SALT>>) -> R,
+) -> Result<(Blake3BasedOutput<SALT>, R), BlockCommitError>
+where
+    H: LeafLayerHasher<SEPARATOR_LEN, Salt = [u8; SALT]>,
+{
+    if salts.len() != message_len {
+        return Err(BlockCommitError::Tree(TreeError::LengthMismatch));
+    }
+    if !tree.is_valid_placement(message_len) {
+        return Err(BlockCommitError::Tree(TreeError::InvalidPlacement));
+    }
+    let depth = tree.depth();
+    let spanned = block_len.trailing_zeros() as usize;
+    if !block_len.is_power_of_two()
+        || !message_len.is_multiple_of(block_len)
+        || spanned > depth
+        || (0..spanned).any(|t| tree.arity(depth - 1 - t) != 2)
+    {
+        return Err(BlockCommitError::BlockLength);
+    }
+    let layers: Vec<_> = (0..=spanned)
+        .map(|t| {
+            let separator = tree.level_separator(message_len, depth - t);
+            let key = layer_key(&separator);
+            (separator, key)
+        })
+        .collect();
+    let count = message_len / block_len;
+    let mut leaves = vec![[0u8; 28]; message_len];
+    let mut lower: Vec<Vec<Digest28>> = (1..=spanned)
+        .map(|t| vec![[0u8; 28]; message_len >> t])
+        .collect();
+    let mut states = vec![Ok(()); count];
+    for (block, state) in states.iter_mut().enumerate() {
+        *state = Err(BlockCommitError::BlockNotHashed { block });
+    }
+    let returned = {
+        let mut pieces: Vec<_> = lower
+            .iter_mut()
+            .enumerate()
+            .map(|(t, level)| level.chunks_mut(block_len >> (t + 1)))
+            .collect();
+        let blocks = leaves
+            .chunks_mut(block_len)
+            .zip(salts.chunks(block_len))
+            .zip(states.iter_mut())
+            .enumerate()
+            .map(|(index, ((leaves, salts), state))| BlockParts {
+                index,
+                first: index * block_len,
+                layers: &layers,
+                salts,
+                leaves,
+                lower: pieces.iter_mut().filter_map(Iterator::next).collect(),
+                state,
+            })
+            .collect();
+        run(blocks)
+    };
+    if let Some(error) = states.into_iter().find_map(Result::err) {
+        return Err(error);
+    }
+    let lower = lower.into_iter().map(Into::into).collect();
+    tree.commit_leaf_digests_above(leaves.into(), lower, salts)
+        .map(|committed| (committed, returned))
+        .map_err(BlockCommitError::Tree)
 }
 
 impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
@@ -1002,67 +1151,449 @@ impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
         salts: Vec<[u8; SALT]>,
         run: impl FnOnce(Vec<LeafBlock<'_, SYMBOL, SALT, ENCODED>>) -> R,
     ) -> Result<(Blake3BasedOutput<SALT>, R), BlockCommitError> {
-        if salts.len() != message_len {
-            return Err(BlockCommitError::Tree(TreeError::LengthMismatch));
+        commit_in_blocks(self, message_len, block_len, salts, |blocks| {
+            run(blocks
+                .into_iter()
+                .map(|parts| LeafBlock { parts })
+                .collect())
+        })
+    }
+}
+
+/// Rows of one length laid end to end: what [`RowSlices`] hands
+/// [`Blake3RowLeaf`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowBytes {
+    /// Every row, in order; empty unless `uniform`.
+    bytes: Vec<u8>,
+    row_len: usize,
+    rows: usize,
+    /// Whether every row had `row_len` bytes.
+    uniform: bool,
+}
+
+impl RowBytes {
+    /// The number of rows.
+    pub fn len(&self) -> usize {
+        self.rows
+    }
+
+    /// Whether there are no rows.
+    pub fn is_empty(&self) -> bool {
+        self.rows == 0
+    }
+}
+
+/// The leaf adapter of a tree whose row length is chosen at run time: each
+/// symbol is one row, held as any `R` that derefs to its bytes (`&[u8]`,
+/// `Vec<u8>`, `Box<[u8]>`). A row of another length than the configured one
+/// makes `commit_based` fail with `TreeError::LeafInput` and `verify_based`
+/// return `false`.
+#[derive(Clone, Copy, Debug)]
+pub struct RowSlices<R> {
+    row_len: usize,
+    // Covariant in `R`: a tree made for `&'static [u8]` rows takes rows
+    // borrowed for any shorter time.
+    rows: core::marker::PhantomData<R>,
+}
+
+impl<R> RowSlices<R> {
+    /// Rows of `row_len` bytes.
+    pub const fn new(row_len: usize) -> Self {
+        Self {
+            row_len,
+            rows: core::marker::PhantomData,
+        }
+    }
+}
+
+impl<R: AsRef<[u8]>> crate::LayerAdapter for RowSlices<R> {
+    type Input = [R];
+    type Output = RowBytes;
+
+    fn adapt_layer(&self, input: &[R]) -> RowBytes {
+        let uniform = input.iter().all(|row| row.as_ref().len() == self.row_len);
+        let mut bytes = Vec::new();
+        if uniform {
+            bytes.reserve_exact(input.len() * self.row_len);
+            for row in input {
+                bytes.extend_from_slice(row.as_ref());
+            }
+        }
+        RowBytes {
+            bytes,
+            row_len: self.row_len,
+            rows: input.len(),
+            uniform,
+        }
+    }
+}
+
+/// [`Blake3Leaf`] for a row length chosen at run time: leaves of `row_len`
+/// bytes with `SALT`-byte salts and `D`-byte digests. Its digests are those
+/// of `Blake3Leaf<row_len, SALT, D, _>` under the same separator, so the two
+/// trees commit to the same cap and accept each other's openings.
+#[derive(Clone, Copy, Debug)]
+pub struct Blake3RowLeaf<const SALT: usize, const D: usize> {
+    row_len: usize,
+    /// Hash whole layers on the calling thread even with the `parallel` feature.
+    pub serial: bool,
+}
+
+impl<const SALT: usize, const D: usize> Blake3RowLeaf<SALT, D> {
+    /// Leaves over rows of `row_len` bytes. A leaf is one BLAKE3 chunk:
+    /// `row_len` is at least 1 and `row_len + SALT + 8` at most 1024.
+    pub fn new(row_len: usize) -> Result<Self, RowShapeError> {
+        if row_len == 0 || row_len.saturating_add(SALT) > 1024 - TAG {
+            return Err(RowShapeError::RowLength {
+                row_len,
+                salt_len: SALT,
+            });
+        }
+        Ok(Self {
+            row_len,
+            serial: false,
+        })
+    }
+
+    /// The row length, in bytes.
+    pub fn row_len(&self) -> usize {
+        self.row_len
+    }
+
+    /// The leaves of `rows` (`row_len` bytes each, end to end), one per salt.
+    fn leaves(
+        &self,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        rows: &[u8],
+        salts: &[[u8; SALT]],
+        parallel: bool,
+    ) -> Result<Vec<[u8; D]>, RowShapeError> {
+        let mut out = vec![[0u8; D]; salts.len()];
+        row_leaves::<D, D>(
+            &layer_key(separator),
+            separator,
+            rows,
+            self.row_len,
+            salts.as_flattened(),
+            SALT,
+            &mut out,
+            parallel,
+        )?;
+        Ok(out)
+    }
+}
+
+impl<const SALT: usize, const D: usize> LeafLayerHasher<SEPARATOR_LEN> for Blake3RowLeaf<SALT, D> {
+    type InputLayer = RowBytes;
+    type OutputLayer = Vec<[u8; D]>;
+    type Salt = [u8; SALT];
+
+    fn max_message_len(&self) -> usize {
+        max_message_len()
+    }
+
+    /// Whether every row has this hasher's row length.
+    fn accepts(&self, input: &RowBytes) -> bool {
+        input.uniform && input.row_len == self.row_len
+    }
+
+    /// One digest per row. No digests (which a tree refuses) for rows this
+    /// hasher does not accept, or if the rows and salts differ in number.
+    fn hash_layer(
+        &self,
+        separator: &Separator<'_, SEPARATOR_LEN>,
+        input: &RowBytes,
+        salts: &[[u8; SALT]],
+    ) -> Vec<[u8; D]> {
+        if !self.accepts(input) || input.rows != salts.len() {
+            return Vec::new();
+        }
+        self.leaves(separator, &input.bytes, salts, !self.serial)
+            .unwrap_or_default()
+    }
+}
+
+/// Based, for a row length chosen at run time: a uniform keyed-BLAKE3 tree
+/// of 28-byte digests over rows of `row_len` bytes, each hashed with a
+/// `SALT`-byte salt (`SALT = 0`: unsalted). The run-time counterpart of
+/// [`Blake3BasedConfig`] with a [`Blake3Leaf`]: same commitment, trapdoor
+/// and openings for the same rows and salts.
+///
+/// `R` is how a row is held when it is passed as one symbol, to
+/// `commit_based`, `open_based` and in an [`Opening`](crate::Opening):
+/// `&[u8]` borrows it, `Vec<u8>` owns it. Rows that lie end to end in one
+/// buffer are committed without being copied by `commit_rows` and
+/// `commit_blocks`.
+///
+/// ```
+/// # use ark_mc::hashers::blake3_byte_layout::{Blake3RowsConfig, Digest28};
+/// let row_len = 320; // not known when this is compiled
+/// let rows: Vec<u8> = (0..8 * row_len).map(|i| i as u8).collect();
+/// let config = Blake3RowsConfig::<&[u8], 16>::arity2(&[1; 32], &[2; 32], 3, 1, row_len).unwrap();
+/// let tree = config.tree().unwrap();
+/// let committed = tree.commit_rows(&rows, vec![[7u8; 16]; 8]).unwrap();
+///
+/// let positions = [2, 5];
+/// let opened: Vec<&[u8]> = positions.iter().map(|&i| &rows[i * row_len..][..row_len]).collect();
+/// let opening = tree.open_based(&opened, &committed.trapdoor, &positions).unwrap();
+/// assert!(tree.verify_based(&committed.commitment, 8, &positions, &opening));
+/// ```
+#[derive(Clone, Debug)]
+pub struct Blake3RowsConfig<R, const SALT: usize> {
+    collection: collection28::Collection,
+    floorplan: Floorplan<collection28::AdapterKey, collection28::HasherKey>,
+    leaf: Blake3RowLeaf<SALT, 28>,
+    adapter: RowSlices<R>,
+    protocol_id: [u8; 32],
+    session_id: [u8; 32],
+    cap_width: usize,
+}
+
+/// The tree a [`Blake3RowsConfig`] configures.
+pub type Blake3RowsTree<'a, R, const SALT: usize> = Tree<
+    'a,
+    SEPARATOR_LEN,
+    collection28::Collection,
+    BasedLeafLayer<'a, RowSlices<R>, Blake3RowLeaf<SALT, 28>>,
+    MinHashes,
+>;
+
+impl<R: AsRef<[u8]>, const SALT: usize> Blake3RowsConfig<R, SALT> {
+    /// `depth` levels of the given arity above the leaf layer, under a cap of
+    /// at most `cap_width` digests: up to `cap_width * arity^depth` rows of
+    /// `row_len` bytes. `serial` keeps every hash on the calling thread.
+    /// Fails if a row and its salt do not fit one BLAKE3 chunk
+    /// (`row_len + SALT + 8` at most 1024, `row_len` at least 1).
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        arity: Arity,
+        depth: usize,
+        cap_width: usize,
+        row_len: usize,
+        serial: bool,
+    ) -> Result<Self, RowShapeError> {
+        let mut leaf = Blake3RowLeaf::new(row_len)?;
+        leaf.serial = serial;
+        let hasher = hasher_key(arity);
+        Ok(Self {
+            collection: collection28::Collection::new(
+                Blake3Node { serial },
+                Blake3Node { serial },
+                Blake3Node { serial },
+            ),
+            floorplan: Floorplan::new(vec![(collection28::AdapterKey::Identity, hasher); depth]),
+            leaf,
+            adapter: RowSlices::new(row_len),
+            protocol_id: *protocol_id,
+            session_id: *session_id,
+            cap_width,
+        })
+    }
+
+    /// Preset: keyed BLAKE3 at every level, arity 2. Smallest openings.
+    pub fn arity2(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+        row_len: usize,
+    ) -> Result<Self, RowShapeError> {
+        Self::new(
+            protocol_id,
+            session_id,
+            Arity::Two,
+            depth,
+            cap_width,
+            row_len,
+            false,
+        )
+    }
+
+    /// Preset: keyed BLAKE3 at every level, arity 8. Fewest hashes to commit.
+    pub fn arity8(
+        protocol_id: &[u8; 32],
+        session_id: &[u8; 32],
+        depth: usize,
+        cap_width: usize,
+        row_len: usize,
+    ) -> Result<Self, RowShapeError> {
+        Self::new(
+            protocol_id,
+            session_id,
+            Arity::Eight,
+            depth,
+            cap_width,
+            row_len,
+            false,
+        )
+    }
+
+    /// The row length, in bytes.
+    pub fn row_len(&self) -> usize {
+        self.leaf.row_len
+    }
+
+    /// The configured tree.
+    pub fn tree(&self) -> Result<Blake3RowsTree<'_, R, SALT>, TreeError> {
+        let prefix = Separator::prefix(&self.protocol_id, &self.session_id)
+            .ok_or(TreeError::SeparatorLength)?;
+        Ok(Tree::based(
+            &self.adapter,
+            self.cap_width,
+            &self.collection,
+            &self.floorplan,
+            &self.leaf,
+            MinHashes,
+            prefix,
+        )?
+        .with_max_message_len(max_message_len()))
+    }
+}
+
+/// One block of consecutive rows of a [`Blake3RowsTree::commit_blocks`] run:
+/// [`LeafBlock`] for a row length chosen at run time.
+pub struct RowBlock<'a, const SALT: usize> {
+    parts: BlockParts<'a, SALT>,
+    row_len: usize,
+}
+
+/// The position only: the layer keys are not printed.
+impl<const SALT: usize> core::fmt::Debug for RowBlock<'_, SALT> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "RowBlock {{ index: {}, range: {:?} }}",
+            self.parts.index,
+            self.range()
+        )
+    }
+}
+
+impl<const SALT: usize> RowBlock<'_, SALT> {
+    /// The position of this block: it holds rows [`Self::range`].
+    pub fn index(&self) -> usize {
+        self.parts.index
+    }
+
+    /// The number of rows in this block.
+    pub fn len(&self) -> usize {
+        self.parts.leaves.len()
+    }
+
+    /// Never: a block has at least one row.
+    pub fn is_empty(&self) -> bool {
+        self.parts.leaves.is_empty()
+    }
+
+    /// The indices of this block's rows in the message.
+    pub fn range(&self) -> core::ops::Range<usize> {
+        self.parts.range()
+    }
+
+    /// Hash this block: its leaves from `rows` (the rows at [`Self::range`]
+    /// end to end, with the salts given to `commit_blocks`), then every tree
+    /// level inside the block while those digests are in cache. On the
+    /// calling thread. A buffer of another length than [`Self::len`] rows is
+    /// reported by `commit_blocks`.
+    pub fn hash(&mut self, rows: &[u8]) {
+        let parts = &mut self.parts;
+        let (separator, key) = &parts.layers[0];
+        let hashed = row_leaves::<28, 28>(
+            key,
+            &separator.starting_at(parts.first),
+            rows,
+            self.row_len,
+            parts.salts.as_flattened(),
+            SALT,
+            parts.leaves,
+            false,
+        );
+        if hashed.is_err() {
+            // The tree's row length fits a chunk: only the buffer can be wrong.
+            *parts.state = Err(BlockCommitError::RowBytes { block: parts.index });
+            return;
+        }
+        parts.hash_levels();
+    }
+}
+
+impl<R: AsRef<[u8]>, const SALT: usize> Blake3RowsTree<'_, R, SALT> {
+    /// The row length, in bytes.
+    pub fn row_len(&self) -> usize {
+        self.leaf_layer.hasher().row_len
+    }
+
+    /// As `commit_based`, for rows that lie end to end in `rows`
+    /// (`salts.len()` of them): they are hashed where they are, and the
+    /// salts are moved into the trapdoor.
+    pub fn commit_rows(
+        &self,
+        rows: &[u8],
+        salts: Vec<[u8; SALT]>,
+    ) -> Result<Blake3BasedOutput<SALT>, TreeError> {
+        let message_len = salts.len();
+        if message_len.checked_mul(self.row_len()) != Some(rows.len()) {
+            return Err(TreeError::LengthMismatch);
         }
         if !self.is_valid_placement(message_len) {
-            return Err(BlockCommitError::Tree(TreeError::InvalidPlacement));
+            return Err(TreeError::InvalidPlacement);
         }
-        let depth = self.depth();
-        let spanned = block_len.trailing_zeros() as usize;
-        if !block_len.is_power_of_two()
-            || !message_len.is_multiple_of(block_len)
-            || spanned > depth
-            || (0..spanned).any(|t| self.arity(depth - 1 - t) != 2)
-        {
-            return Err(BlockCommitError::BlockLength);
-        }
-        let layers: Vec<_> = (0..=spanned)
-            .map(|t| {
-                let separator = self.level_separator(message_len, depth - t);
-                let key = layer_key(&separator);
-                (separator, key)
-            })
-            .collect();
-        let count = message_len / block_len;
-        let mut leaves = vec![[0u8; 28]; message_len];
-        let mut lower: Vec<Vec<Digest28>> = (1..=spanned)
-            .map(|t| vec![[0u8; 28]; message_len >> t])
-            .collect();
-        let mut states = vec![Ok(()); count];
-        for (block, state) in states.iter_mut().enumerate() {
-            *state = Err(BlockCommitError::BlockNotHashed { block });
-        }
-        let returned = {
-            let mut pieces: Vec<_> = lower
-                .iter_mut()
-                .enumerate()
-                .map(|(t, level)| level.chunks_mut(block_len >> (t + 1)))
-                .collect();
-            let blocks = leaves
-                .chunks_mut(block_len)
-                .zip(salts.chunks(block_len))
-                .zip(states.iter_mut())
-                .enumerate()
-                .map(|(index, ((leaves, salts), state))| LeafBlock {
-                    index,
-                    first: index * block_len,
-                    layers: &layers,
-                    salts,
-                    leaves,
-                    lower: pieces.iter_mut().filter_map(Iterator::next).collect(),
-                    state,
-                })
-                .collect();
-            run(blocks)
-        };
-        if let Some(error) = states.into_iter().find_map(Result::err) {
-            return Err(error);
-        }
-        let lower = lower.into_iter().map(Into::into).collect();
-        self.commit_leaf_digests_above(leaves.into(), lower, salts)
-            .map(|committed| (committed, returned))
-            .map_err(BlockCommitError::Tree)
+        let leaf = self.leaf_layer.hasher();
+        let leaves = leaf
+            .leaves(
+                &self.leaf_separator(message_len),
+                rows,
+                &salts,
+                !leaf.serial,
+            )
+            .map_err(|_| TreeError::LengthMismatch)?;
+        self.commit_leaf_digests(leaves.into(), salts)
+    }
+
+    /// [`Blake3BasedTree::commit_blocks`] for this tree: commit to rows that
+    /// are produced block by block, hashing each block's leaves and the tree
+    /// levels inside it as soon as its rows exist, on the caller's threads.
+    ///
+    /// `run` receives `message_len / block_len` blocks in order and must
+    /// call [`RowBlock::hash`] on each with that block's rows end to end:
+    ///
+    /// ```
+    /// # use ark_mc::hashers::blake3_byte_layout::Blake3RowsConfig;
+    /// let row_len = 64;
+    /// let config = Blake3RowsConfig::<&[u8], 16>::arity2(&[1; 32], &[2; 32], 10, 1, row_len).unwrap();
+    /// let tree = config.tree().unwrap();
+    /// let salts = vec![[7u8; 16]; 1024];
+    /// let (committed, ()) = tree
+    ///     .commit_blocks(1024, 256, salts, |blocks| {
+    ///         for mut block in blocks {
+    ///             // Compute this block's rows here; they are hashed at once.
+    ///             let rows: Vec<u8> = block.range().flat_map(|i| vec![i as u8; row_len]).collect();
+    ///             block.hash(&rows);
+    ///         }
+    ///     })
+    ///     .unwrap();
+    /// assert_eq!(committed.commitment.len(), 1);
+    /// ```
+    ///
+    /// The output is that of `commit_rows` on the whole buffer with the same
+    /// salts. `block_len` is a power of two that divides `message_len`.
+    pub fn commit_blocks<T>(
+        &self,
+        message_len: usize,
+        block_len: usize,
+        salts: Vec<[u8; SALT]>,
+        run: impl FnOnce(Vec<RowBlock<'_, SALT>>) -> T,
+    ) -> Result<(Blake3BasedOutput<SALT>, T), BlockCommitError> {
+        let row_len = self.row_len();
+        commit_in_blocks(self, message_len, block_len, salts, |blocks| {
+            run(blocks
+                .into_iter()
+                .map(|parts| RowBlock { parts, row_len })
+                .collect())
+        })
     }
 }
 
@@ -1709,5 +2240,191 @@ mod tests {
             assert!(tree.verify_direct(&committed.commitment, 100, &[0, 57, 99], &opening));
             assert!(!tree.verify_direct(&committed.commitment, 99, &[0, 57], &opening));
         }
+    }
+
+    /// The run-time-row tree commits to the cap and trapdoor of the typed
+    /// tree over the same rows and salts, by every commit entry, and each
+    /// tree verifies the other's openings: rows hashed where they lie and
+    /// staged, salted and unsalted, on one thread and on the pool.
+    #[test]
+    fn rows_tree_equals_the_typed_tree() {
+        fn check<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>(log: usize) {
+            let n = 1usize << log;
+            let symbols: Vec<[u8; SYMBOL]> = (0..n)
+                .map(|i| core::array::from_fn(|b| (i * 31 + b * 7) as u8))
+                .collect();
+            let salts: Vec<[u8; SALT]> = (0..n).map(|i| [!(i as u8); SALT]).collect();
+            let leaf = Blake3Leaf::<SYMBOL, SALT, 28, ENCODED>::default();
+            let typed_config = Blake3BasedConfig::arity2(&[1; 32], &[2; 32], log, 1, leaf);
+            let typed = typed_config.tree().unwrap();
+            let whole = typed
+                .commit_based::<_, Vec<Digest28>>(&symbols, &salts)
+                .unwrap();
+            let layers = |t: &crate::Trapdoor<_, collection28::Layer>| -> Vec<Vec<Digest28>> {
+                t.layers.iter().cloned().map(Into::into).collect()
+            };
+
+            let flat = symbols.as_flattened();
+            let slices: Vec<&[u8]> = flat.chunks(SYMBOL).collect();
+            let positions = [0, n / 3, n - 1];
+            let opened: Vec<&[u8]> = positions.iter().map(|&i| slices[i]).collect();
+            for serial in [false, true] {
+                let config = Blake3RowsConfig::<&[u8], SALT>::new(
+                    &[1; 32],
+                    &[2; 32],
+                    Arity::Two,
+                    log,
+                    1,
+                    SYMBOL,
+                    serial,
+                )
+                .unwrap();
+                let tree = config.tree().unwrap();
+                assert_eq!((config.row_len(), tree.row_len()), (SYMBOL, SYMBOL));
+                let based = tree
+                    .commit_based::<_, Vec<Digest28>>(&slices, &salts)
+                    .unwrap();
+                let rows = tree.commit_rows(flat, salts.clone()).unwrap();
+                let block_len = 1 << (log / 2);
+                let (blocks, ()) = tree
+                    .commit_blocks(n, block_len, salts.clone(), |blocks| {
+                        for mut block in blocks.into_iter().rev() {
+                            assert_eq!(block.len(), block_len);
+                            let range = block.range();
+                            block.hash(&flat[range.start * SYMBOL..range.end * SYMBOL]);
+                        }
+                    })
+                    .unwrap();
+                for committed in [&based, &rows, &blocks] {
+                    assert_eq!(committed.commitment, whole.commitment);
+                    assert_eq!(committed.trapdoor.salts, whole.trapdoor.salts);
+                    assert_eq!(layers(&committed.trapdoor), layers(&whole.trapdoor));
+                }
+
+                // Each tree accepts the other's opening.
+                let opening = tree
+                    .open_based(&opened, &rows.trapdoor, &positions)
+                    .unwrap();
+                assert!(tree.verify_based(&whole.commitment, n, &positions, &opening));
+                let as_typed = crate::Opening {
+                    values: positions.iter().map(|&i| symbols[i]).collect::<Vec<_>>(),
+                    salts: opening.salts.clone(),
+                    coset: opening.coset.clone(),
+                };
+                assert!(typed.verify_based(&whole.commitment, n, &positions, &as_typed));
+                let from_typed = typed
+                    .open_based(&as_typed.values, &whole.trapdoor, &positions)
+                    .unwrap();
+                let as_rows = crate::Opening {
+                    values: opened.clone(),
+                    salts: from_typed.salts,
+                    coset: from_typed.coset,
+                };
+                assert!(tree.verify_based(&whole.commitment, n, &positions, &as_rows));
+
+                // A changed row, and a row of another length, are refused.
+                let mut changed = slices[positions[1]].to_vec();
+                changed[SYMBOL - 1] ^= 1;
+                let mut bad = as_rows.clone();
+                bad.values[1] = &changed;
+                assert!(!tree.verify_based(&whole.commitment, n, &positions, &bad));
+                bad.values[1] = &slices[positions[1]][..SYMBOL - 1];
+                assert!(!tree.verify_based(&whole.commitment, n, &positions, &bad));
+            }
+        }
+        // 2^11 rows: more than the pool splits at.
+        check::<64, 0, 128>(11);
+        check::<64, 16, 128>(11);
+        check::<100, 16, 128>(11);
+        check::<512, 32, 576>(5);
+        check::<500, 8, 576>(5);
+        check::<1016, 0, 1024>(3);
+    }
+
+    /// Rows that do not fit the tree are errors, never panics.
+    #[test]
+    fn rows_tree_refuses_wrong_shapes() {
+        type Config = Blake3RowsConfig<Vec<u8>, 16>;
+        for row_len in [0, 1001, usize::MAX] {
+            assert_eq!(
+                Config::arity2(&[1; 32], &[2; 32], 3, 1, row_len).err(),
+                Some(RowShapeError::RowLength {
+                    row_len,
+                    salt_len: 16
+                })
+            );
+        }
+        assert!(Config::arity8(&[1; 32], &[2; 32], 1, 1, 1000).is_ok());
+
+        let config = Config::arity2(&[1; 32], &[2; 32], 3, 1, 40).unwrap();
+        let tree = config.tree().unwrap();
+        let salts = vec![[9u8; 16]; 8];
+        let mut rows = vec![vec![3u8; 40]; 8];
+        assert!(tree.commit_based::<_, Vec<Digest28>>(&rows, &salts).is_ok());
+        rows[6].push(0);
+        assert!(matches!(
+            tree.commit_based::<_, Vec<Digest28>>(&rows, &salts),
+            Err(TreeError::LeafInput)
+        ));
+        // One byte moved between two rows: the total length is right.
+        rows[6].pop();
+        rows[2].pop();
+        rows[3].push(0);
+        assert!(matches!(
+            tree.commit_based::<_, Vec<Digest28>>(&rows, &salts),
+            Err(TreeError::LeafInput)
+        ));
+
+        // More rows than the tree holds, and a buffer that is not whole rows.
+        let flat = vec![3u8; 8 * 40];
+        assert!(matches!(
+            tree.commit_rows(&flat[1..], salts.clone()),
+            Err(TreeError::LengthMismatch)
+        ));
+        assert!(matches!(
+            tree.commit_rows(&[3u8; 9 * 40], vec![[9u8; 16]; 9]),
+            Err(TreeError::InvalidPlacement)
+        ));
+        let commit = |short: usize, skip: usize| {
+            tree.commit_blocks(8, 2, salts.clone(), |blocks| {
+                for mut block in blocks {
+                    if block.index() == short {
+                        block.hash(&flat[..79]);
+                    } else if block.index() != skip {
+                        block.hash(&flat[..80]);
+                    }
+                }
+            })
+            .map(|_| ())
+        };
+        assert_eq!(commit(usize::MAX, usize::MAX), Ok(()));
+        assert_eq!(
+            commit(1, usize::MAX),
+            Err(BlockCommitError::RowBytes { block: 1 })
+        );
+        assert_eq!(
+            commit(usize::MAX, 2),
+            Err(BlockCommitError::BlockNotHashed { block: 2 })
+        );
+    }
+
+    /// A configuration kept for `&'static [u8]` rows takes rows borrowed for
+    /// a shorter time.
+    #[test]
+    fn rows_tree_takes_shorter_borrows() {
+        fn kept() -> Blake3RowsConfig<&'static [u8], 0> {
+            Blake3RowsConfig::arity2(&[1; 32], &[2; 32], 2, 1, 24).unwrap()
+        }
+        let config = kept();
+        let tree = config.tree().unwrap();
+        let local = [5u8; 4 * 24];
+        let rows: Vec<&[u8]> = local.chunks(24).collect();
+        let committed = tree
+            .commit_based::<_, Vec<Digest28>>(&rows, &[[]; 4])
+            .unwrap();
+        let opening = tree
+            .open_based(&rows[1..2], &committed.trapdoor, &[1])
+            .unwrap();
+        assert!(tree.verify_based(&committed.commitment, 4, &[1], &opening));
     }
 }

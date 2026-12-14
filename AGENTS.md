@@ -49,7 +49,8 @@ has a runnable file in [`crates/merkle-commitment/examples`](crates/merkle-commi
 | All rows in memory, row length known at compile time | `Blake3BasedConfig::arity2(..).tree()?.commit_based(&rows, &salts)` | `commit_open_verify.rs` |
 | The same, and you want the library to draw the salts | `Blake3HidingConfig` and `commit_hiding` (feature `rand`) | `tests/hiding.rs` |
 | Rows computed block by block, on your own threads | `tree.commit_blocks(len, block_len, salts, \|blocks\| ..)` and `LeafBlock::hash` | `streaming_blocks.rs` |
-| Row length known only at run time, or your own digest storage | `hash_row_leaves_into_slots` and `Blake3Node::hash_vertex_slots_into_keyed` | `runtime_rows.rs` |
+| Row length known only at run time | `Blake3RowsConfig::arity2(.., row_len)?.tree()?`, then `commit_rows`, `commit_blocks` (`RowBlock::hash`), `open_based`, `verify_based` | `runtime_row_tree.rs` |
+| Your own digest storage | `hash_row_leaves_into_slots` and `Blake3Node::hash_vertex_slots_into_keyed` | `runtime_rows.rs` |
 | Leaf digests you computed yourself | `tree.commit_leaf_digests_above(leaves, lower, salts)` | `benches/benches/zook_shape.rs` |
 | Positions to open | `tree.open_based(&opened_rows, &trapdoor, &positions)` | `commit_open_verify.rs` |
 | A commitment to check | `tree.verify_based(&commitment, len, &positions, &opening)` | `commit_open_verify.rs` |
@@ -74,8 +75,12 @@ has a runnable file in [`crates/merkle-commitment/examples`](crates/merkle-commi
   four zero bytes that the entries write and do not read. If slots travel in
   a proof, the verifier must check the padding or drop it.
 - **A BLAKE3 leaf is one chunk**: row + salt + 8 bytes is at most 1024. The
-  typed leaf refuses to compile beyond that; `hash_row_leaves_into_slots`
-  returns `RowShapeError::RowLength`.
+  typed leaf refuses to compile beyond that; `Blake3RowsConfig::new` and
+  `hash_row_leaves_into_slots` return `RowShapeError::RowLength`.
+- **A run-time row is passed as a slice** (`&[u8]`, or `Vec<u8>`) to
+  `commit_based`, `open_based` and in an `Opening`. One of another length
+  than the tree's is `TreeError::LeafInput` on commit and `false` on
+  verify.
 - **One configuration per protocol id.** The separator does not hold the
   arity, depth, cap width or digest length. Two different trees must not
   share a `(protocol_id, session_id)` pair.

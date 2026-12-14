@@ -44,6 +44,8 @@ What you get besides speed:
 - **Hiding** commitments with salted leaves.
 - **Streaming**: hash each block of rows on the thread that computed it
   ([example](crates/merkle-commitment/examples/streaming_blocks.rs)).
+- **Run-time row length**: the same tree when the row width is a parameter
+  ([example](crates/merkle-commitment/examples/runtime_row_tree.rs)).
 - **Your own storage**: entries that hash rows where they are and write
   digests into your slots
   ([example](crates/merkle-commitment/examples/runtime_rows.rs)).

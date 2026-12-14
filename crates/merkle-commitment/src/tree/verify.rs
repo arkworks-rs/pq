@@ -216,6 +216,9 @@ where
             return false;
         };
         let inputs = self.leaf_layer.adapter().adapt_layer(&opening.values);
+        if !self.leaf_layer.hasher().accepts(&inputs) {
+            return false;
+        }
         let leaf_separator = Separator::for_layer(&self.separator_prefix, len, d as u16);
         let leaves = self.leaf_layer.hasher().hash_layer(
             &leaf_separator.for_queried(q),

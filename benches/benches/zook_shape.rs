@@ -4,7 +4,9 @@
 //! Prints wall-clock milliseconds, best and median of `TRIALS` (default 3)
 //! after `WARM` (default 2) warm-ups, at the thread count of the rayon pool.
 
-use ark_mc::hashers::blake3_byte_layout::{layer_key, Arity, Blake3BasedConfig, Blake3Leaf, Digest28};
+use ark_mc::hashers::blake3_byte_layout::{
+    layer_key, Arity, Blake3BasedConfig, Blake3Leaf, Blake3RowsConfig, Digest28,
+};
 use ark_mc::InternalRangeHasher;
 use rayon::prelude::*;
 use std::time::Instant;
@@ -118,7 +120,7 @@ fn main() {
     }
 
     // The same through `commit_blocks`, which owns the buffers and the levels.
-    {
+    let typed_cap = {
         let (warm, trials) = (env("WARM", 2), env("TRIALS", 3));
         let mut ms = Vec::new();
         let mut cap = Vec::new();
@@ -137,7 +139,43 @@ fn main() {
         }
         ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
         println!("{:<44} best {:8.3} ms   median {:8.3} ms", "commit_blocks (leaves + 12 levels per block)", ms[0], ms[ms.len() / 2]);
-        std::hint::black_box(cap);
+        cap
+    };
+
+    // The same tree with the row length given at run time: `commit_blocks`
+    // on byte rows, then the whole buffer at once against `commit_based`.
+    {
+        let row_len = std::hint::black_box(ROW);
+        let rows_config =
+            Blake3RowsConfig::<&[u8], SALT>::new(&[1; 32], &[2; 32], Arity::Two, log, 9, row_len, false).unwrap();
+        let rows_tree = rows_config.tree().unwrap();
+        let flat = rows.as_flattened();
+        let (warm, trials) = (env("WARM", 2), env("TRIALS", 3));
+        let mut ms = Vec::new();
+        for i in 0..warm + trials {
+            let s = salts.clone();
+            let t = Instant::now();
+            let (c, ()) = rows_tree
+                .commit_blocks(n, BLOCK, s, |blocks| {
+                    blocks.into_par_iter().for_each(|mut block| {
+                        let range = block.range();
+                        block.hash(&flat[range.start * row_len..range.end * row_len]);
+                    });
+                })
+                .unwrap();
+            if i >= warm {
+                ms.push(t.elapsed().as_secs_f64() * 1e3);
+            }
+            assert_eq!(c.commitment, typed_cap);
+        }
+        ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        println!("{:<44} best {:8.3} ms   median {:8.3} ms", "commit_blocks, run-time row length", ms[0], ms[ms.len() / 2]);
+
+        let whole = time("commit_based (typed rows, copies them)", || {
+            tree.commit_based::<_, Vec<Digest28>>(&rows, &salts).unwrap()
+        });
+        let run_time = time("commit_rows, run-time row length", || rows_tree.commit_rows(flat, salts.clone()).unwrap());
+        assert_eq!((&whole.commitment, &run_time.commitment), (&typed_cap, &typed_cap));
     }
 
     // Streaming leaf entry: one call per block, blocks spread over the pool.

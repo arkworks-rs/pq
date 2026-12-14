@@ -6,6 +6,15 @@ No digest changes: the frozen vectors in `tests/vectors.rs` are untouched.
 
 ### Added
 
+- `Blake3RowsConfig` and `Blake3RowsTree`: the based BLAKE3 tree for a row
+  length given at run time, with `Blake3RowLeaf`, `RowSlices` and
+  `RowBytes`. A row is passed as a slice to `commit_based`, `open_based`
+  and `verify_based`; `commit_rows` hashes rows that lie end to end in one
+  buffer, and `commit_blocks` with `RowBlock` commits block by block. Same
+  commitment, trapdoor and openings as `Blake3BasedConfig` with a
+  `Blake3Leaf` of that row length.
+- `LeafLayerHasher::accepts` (provided, `true`): a leaf hasher can refuse an
+  adapted layer.
 - `Blake3BasedTree::commit_blocks` and `LeafBlock`: commit to rows block by
   block from the caller's threads; each block hashes its leaves and the tree
   levels inside it. Same commitment and trapdoor as `commit_based`.
@@ -30,6 +39,8 @@ No digest changes: the frozen vectors in `tests/vectors.rs` are untouched.
 
 ### Changed
 
+- Breaking: `TreeError::LeafInput` and `BlockCommitError::RowBytes` are new
+  variants; an exhaustive `match` on either needs an arm.
 - Every BLAKE3 entry builds its hash inputs in place instead of copying
   them into the batch. `commit_based` on 2^18 rows of 512 bytes: 76 to 79 ms
   from 82 ms (Apple M1 Pro, 8 threads).
