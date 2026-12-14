@@ -102,6 +102,65 @@ jobs:
       - run: cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,std
       - run: cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,parallel,std
 
+  # The 16-row BLAKE3 routine needs AVX-512F, which hosted runners do not
+  # promise. Intel SDE emulates a Sapphire Rapids CPU for the test binaries;
+  # `ARK_REQUIRE_AVX512` fails the job if the routine was not the one tested.
+  avx512-kernels:
+    name: AVX-512 kernels (Intel SDE)
+    runs-on: ubuntu-latest
+    env:
+      ARK_REQUIRE_AVX512: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: petarpetrovt/setup-sde@v2.4
+      - name: Run the test binaries under the emulator
+        run: |
+          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="$SDE_PATH/sde64 -spr --"
+          cargo test --locked --no-fail-fast -p ark-hardware --features sha256,blake3,std
+          cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,std --lib blake3
+
+  # `ark-hardware` accepts a range of `blake3` releases; the lock file tests
+  # the newest, this job the oldest.
+  min-blake3:
+    name: oldest accepted blake3
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo update -p blake3 --precise 1.8.3
+      - run: cargo test --no-fail-fast --workspace --features sha256,blake3,hardware,parallel
+
+  # Every example in the READMEs is a file that runs.
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          for example in commit_open_verify streaming_blocks runtime_rows; do
+            cargo run --locked -p ark-mc --example "$example" --features blake3
+          done
+          cargo run --locked -p ark-mc --example sha256_direct --features sha256
+
+  # The library against the tree a prover would otherwise write, in one
+  # process on one machine, so the ratio does not depend on the runner. Fails
+  # if ark-mc takes more than 85% of the hand-written time.
+  speed-gate:
+    name: speed gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - working-directory: benches
+        run: |
+          GATE=85 ROW=512 SALT=16 LOG=16 cargo bench --locked --features lib-hardware --bench your_shape
+          GATE=85 ROW=64 SALT=0 LOG=18 cargo bench --locked --features lib-hardware --bench your_shape
+
   # Bare-metal targets have no `std` to link, so a successful build shows the
   # crates are `no_std`. `ark-hardware` is built without its `std` feature.
   no_std:

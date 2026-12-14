@@ -117,6 +117,29 @@ fn main() {
         );
     }
 
+    // The same through `commit_blocks`, which owns the buffers and the levels.
+    {
+        let (warm, trials) = (env("WARM", 2), env("TRIALS", 3));
+        let mut ms = Vec::new();
+        let mut cap = Vec::new();
+        for i in 0..warm + trials {
+            let s = salts.clone();
+            let t = Instant::now();
+            let (c, ()) = tree
+                .commit_blocks(n, BLOCK, s, |blocks| {
+                    blocks.into_par_iter().for_each(|mut block| block.hash(&rows[block.range()]));
+                })
+                .unwrap();
+            if i >= warm {
+                ms.push(t.elapsed().as_secs_f64() * 1e3);
+            }
+            cap = c.commitment;
+        }
+        ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        println!("{:<44} best {:8.3} ms   median {:8.3} ms", "commit_blocks (leaves + 12 levels per block)", ms[0], ms[ms.len() / 2]);
+        std::hint::black_box(cap);
+    }
+
     // Streaming leaf entry: one call per block, blocks spread over the pool.
     let mut leaves = vec![[0u8; 28]; n];
     time("leaf hashing, streamed per 4096-leaf block", || {

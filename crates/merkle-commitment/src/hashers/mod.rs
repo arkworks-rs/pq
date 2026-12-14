@@ -8,7 +8,7 @@ pub mod blake3_byte_layout;
 pub mod sha256_byte_layout;
 #[cfg(feature = "sha256")]
 pub mod sha256_reference;
-#[cfg(any(feature = "sha256", feature = "blake3"))]
+#[cfg(feature = "sha256")]
 mod staging;
 
 /// Arity of a uniform ready-made tree.
