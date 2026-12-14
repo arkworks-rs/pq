@@ -139,7 +139,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: |
-          for example in commit_open_verify streaming_blocks runtime_rows; do
+          for example in commit_open_verify streaming_blocks runtime_rows runtime_row_tree; do
             cargo run --locked -p ark-mc --example "$example" --features blake3
           done
           cargo run --locked -p ark-mc --example sha256_direct --features sha256

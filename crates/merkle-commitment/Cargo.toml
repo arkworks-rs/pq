@@ -50,6 +50,10 @@ name = "runtime_rows"
 required-features = ["blake3"]
 
 [[example]]
+name = "runtime_row_tree"
+required-features = ["blake3"]
+
+[[example]]
 name = "sha256_direct"
 required-features = ["sha256"]
 
