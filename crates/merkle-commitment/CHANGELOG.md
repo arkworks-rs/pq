@@ -26,7 +26,7 @@ No digest changes: the frozen vectors in `tests/vectors.rs` are untouched.
   keyed-BLAKE3 tree; CI fails if the library stops being faster.
 - CI: a job that requires the AVX-512 routines to be the ones tested where
   the runner has AVX-512F, and a job on the oldest accepted `blake3`.
-- `AGENTS.md`, `MIGRATING.md`, a root `README.md`.
+- `AGENTS.md`, a root `README.md`.
 
 ### Changed
 

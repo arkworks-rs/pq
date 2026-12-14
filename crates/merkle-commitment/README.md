@@ -61,8 +61,7 @@ Each has a file in [`examples/`](examples) that CI runs.
 | 32-byte symbols, no salts, SHA-256 (the proved tree) | `commit_direct`, `open_direct`, `verify_direct` | [`sha256_direct.rs`](examples/sha256_direct.rs) |
 
 [AGENTS.md](../../AGENTS.md) has the longer table and the mistakes to avoid.
-Changes are in [CHANGELOG.md](CHANGELOG.md), renames in
-[MIGRATING.md](MIGRATING.md).
+Changes are in [CHANGELOG.md](CHANGELOG.md).
 
 ### Against the tree you would write yourself
 
