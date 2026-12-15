@@ -2,8 +2,9 @@
 
 Two kinds of agent arrive here.
 
-- **You want to use the library** (you are writing a proof system and need a
-  Merkle commitment). Read
+- **You want to use the library** (you are writing cryptographic software of
+  any kind, such as a proof system, a signature scheme or an FHE application,
+  and need a Merkle commitment). Read
   [`crates/merkle-commitment/README.md`](crates/merkle-commitment/README.md).
   It has the dependency line, a working example, the table of which call fits
   what you have, and the mistakes to avoid. Nothing below is for you.
@@ -83,5 +84,9 @@ directory your change is in.** For work on `ark-mc` that is
 - Digests are frozen by `tests/vectors.rs`. A change that moves them is a
   breaking change.
 - Benchmarks live in `benches/`, a separate workspace. `your_shape` is the
-  CI speed gate; `zook_shape` models a prover that hashes 2^18 rows of 512
-  bytes in blocks.
+  CI speed gate; `zook_shape` is a large commitment hashed in blocks (2^18
+  rows of 512 bytes), the shape one proof system produces.
+- The library is a general Merkle commitment. Do not write a README, a doc
+  comment or an error message as if every caller were a proof system: say
+  "committer" and "verifier", and name proof systems only as one use among
+  others (signature schemes, FHE, MPC, any post-quantum design).

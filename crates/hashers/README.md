@@ -5,8 +5,8 @@
 > [HUMANS.md](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/HUMANS.md).
 
 You probably want [`ark-mc`](../merkle-commitment/README.md), which builds
-Merkle commitments on this crate. Depend on this crate directly only for a
-fixed-length hash outside a tree.
+Merkle commitments on this crate. Depend on this crate directly when you need
+a fixed-length hash on its own, in any kind of cryptographic software.
 
 Portable hash constructions with fixed-length inputs. `#![no_std]`,
 `#![forbid(unsafe_code)]`, no dependencies, no allocation.

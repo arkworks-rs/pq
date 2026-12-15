@@ -33,7 +33,7 @@ CI runs it with `GATE=85` on x86-64 and AArch64.
 
 | Bench | What it measures | Command |
 |---|---|---|
-| `zook_shape` | A prover's commitment, 9·2^`LOG` rows of 512 bytes + 16-byte salt (default `LOG=17`): each commit entry of `ark-mc` against the others, typed and run-time row lengths, then open and verify. | `TRIALS=9 WARM=3 cargo bench --features lib-hardware --bench zook_shape` |
+| `zook_shape` | A large commitment hashed in blocks (the shape one proof system produces), 9·2^`LOG` rows of 512 bytes + 16-byte salt (default `LOG=17`): each commit entry of `ark-mc` against the others, typed and run-time row lengths, then open and verify. | `TRIALS=9 WARM=3 cargo bench --features lib-hardware --bench zook_shape` |
 | `tables` | The four comparison tables of the `ark-mc` README: single-threaded commit and verify against Winterfell, Plonky3 and arkworks. | `cargo bench --bench tables` (portable rows), and again with `--features lib-hardware` |
 | `compare` | Single-threaded commit, open and verify on 32-byte symbols, by size (`LOGS=10,14,18,20`, `QUERIES=32`). | `cargo bench --bench compare` |
 | `sha_lanes` | Cost of one SHA-256 compression by number of interleaved streams. | `cargo bench --features lib-hardware --bench sha_lanes` |

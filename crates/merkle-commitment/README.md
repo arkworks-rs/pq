@@ -4,9 +4,25 @@
 > and exact on purpose. The text for humans, with the motivation and
 > background, is [HUMANS.md](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/HUMANS.md).
 
-Merkle commitments for proof systems: commit to rows, open a batch of
-positions, verify. BLAKE3, SHA-256 or your own hasher; salted or plain leaves;
-any arity per level; a cap of several roots.
+Merkle commitments: commit to a list of byte strings, open one position or a
+batch, verify. BLAKE3, SHA-256 or your own hasher; salted or plain leaves; any
+arity per level; a cap of several roots.
+
+It is a general vector commitment, not tied to one kind of protocol. Use it
+wherever your design commits to data with a hash and later reveals parts of
+it:
+
+- **Proof systems**: the oracles of an IOP, FRI or a code-based SNARK.
+- **Signature schemes**: a tree over one-time or few-time public keys, where
+  a signature opens one leaf.
+- **FHE, MPC and other protocols**: committing to ciphertexts, keys, shares
+  or a transcript, then opening chosen entries.
+- **Anything post-quantum**: its security rests on the hash function alone,
+  with no number-theoretic assumption. The proofs so far are in the classical
+  random-oracle model; see [Formal verification](#formal-verification).
+
+A "row" below is one committed item: a byte string, all of one length. What
+the bytes are is yours to decide.
 
 Use it instead of writing the tree when you need any of: batch openings that
 share siblings, domain separation in every vertex, salted leaves, or a tree
@@ -16,7 +32,9 @@ Do not use it if you need a sparse or updatable tree, a BLAKE3 leaf whose row
 and salt together exceed 1016 bytes (hash the row first and commit to its
 digest; lifting this limit is
 [issue #20](https://github.com/arkworks-rs/pq/issues/20)), or reviewed
-production code.
+production code. It defines its own vertex encoding, so it does not reproduce
+the trees of a standard that fixes one (XMSS, LMS, SLH-DSA); it fits a new
+design or one free to choose its encoding.
 
 > **Warning:** this is an experimental research library. It has not received
 > a security review.
@@ -37,7 +55,7 @@ ark-mc = { git = "https://github.com/arkworks-rs/pq", features = ["blake3", "har
 | `parallel` | Hash layers on the rayon pool. |
 | `rand` | `commit_hiding`, which draws the salts itself. |
 
-## A prover's commitment: salted rows, BLAKE3
+## Commit, open, verify: salted rows, BLAKE3
 
 Rows of `row_len` bytes lie end to end in one buffer. This compiles as it is
 (feature `blake3`) and is run by `cargo test`.
@@ -58,7 +76,7 @@ let (protocol_id, session_id) = ([1u8; 32], [2u8; 32]);
 let config = Blake3RowsConfig::<&[u8], SALT>::arity2(&protocol_id, &session_id, 10, 1, row_len).unwrap();
 let tree = config.tree().unwrap();
 
-// Prover: commit, then open some positions (sorted, distinct).
+// Committer: commit, then open some positions (sorted, distinct).
 let committed = tree.commit_rows(&rows, salts).unwrap();
 let positions = [3, 512, 999];
 let opened: Vec<&[u8]> = positions.iter().map(|&i| &rows[i * row_len..][..row_len]).collect();
@@ -101,8 +119,8 @@ about 320 ms where `commit_blocks` took about 19 ms (Xeon Platinum 8488C,
 - **`open_based` takes the opened rows only**, in the order of the
   positions, not the whole message.
 - **Positions are non-empty, sorted, distinct and in range.** Anything else
-  is `TreeError::InvalidQuery` on the prover side and `false` on the verifier
-  side.
+  is `TreeError::InvalidQuery` for the committer and `false` for the
+  verifier.
 - **A run-time row is passed as a slice** (`&[u8]` or `Vec<u8>`) to
   `commit_based`, `open_based` and in an `Opening`. One of another length
   than the tree's is `TreeError::LeafInput` on commit and `false` on verify.
@@ -125,8 +143,8 @@ about 320 ms where `commit_blocks` took about 19 ms (Xeon Platinum 8488C,
   index 0. Leaving that out gives digests that are valid for index 0 and
   wrong everywhere else, and nothing fails until verification.
 - **Slot padding is not hashed.** A 28-byte digest in a 32-byte slot leaves
-  four zero bytes that the entries write and do not read. If slots travel in
-  a proof, the verifier must check the padding or drop it.
+  four zero bytes that the entries write and do not read. If slots are sent
+  to a verifier, it must check the padding or drop it.
 - **`-C target-cpu=native` or the `std` feature** is needed for the SHA-256
   kernels and the AVX-512 row routine to be chosen.
 

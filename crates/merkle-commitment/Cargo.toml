@@ -1,13 +1,13 @@
 [package]
 name = "ark-mc"
-description = "Merkle tree commitment library for hash-based SNARGs."
+description = "Merkle commitments over BLAKE3, SHA-256 or your own hash: commit, batch-open, verify."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository = "https://github.com/arkworks-rs/pq"
 readme = "README.md"
-keywords = ["merkle", "commitment", "blake3", "sha256", "zero-knowledge"]
+keywords = ["merkle", "commitment", "blake3", "sha256", "post-quantum"]
 categories = ["cryptography", "no-std"]
 
 [lints]
