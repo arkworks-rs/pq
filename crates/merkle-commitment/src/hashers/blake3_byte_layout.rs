@@ -936,11 +936,20 @@ impl core::error::Error for BlockCommitError {}
 /// One block of consecutive leaves of a [`Blake3BasedTree::commit_blocks`]
 /// run. It owns the places its digests go, so blocks can be hashed from
 /// different threads, in any order.
+#[repr(transparent)]
 pub struct LeafBlock<'a, const SYMBOL: usize, const SALT: usize, const ENCODED: usize> {
     parts: BlockParts<'a, SALT>,
 }
 
-/// What a block of either committer owns: where its digests go.
+/// What a block writes with the leaf digests it is asked for: `leaves(key,
+/// separator, salts, out)` fills `out` with the digests of this block's
+/// leaves under the leaf layer's `key` and the `separator` of its first
+/// leaf, and returns whether its input had the right shape.
+///
+/// Without `std` there is no lock in reach, so every block owns all of its
+/// places from the start and the levels above the blocks are hashed after
+/// `run` returns.
+#[cfg(not(feature = "std"))]
 struct BlockParts<'a, const SALT: usize> {
     index: usize,
     first: usize,
@@ -952,16 +961,45 @@ struct BlockParts<'a, const SALT: usize> {
     /// This block's vertices of each spanned level, the lowest first.
     lower: &'a mut [&'a mut [Digest28]],
     state: &'a mut Result<(), BlockCommitError>,
+    row_len: usize,
+    wrong: fn(usize) -> BlockCommitError,
 }
 
+#[cfg(not(feature = "std"))]
 impl<const SALT: usize> BlockParts<'_, SALT> {
+    fn len(&self) -> usize {
+        self.leaves.len()
+    }
+
+    fn row_len(&self) -> usize {
+        self.row_len
+    }
+
     fn range(&self) -> core::ops::Range<usize> {
         self.first..self.first + self.leaves.len()
     }
 
-    /// Hash every tree level inside the block from its leaf digests, and
-    /// record the block as hashed.
-    fn hash_levels(&mut self) {
+    /// Hash the block: its leaves, then every tree level inside it, and
+    /// record the outcome.
+    fn hash_with(
+        &mut self,
+        leaves: impl FnOnce(
+            &KeyedBlake3,
+            &Separator<'_, SEPARATOR_LEN>,
+            &[[u8; SALT]],
+            &mut [Digest28],
+        ) -> bool,
+    ) {
+        let (separator, key) = &self.layers[0];
+        if !leaves(
+            key,
+            &separator.starting_at(self.first),
+            self.salts,
+            self.leaves,
+        ) {
+            *self.state = Err((self.wrong)(self.index));
+            return;
+        }
         let node = Binary28 { serial: true };
         let mut below: &[Digest28] = self.leaves;
         for (t, (here, (separator, key))) in
@@ -972,6 +1010,225 @@ impl<const SALT: usize> BlockParts<'_, SALT> {
             below = here;
         }
         *self.state = Ok(());
+    }
+}
+
+/// A block of either committer: its position and the commit it belongs to.
+///
+/// With `std` the blocks are grouped, up to sixteen consecutive ones to a
+/// group. A group's storage is split among its blocks when the first of
+/// them is hashed, a block borrows its places from its group for as long as
+/// it hashes, and the thread that hashes the last block of a group also
+/// hashes the levels between the blocks' roots and the group's root. So
+/// nothing is laid out per block before `run`, a block owns no memory, and
+/// little is left to hash after `run`.
+#[cfg(feature = "std")]
+struct BlockParts<'a, const SALT: usize> {
+    index: usize,
+    shared: &'a BlockCommit<'a, SALT>,
+}
+
+/// The state of one `commit_blocks` run that its blocks share.
+#[cfg(feature = "std")]
+struct BlockCommit<'a, const SALT: usize> {
+    /// The separator and key of the leaf layer, then of each level above it
+    /// up to the groups' roots.
+    layers: Vec<(Separator<'static, SEPARATOR_LEN>, KeyedBlake3)>,
+    block_len: usize,
+    /// Levels inside a block: `block_len = 2^spanned`.
+    spanned: usize,
+    /// Levels between a block's root and its group's root: a group has
+    /// `2^climb` blocks.
+    climb: usize,
+    row_len: usize,
+    groups: Vec<GroupCell<'a, SALT>>,
+}
+
+/// A group behind its lock, on cache lines of its own: neighbouring groups
+/// are hashed on different threads at the same time, and every block takes
+/// its group's lock twice.
+#[cfg(feature = "std")]
+#[repr(align(128))]
+struct GroupCell<'a, const SALT: usize>(std::sync::Mutex<BlockGroup<'a, SALT>>);
+
+/// One group of blocks: the places of its digests.
+#[cfg(feature = "std")]
+struct BlockGroup<'a, const SALT: usize> {
+    salts: &'a [[u8; SALT]],
+    /// `levels[t]`: this group's digests `t` levels above the leaves, from
+    /// the leaf digests to the group's root. The levels below the blocks'
+    /// roots are cut into `places` (and left empty here) when the first
+    /// block borrows. One allocation holds the levels of every group.
+    levels: &'a mut [&'a mut [Digest28]],
+    /// `places[block * spanned + t]`: that block's digests `t` levels above
+    /// the leaves, below its root. Empty while the block has them.
+    places: Vec<&'a mut [Digest28]>,
+    /// Bit `i`: block `i` of the group was hashed, or was given a wrong
+    /// input.
+    hashed: u32,
+    failed: u32,
+}
+
+/// The most levels a block can span: its length is a power of two.
+#[cfg(feature = "std")]
+const MAX_SPANNED: usize = usize::BITS as usize;
+
+#[cfg(feature = "std")]
+impl<'a, const SALT: usize> BlockGroup<'a, SALT> {
+    /// Move the places of block `slot` into `own` (one per level below the
+    /// block's root, the leaf digests first) and return the block's salts.
+    fn lend(
+        &mut self,
+        slot: usize,
+        commit: &BlockCommit<'a, SALT>,
+        own: &mut [&'a mut [Digest28]],
+    ) -> &'a [[u8; SALT]] {
+        let spanned = commit.spanned;
+        if self.places.is_empty() && spanned > 0 {
+            let mut places = Vec::with_capacity(spanned << commit.climb);
+            for _ in 0..1usize << commit.climb {
+                for (t, level) in self.levels[..spanned].iter_mut().enumerate() {
+                    let cut = (commit.block_len >> t).min(level.len());
+                    let (mine, rest) = core::mem::take(level).split_at_mut(cut);
+                    places.push(mine);
+                    *level = rest;
+                }
+            }
+            self.places = places;
+        }
+        for (place, kept) in own.iter_mut().zip(&mut self.places[slot * spanned..]) {
+            *place = core::mem::take(kept);
+        }
+        let first = (slot * commit.block_len).min(self.salts.len());
+        let salts = &self.salts[first..];
+        &salts[..commit.block_len.min(salts.len())]
+    }
+
+    /// Take the places of block `slot` back and record the block as hashed
+    /// with this root, or as failed; once every block of the group is
+    /// hashed, hash the group's levels above their roots.
+    fn settle(
+        &mut self,
+        slot: usize,
+        own: &mut [&'a mut [Digest28]],
+        root: Option<Digest28>,
+        group: usize,
+        commit: &BlockCommit<'a, SALT>,
+    ) {
+        for (place, kept) in own
+            .iter_mut()
+            .zip(&mut self.places[slot * commit.spanned..])
+        {
+            *kept = core::mem::take(place);
+        }
+        let bit = 1u32 << slot;
+        let Some(root) = root else {
+            self.failed |= bit;
+            self.hashed &= !bit;
+            return;
+        };
+        self.levels[commit.spanned][slot] = root;
+        self.hashed |= bit;
+        self.failed &= !bit;
+        if self.hashed.count_ones() != 1 << commit.climb {
+            return;
+        }
+        let node = Binary28 { serial: true };
+        for up in 1..=commit.climb {
+            let level = commit.spanned + up;
+            let (below, here) = self.levels.split_at_mut(level);
+            let (separator, key) = &commit.layers[level];
+            let first = (group << commit.climb) >> up;
+            node.hash_vertices_into_keyed(
+                key,
+                &separator.starting_at(first),
+                &*below[level - 1],
+                &mut *here[0],
+            );
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    // A panic in a block's hash leaves that block unhashed, which the commit
+    // reports; the group's other state is still consistent.
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(feature = "std")]
+impl<const SALT: usize> BlockParts<'_, SALT> {
+    fn len(&self) -> usize {
+        self.shared.block_len
+    }
+
+    fn row_len(&self) -> usize {
+        self.shared.row_len
+    }
+
+    fn range(&self) -> core::ops::Range<usize> {
+        let first = self.index * self.shared.block_len;
+        first..first + self.shared.block_len
+    }
+
+    /// Hash the block: its leaves, then every tree level inside it, and
+    /// hand its root to its group.
+    fn hash_with(
+        &mut self,
+        leaves: impl FnOnce(
+            &KeyedBlake3,
+            &Separator<'_, SEPARATOR_LEN>,
+            &[[u8; SALT]],
+            &mut [Digest28],
+        ) -> bool,
+    ) {
+        let commit = self.shared;
+        let group = self.index >> commit.climb;
+        let slot = self.index - (group << commit.climb);
+        let cell = &commit.groups[group].0;
+        // This block's places while it hashes: no allocation per block.
+        let mut own: [&mut [Digest28]; MAX_SPANNED] = core::array::from_fn(|_| Default::default());
+        let own = &mut own[..commit.spanned];
+        let salts = locked(cell).lend(slot, commit, own);
+        let first = self.index * commit.block_len;
+        let (separator, key) = &commit.layers[0];
+        let separator = separator.starting_at(first);
+        let mut root = [[0u8; 28]];
+        let hashed = match own.split_first_mut() {
+            None => leaves(key, &separator, salts, &mut root),
+            // Places of the wrong length: this block is being hashed twice
+            // at once, which `&mut self` rules out.
+            Some((digests, _)) if digests.len() != commit.block_len => false,
+            Some((digests, lower)) => {
+                leaves(key, &separator, salts, digests) && {
+                    let node = Binary28 { serial: true };
+                    let mut below: &[Digest28] = digests;
+                    for (t, here) in lower.iter_mut().enumerate() {
+                        let (separator, key) = &commit.layers[t + 1];
+                        let first = first >> (t + 1);
+                        node.hash_vertices_into_keyed(
+                            key,
+                            &separator.starting_at(first),
+                            below,
+                            here,
+                        );
+                        below = here;
+                    }
+                    let (separator, key) = &commit.layers[commit.spanned];
+                    let first = first >> commit.spanned;
+                    node.hash_vertices_into_keyed(
+                        key,
+                        &separator.starting_at(first),
+                        below,
+                        &mut root,
+                    );
+                    true
+                }
+            }
+        };
+        locked(cell).settle(slot, own, hashed.then_some(root[0]), group, commit);
     }
 }
 
@@ -999,12 +1256,12 @@ impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
 
     /// The number of leaves in this block.
     pub fn len(&self) -> usize {
-        self.parts.leaves.len()
+        self.parts.len()
     }
 
     /// Never: a block has at least one leaf.
     pub fn is_empty(&self) -> bool {
-        self.parts.leaves.is_empty()
+        self.parts.len() == 0
     }
 
     /// The indices of this block's leaves in the message.
@@ -1018,20 +1275,14 @@ impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
     /// calling thread. A wrong number of symbols is reported by
     /// `commit_blocks`.
     pub fn hash(&mut self, symbols: &[[u8; SYMBOL]]) {
-        let parts = &mut self.parts;
-        if symbols.len() != parts.leaves.len() {
-            *parts.state = Err(BlockCommitError::SymbolCount { block: parts.index });
-            return;
-        }
-        let (separator, key) = &parts.layers[0];
-        Blake3Leaf::<SYMBOL, SALT, 28, ENCODED> { serial: true }.hash_leaf_slots_into_keyed(
-            key,
-            &separator.starting_at(parts.first),
-            symbols,
-            parts.salts,
-            parts.leaves,
-        );
-        parts.hash_levels();
+        self.parts.hash_with(|key, separator, salts, out| {
+            if symbols.len() != out.len() {
+                return false;
+            }
+            Blake3Leaf::<SYMBOL, SALT, 28, ENCODED> { serial: true }
+                .hash_leaf_slots_into_keyed(key, separator, symbols, salts, out);
+            true
+        });
     }
 }
 
@@ -1060,12 +1311,16 @@ fn digest_layer(spent: &mut Vec<Vec<Digest28>>, len: usize) -> Vec<Digest28> {
 /// The body of the block committers: lay out the digest layers (reusing
 /// `spent` ones of the right lengths), hand `run` one [`BlockParts`] per
 /// block, then hash the levels above the blocks.
+#[cfg(not(feature = "std"))]
+#[allow(clippy::too_many_arguments)]
 fn commit_in_blocks<'t, A, H, R, const SALT: usize>(
     tree: &Tree<'t, SEPARATOR_LEN, collection28::Collection, BasedLeafLayer<'t, A, H>, MinHashes>,
     message_len: usize,
     block_len: usize,
     salts: Vec<[u8; SALT]>,
     spent: Vec<collection28::Layer>,
+    row_len: usize,
+    wrong: fn(usize) -> BlockCommitError,
     run: impl FnOnce(Vec<BlockParts<'_, SALT>>) -> R,
 ) -> Result<(Blake3BasedOutput<SALT>, R), BlockCommitError>
 where
@@ -1112,9 +1367,13 @@ where
             .collect();
         // Every block's part of every spanned level, block by block, in one
         // allocation: a vector per block would cost a heap round trip each.
-        let mut parts = Vec::with_capacity(count * spanned);
-        for _ in 0..count {
-            parts.extend(pieces.iter_mut().filter_map(Iterator::next));
+        // Filled level by level, which is a plain strided loop.
+        let mut parts: Vec<&mut [Digest28]> = Vec::new();
+        parts.resize_with(count * spanned, Default::default);
+        for (t, level) in pieces.iter_mut().enumerate() {
+            for (place, piece) in parts[t..].iter_mut().step_by(spanned).zip(level) {
+                *place = piece;
+            }
         }
         let mut parts = parts.chunks_mut(spanned.max(1));
         let blocks = leaves
@@ -1130,11 +1389,139 @@ where
                 leaves,
                 lower: parts.next().unwrap_or_default(),
                 state,
+                row_len,
+                wrong,
             })
             .collect();
         run(blocks)
     };
     if let Some(error) = states.into_iter().find_map(Result::err) {
+        return Err(error);
+    }
+    let lower = lower.into_iter().map(Into::into).collect();
+    tree.commit_leaf_digests_above(leaves.into(), lower, salts)
+        .map(|committed| (committed, returned))
+        .map_err(BlockCommitError::Tree)
+}
+
+/// The body of the block committers: lay out the digest layers (reusing
+/// `spent` ones of the right lengths), hand `run` its blocks, then hash the
+/// levels above the groups of blocks.
+#[cfg(feature = "std")]
+#[allow(clippy::too_many_arguments)]
+fn commit_in_blocks<'t, A, H, R, const SALT: usize>(
+    tree: &Tree<'t, SEPARATOR_LEN, collection28::Collection, BasedLeafLayer<'t, A, H>, MinHashes>,
+    message_len: usize,
+    block_len: usize,
+    salts: Vec<[u8; SALT]>,
+    spent: Vec<collection28::Layer>,
+    row_len: usize,
+    wrong: fn(usize) -> BlockCommitError,
+    run: impl FnOnce(Vec<BlockParts<'_, SALT>>) -> R,
+) -> Result<(Blake3BasedOutput<SALT>, R), BlockCommitError>
+where
+    H: LeafLayerHasher<SEPARATOR_LEN, Salt = [u8; SALT]>,
+{
+    if salts.len() != message_len {
+        return Err(BlockCommitError::Tree(TreeError::LengthMismatch));
+    }
+    let Some(carries) = tree.placement_for(message_len) else {
+        return Err(BlockCommitError::Tree(TreeError::InvalidPlacement));
+    };
+    let depth = tree.depth();
+    let spanned = block_len.trailing_zeros() as usize;
+    if !block_len.is_power_of_two()
+        || !message_len.is_multiple_of(block_len)
+        || spanned > depth
+        || (0..spanned).any(|t| tree.arity(depth - 1 - t) != 2)
+    {
+        return Err(BlockCommitError::BlockLength);
+    }
+    let count = message_len / block_len;
+    // Group the blocks while the level above is binary, carries nothing and
+    // gives whole groups: up to four levels, sixteen blocks to a group.
+    let mut climb = 0;
+    while climb < 4
+        && count > 0
+        && spanned + climb < depth
+        && (count >> climb).is_multiple_of(2)
+        && tree.arity(depth - 1 - (spanned + climb)) == 2
+        && !carries[depth - 1 - (spanned + climb)]
+    {
+        climb += 1;
+    }
+    let top = spanned + climb;
+    let layers: Vec<_> = (0..=top)
+        .map(|t| {
+            let separator = tree.level_separator(message_len, depth - t);
+            let key = layer_key(&separator);
+            (separator, key)
+        })
+        .collect();
+    let mut spent: Vec<Vec<Digest28>> = spent.into_iter().map(Into::into).collect();
+    let mut leaves = digest_layer(&mut spent, message_len);
+    let mut lower: Vec<Vec<Digest28>> = (1..=top)
+        .map(|t| digest_layer(&mut spent, message_len >> t))
+        .collect();
+    drop(spent);
+    let group_len = block_len << climb;
+    let (returned, failure) = {
+        let mut pieces: Vec<_> = core::iter::once(&mut leaves)
+            .chain(lower.iter_mut())
+            .enumerate()
+            .map(|(t, level)| level.chunks_mut(group_len >> t))
+            .collect();
+        // Every group's part of every level up to the groups' roots, group
+        // by group, in one allocation.
+        let mut levels: Vec<&mut [Digest28]> = Vec::with_capacity((count >> climb) * (top + 1));
+        for _ in 0..count >> climb {
+            levels.extend(pieces.iter_mut().filter_map(Iterator::next));
+        }
+        let groups = salts
+            .chunks(group_len)
+            .zip(levels.chunks_mut(top + 1))
+            .map(|(salts, levels)| {
+                GroupCell(std::sync::Mutex::new(BlockGroup {
+                    salts,
+                    levels,
+                    places: Vec::new(),
+                    hashed: 0,
+                    failed: 0,
+                }))
+            })
+            .collect();
+        let shared = BlockCommit {
+            layers,
+            block_len,
+            spanned,
+            climb,
+            row_len,
+            groups,
+        };
+        let blocks = (0..count)
+            .map(|index| BlockParts {
+                index,
+                shared: &shared,
+            })
+            .collect();
+        let returned = run(blocks);
+        // The first block that was not hashed, or was hashed from a wrong
+        // input.
+        let failure = shared.groups.iter().enumerate().find_map(|(group, cell)| {
+            let cell = locked(&cell.0);
+            let slot = (!cell.hashed).trailing_zeros();
+            (slot < 1 << climb).then(|| {
+                let block = (group << climb) + slot as usize;
+                if cell.failed >> slot & 1 == 1 {
+                    wrong(block)
+                } else {
+                    BlockCommitError::BlockNotHashed { block }
+                }
+            })
+        });
+        (returned, failure)
+    };
+    if let Some(error) = failure {
         return Err(error);
     }
     let lower = lower.into_iter().map(Into::into).collect();
@@ -1205,12 +1592,21 @@ impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
         spent: Vec<collection28::Layer>,
         run: impl FnOnce(Vec<LeafBlock<'_, SYMBOL, SALT, ENCODED>>) -> R,
     ) -> Result<(Blake3BasedOutput<SALT>, R), BlockCommitError> {
-        commit_in_blocks(self, message_len, block_len, salts, spent, |blocks| {
-            run(blocks
-                .into_iter()
-                .map(|parts| LeafBlock { parts })
-                .collect())
-        })
+        commit_in_blocks(
+            self,
+            message_len,
+            block_len,
+            salts,
+            spent,
+            0,
+            |block| BlockCommitError::SymbolCount { block },
+            |blocks| {
+                run(blocks
+                    .into_iter()
+                    .map(|parts| LeafBlock { parts })
+                    .collect())
+            },
+        )
     }
 }
 
@@ -1509,9 +1905,9 @@ impl<R: AsRef<[u8]>, const SALT: usize> Blake3RowsConfig<R, SALT> {
 
 /// One block of consecutive rows of a [`Blake3RowsTree::commit_blocks`] run:
 /// [`LeafBlock`] for a row length chosen at run time.
+#[repr(transparent)]
 pub struct RowBlock<'a, const SALT: usize> {
     parts: BlockParts<'a, SALT>,
-    row_len: usize,
 }
 
 /// The position only: the layer keys are not printed.
@@ -1534,12 +1930,12 @@ impl<const SALT: usize> RowBlock<'_, SALT> {
 
     /// The number of rows in this block.
     pub fn len(&self) -> usize {
-        self.parts.leaves.len()
+        self.parts.len()
     }
 
     /// Never: a block has at least one row.
     pub fn is_empty(&self) -> bool {
-        self.parts.leaves.is_empty()
+        self.parts.len() == 0
     }
 
     /// The indices of this block's rows in the message.
@@ -1553,24 +1949,21 @@ impl<const SALT: usize> RowBlock<'_, SALT> {
     /// calling thread. A buffer of another length than [`Self::len`] rows is
     /// reported by `commit_blocks`.
     pub fn hash(&mut self, rows: &[u8]) {
-        let parts = &mut self.parts;
-        let (separator, key) = &parts.layers[0];
-        let hashed = row_leaves::<28, 28>(
-            key,
-            &separator.starting_at(parts.first),
-            rows,
-            self.row_len,
-            parts.salts.as_flattened(),
-            SALT,
-            parts.leaves,
-            false,
-        );
-        if hashed.is_err() {
-            // The tree's row length fits a chunk: only the buffer can be wrong.
-            *parts.state = Err(BlockCommitError::RowBytes { block: parts.index });
-            return;
-        }
-        parts.hash_levels();
+        let row_len = self.parts.row_len();
+        // The tree's row length fits a chunk: only the buffer can be wrong.
+        self.parts.hash_with(|key, separator, salts, out| {
+            row_leaves::<28, 28>(
+                key,
+                separator,
+                rows,
+                row_len,
+                salts.as_flattened(),
+                SALT,
+                out,
+                false,
+            )
+            .is_ok()
+        });
     }
 }
 
@@ -1658,12 +2051,16 @@ impl<R: AsRef<[u8]>, const SALT: usize> Blake3RowsTree<'_, R, SALT> {
         run: impl FnOnce(Vec<RowBlock<'_, SALT>>) -> T,
     ) -> Result<(Blake3BasedOutput<SALT>, T), BlockCommitError> {
         let row_len = self.row_len();
-        commit_in_blocks(self, message_len, block_len, salts, spent, |blocks| {
-            run(blocks
-                .into_iter()
-                .map(|parts| RowBlock { parts, row_len })
-                .collect())
-        })
+        commit_in_blocks(
+            self,
+            message_len,
+            block_len,
+            salts,
+            spent,
+            row_len,
+            |block| BlockCommitError::RowBytes { block },
+            |blocks| run(blocks.into_iter().map(|parts| RowBlock { parts }).collect()),
+        )
     }
 }
 
@@ -2057,6 +2454,56 @@ mod tests {
     /// `commit_blocks` gives the commitment and trapdoor of `commit_based`,
     /// whatever the block length and the order of the blocks, and reports a
     /// block that was skipped or misused.
+    /// Blocks hashed from several threads, out of order, one of them twice:
+    /// the groups' levels are hashed by whichever thread completes a group,
+    /// and the tree is that of `commit_rows`.
+    #[test]
+    fn commit_blocks_from_threads_equals_commit_rows() {
+        extern crate std;
+        let row_len = 64;
+        let config =
+            Blake3RowsConfig::<&[u8], 16>::arity2(&[1; 32], &[2; 32], 12, 1, row_len).unwrap();
+        let tree = config.tree().unwrap();
+        let rows: Vec<u8> = (0..4096 * row_len)
+            .map(|i| (i * 11 + i / 64) as u8)
+            .collect();
+        let salts: Vec<[u8; 16]> = (0..4096usize).map(|i| [(i * 3) as u8; 16]).collect();
+        let whole = tree.commit_rows(&rows, salts.clone()).unwrap();
+        let layers = |t: &crate::Trapdoor<_, collection28::Layer>| -> Vec<Vec<Digest28>> {
+            t.layers.iter().cloned().map(Into::into).collect()
+        };
+        for block_len in [1usize, 16, 256, 2048, 4096] {
+            let (blocks, ()) = tree
+                .commit_blocks(4096, block_len, salts.clone(), |blocks| {
+                    let mut shares: Vec<Vec<_>> = (0..4).map(|_| Vec::new()).collect();
+                    for block in blocks.into_iter().rev() {
+                        shares[(block.index() * 7 + block.index() / 3) % 4].push(block);
+                    }
+                    let rows = &rows;
+                    std::thread::scope(|scope| {
+                        for share in shares {
+                            scope.spawn(move || {
+                                for mut block in share {
+                                    let range = block.range();
+                                    let bytes = &rows[range.start * row_len..range.end * row_len];
+                                    if block.index() % 5 == 0 {
+                                        // A wrong buffer first, then the right one.
+                                        block.hash(&bytes[1..]);
+                                        let other = vec![0xa5u8; bytes.len()];
+                                        block.hash(&other);
+                                    }
+                                    block.hash(bytes);
+                                }
+                            });
+                        }
+                    });
+                })
+                .unwrap();
+            assert_eq!(blocks.commitment, whole.commitment, "block_len {block_len}");
+            assert_eq!(layers(&blocks.trapdoor), layers(&whole.trapdoor));
+        }
+    }
+
     #[test]
     fn commit_blocks_reusing_equals_commit_blocks() {
         let row_len = 64;

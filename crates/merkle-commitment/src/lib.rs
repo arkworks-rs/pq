@@ -1,6 +1,8 @@
 #![no_std]
 
 extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
 
 /// Backend contract connecting tree algorithms to generated collections.
 /// Tree configuration and application-supplied components.
