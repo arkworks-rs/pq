@@ -12,8 +12,10 @@ Use it instead of writing the tree when you need any of: batch openings that
 share siblings, domain separation in every vertex, salted leaves, or a tree
 that hashes faster than one hash call per vertex.
 
-Do not use it if you need a sparse or updatable tree, BLAKE3 leaves longer
-than 1016 bytes (hash the row first and commit to its digest), or reviewed
+Do not use it if you need a sparse or updatable tree, a BLAKE3 leaf whose row
+and salt together exceed 1016 bytes (hash the row first and commit to its
+digest; lifting this limit is
+[issue #20](https://github.com/arkworks-rs/pq/issues/20)), or reviewed
 production code.
 
 > **Warning:** this is an experimental research library. It has not received
@@ -106,7 +108,10 @@ about 320 ms where `commit_blocks` took about 19 ms (Xeon Platinum 8488C,
   than the tree's is `TreeError::LeafInput` on commit and `false` on verify.
 - **A BLAKE3 leaf is one chunk**: row + salt + 8 bytes is at most 1024. The
   typed leaf refuses to compile beyond that; `Blake3RowsConfig::new` and
-  `hash_row_leaves_into_slots` return `RowShapeError::RowLength`.
+  `hash_row_leaves_into_slots` return `RowShapeError::RowLength`. For a
+  longer row, hash it first and commit to its digest
+  ([issue #20](https://github.com/arkworks-rs/pq/issues/20) tracks removing
+  the limit).
 - **One configuration per protocol id.** The separator does not hold the
   arity, depth, cap width or digest length. Two different trees must not
   share a `(protocol_id, session_id)` pair.
