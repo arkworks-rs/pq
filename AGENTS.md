@@ -49,6 +49,7 @@ has a runnable file in [`crates/merkle-commitment/examples`](crates/merkle-commi
 | All rows in memory, row length known at compile time | `Blake3BasedConfig::arity2(..).tree()?.commit_based(&rows, &salts)` | `commit_open_verify.rs` |
 | The same, and you want the library to draw the salts | `Blake3HidingConfig` and `commit_hiding` (feature `rand`) | `tests/hiding.rs` |
 | Rows computed block by block, on your own threads | `tree.commit_blocks(len, block_len, salts, \|blocks\| ..)` and `LeafBlock::hash` | `streaming_blocks.rs` |
+| Block by block, many commitments of one length | `commit_blocks_reusing(.., spent_output.trapdoor.layers, ..)`: no allocation or zeroing of digest storage | doc comment |
 | Row length known only at run time | `Blake3RowsConfig::arity2(.., row_len)?.tree()?`, then `commit_rows`, `commit_blocks` (`RowBlock::hash`), `open_based`, `verify_based` | `runtime_row_tree.rs` |
 | Your own digest storage | `hash_row_leaves_into_slots` and `Blake3Node::hash_vertex_slots_into_keyed` | `runtime_rows.rs` |
 | Leaf digests you computed yourself | `tree.commit_leaf_digests_above(leaves, lower, salts)` | `benches/benches/zook_shape.rs` |

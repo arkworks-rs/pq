@@ -57,6 +57,7 @@ Each has a file in [`examples/`](examples) that CI runs.
 |---|---|---|
 | All rows in memory | `commit_based`, `open_based`, `verify_based` | [`commit_open_verify.rs`](examples/commit_open_verify.rs) |
 | Rows computed block by block on your own threads | `commit_blocks` | [`streaming_blocks.rs`](examples/streaming_blocks.rs) |
+| The same, again and again for one message length | `commit_blocks_reusing` with the last output's `trapdoor.layers` | its doc comment |
 | A row length known at run time | `Blake3RowsConfig`: `commit_rows`, `commit_blocks`, `open_based`, `verify_based` | [`runtime_row_tree.rs`](examples/runtime_row_tree.rs) |
 | Your own digest storage | `hash_row_leaves_into_slots`, `hash_vertex_slots_into_keyed` | [`runtime_rows.rs`](examples/runtime_rows.rs) |
 | 32-byte symbols, no salts, SHA-256 (the proved tree) | `commit_direct`, `open_direct`, `verify_direct` | [`sha256_direct.rs`](examples/sha256_direct.rs) |

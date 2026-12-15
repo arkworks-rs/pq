@@ -950,7 +950,7 @@ struct BlockParts<'a, const SALT: usize> {
     salts: &'a [[u8; SALT]],
     leaves: &'a mut [Digest28],
     /// This block's vertices of each spanned level, the lowest first.
-    lower: Vec<&'a mut [Digest28]>,
+    lower: &'a mut [&'a mut [Digest28]],
     state: &'a mut Result<(), BlockCommitError>,
 }
 
@@ -1035,13 +1035,37 @@ impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
     }
 }
 
-/// The body of both block committers: lay out the digest layers, hand `run`
-/// one [`BlockParts`] per block, then hash the levels above the blocks.
+/// A layer of `len` digests for the blocks to fill: one of the `spent`
+/// layers when one has that length (its old digests are all overwritten),
+/// otherwise new zeroed storage. With the `parallel` feature a long new layer
+/// is zeroed on rayon's threads: under an allocator that hands back used
+/// memory, zeroing tens of megabytes on the calling thread would hold up
+/// every block.
+fn digest_layer(spent: &mut Vec<Vec<Digest28>>, len: usize) -> Vec<Digest28> {
+    if let Some(found) = spent.iter().position(|layer| layer.len() == len) {
+        return spent.swap_remove(found);
+    }
+    #[cfg(feature = "parallel")]
+    if len >= 1 << 14 {
+        use rayon::prelude::*;
+        return (0..len)
+            .into_par_iter()
+            .with_min_len(1 << 12)
+            .map(|_| [0u8; 28])
+            .collect();
+    }
+    vec![[0u8; 28]; len]
+}
+
+/// The body of the block committers: lay out the digest layers (reusing
+/// `spent` ones of the right lengths), hand `run` one [`BlockParts`] per
+/// block, then hash the levels above the blocks.
 fn commit_in_blocks<'t, A, H, R, const SALT: usize>(
     tree: &Tree<'t, SEPARATOR_LEN, collection28::Collection, BasedLeafLayer<'t, A, H>, MinHashes>,
     message_len: usize,
     block_len: usize,
     salts: Vec<[u8; SALT]>,
+    spent: Vec<collection28::Layer>,
     run: impl FnOnce(Vec<BlockParts<'_, SALT>>) -> R,
 ) -> Result<(Blake3BasedOutput<SALT>, R), BlockCommitError>
 where
@@ -1070,10 +1094,12 @@ where
         })
         .collect();
     let count = message_len / block_len;
-    let mut leaves = vec![[0u8; 28]; message_len];
+    let mut spent: Vec<Vec<Digest28>> = spent.into_iter().map(Into::into).collect();
+    let mut leaves = digest_layer(&mut spent, message_len);
     let mut lower: Vec<Vec<Digest28>> = (1..=spanned)
-        .map(|t| vec![[0u8; 28]; message_len >> t])
+        .map(|t| digest_layer(&mut spent, message_len >> t))
         .collect();
+    drop(spent);
     let mut states = vec![Ok(()); count];
     for (block, state) in states.iter_mut().enumerate() {
         *state = Err(BlockCommitError::BlockNotHashed { block });
@@ -1084,6 +1110,13 @@ where
             .enumerate()
             .map(|(t, level)| level.chunks_mut(block_len >> (t + 1)))
             .collect();
+        // Every block's part of every spanned level, block by block, in one
+        // allocation: a vector per block would cost a heap round trip each.
+        let mut parts = Vec::with_capacity(count * spanned);
+        for _ in 0..count {
+            parts.extend(pieces.iter_mut().filter_map(Iterator::next));
+        }
+        let mut parts = parts.chunks_mut(spanned.max(1));
         let blocks = leaves
             .chunks_mut(block_len)
             .zip(salts.chunks(block_len))
@@ -1095,7 +1128,7 @@ where
                 layers: &layers,
                 salts,
                 leaves,
-                lower: pieces.iter_mut().filter_map(Iterator::next).collect(),
+                lower: parts.next().unwrap_or_default(),
                 state,
             })
             .collect();
@@ -1151,7 +1184,28 @@ impl<const SYMBOL: usize, const SALT: usize, const ENCODED: usize>
         salts: Vec<[u8; SALT]>,
         run: impl FnOnce(Vec<LeafBlock<'_, SYMBOL, SALT, ENCODED>>) -> R,
     ) -> Result<(Blake3BasedOutput<SALT>, R), BlockCommitError> {
-        commit_in_blocks(self, message_len, block_len, salts, |blocks| {
+        self.commit_blocks_reusing(message_len, block_len, salts, Vec::new(), run)
+    }
+
+    /// [`Self::commit_blocks`] that takes its digest storage from `spent`,
+    /// the layers of a commitment that is no longer needed
+    /// (`output.trapdoor.layers`), instead of allocating and zeroing it. A
+    /// prover that commits to messages of one length again and again saves
+    /// the zeroing, which is tens of megabytes for a million leaves.
+    ///
+    /// Only the lengths of the spent layers matter: a layer is reused where
+    /// one of that length is needed, and the rest are dropped. Every reused
+    /// digest is overwritten, and the commit fails unless every block was
+    /// hashed, so the output is exactly that of `commit_blocks`.
+    pub fn commit_blocks_reusing<R>(
+        &self,
+        message_len: usize,
+        block_len: usize,
+        salts: Vec<[u8; SALT]>,
+        spent: Vec<collection28::Layer>,
+        run: impl FnOnce(Vec<LeafBlock<'_, SYMBOL, SALT, ENCODED>>) -> R,
+    ) -> Result<(Blake3BasedOutput<SALT>, R), BlockCommitError> {
+        commit_in_blocks(self, message_len, block_len, salts, spent, |blocks| {
             run(blocks
                 .into_iter()
                 .map(|parts| LeafBlock { parts })
@@ -1587,8 +1641,24 @@ impl<R: AsRef<[u8]>, const SALT: usize> Blake3RowsTree<'_, R, SALT> {
         salts: Vec<[u8; SALT]>,
         run: impl FnOnce(Vec<RowBlock<'_, SALT>>) -> T,
     ) -> Result<(Blake3BasedOutput<SALT>, T), BlockCommitError> {
+        self.commit_blocks_reusing(message_len, block_len, salts, Vec::new(), run)
+    }
+
+    /// [`Self::commit_blocks`] that takes its digest storage from `spent`,
+    /// the layers of a commitment that is no longer needed
+    /// (`output.trapdoor.layers`), instead of allocating and zeroing it; see
+    /// [`Blake3BasedTree::commit_blocks_reusing`]. The output is exactly
+    /// that of `commit_blocks`.
+    pub fn commit_blocks_reusing<T>(
+        &self,
+        message_len: usize,
+        block_len: usize,
+        salts: Vec<[u8; SALT]>,
+        spent: Vec<collection28::Layer>,
+        run: impl FnOnce(Vec<RowBlock<'_, SALT>>) -> T,
+    ) -> Result<(Blake3BasedOutput<SALT>, T), BlockCommitError> {
         let row_len = self.row_len();
-        commit_in_blocks(self, message_len, block_len, salts, |blocks| {
+        commit_in_blocks(self, message_len, block_len, salts, spent, |blocks| {
             run(blocks
                 .into_iter()
                 .map(|parts| RowBlock { parts, row_len })
@@ -1987,6 +2057,63 @@ mod tests {
     /// `commit_blocks` gives the commitment and trapdoor of `commit_based`,
     /// whatever the block length and the order of the blocks, and reports a
     /// block that was skipped or misused.
+    #[test]
+    fn commit_blocks_reusing_equals_commit_blocks() {
+        let row_len = 64;
+        let config =
+            Blake3RowsConfig::<&[u8], 16>::arity2(&[1; 32], &[2; 32], 10, 1, row_len).unwrap();
+        let tree = config.tree().unwrap();
+        let message = |seed: usize| -> Vec<u8> {
+            (0..1024 * row_len).map(|i| (i * 7 + seed) as u8).collect()
+        };
+        let salts = |seed: usize| -> Vec<[u8; 16]> {
+            (0..1024usize).map(|i| [(i + seed) as u8; 16]).collect()
+        };
+        let commit = |seed: usize, spent| {
+            let rows = message(seed);
+            tree.commit_blocks_reusing(1024, 64, salts(seed), spent, |blocks| {
+                for mut block in blocks {
+                    let range = block.range();
+                    block.hash(&rows[range.start * row_len..range.end * row_len]);
+                }
+            })
+            .unwrap()
+            .0
+        };
+        let layers = |t: &crate::Trapdoor<_, collection28::Layer>| -> Vec<Vec<Digest28>> {
+            t.layers.iter().cloned().map(Into::into).collect()
+        };
+        let fresh = commit(2, Vec::new());
+        // Storage full of another message's digests, then storage of other
+        // lengths (dropped), then the leaf layer alone.
+        let other = commit(1, Vec::new()).trapdoor.layers;
+        let reused = commit(2, other);
+        assert_eq!(reused.commitment, fresh.commitment);
+        assert_eq!(layers(&reused.trapdoor), layers(&fresh.trapdoor));
+        let odd = vec![
+            vec![[0xffu8; 28]; 1000].into(),
+            vec![[0xffu8; 28]; 3].into(),
+        ];
+        let from_odd = commit(2, odd);
+        assert_eq!(layers(&from_odd.trapdoor), layers(&fresh.trapdoor));
+        let leaves_only = vec![vec![[0xffu8; 28]; 1024].into()];
+        let from_leaves = commit(2, leaves_only);
+        assert_eq!(layers(&from_leaves.trapdoor), layers(&fresh.trapdoor));
+        // A block left unhashed still fails: stale digests never get out.
+        let stale = commit(1, Vec::new()).trapdoor.layers;
+        let skipped = tree.commit_blocks_reusing(1024, 64, salts(2), stale, |blocks| {
+            let rows = message(2);
+            for mut block in blocks.into_iter().skip(1) {
+                let range = block.range();
+                block.hash(&rows[range.start * row_len..range.end * row_len]);
+            }
+        });
+        assert!(matches!(
+            skipped,
+            Err(BlockCommitError::BlockNotHashed { block: 0 })
+        ));
+    }
+
     #[test]
     fn commit_blocks_equals_commit_based() {
         let leaf = Blake3Leaf::<64, 16, 28, 128>::default();

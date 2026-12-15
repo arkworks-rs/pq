@@ -13,6 +13,9 @@ No digest changes: the frozen vectors in `tests/vectors.rs` are untouched.
   buffer, and `commit_blocks` with `RowBlock` commits block by block. Same
   commitment, trapdoor and openings as `Blake3BasedConfig` with a
   `Blake3Leaf` of that row length.
+- `commit_blocks_reusing` on `Blake3BasedTree` and `Blake3RowsTree`:
+  `commit_blocks` that takes its digest storage from the layers of a spent
+  commitment instead of allocating and zeroing it. Same output.
 - `LeafLayerHasher::accepts` (provided, `true`): a leaf hasher can refuse an
   adapted layer.
 - `Blake3BasedTree::commit_blocks` and `LeafBlock`: commit to rows block by
@@ -39,6 +42,11 @@ No digest changes: the frozen vectors in `tests/vectors.rs` are untouched.
 
 ### Changed
 
+- `commit_blocks` makes one allocation for all blocks instead of one per
+  block, and with `parallel` zeroes long digest layers on rayon's threads.
+  For 2^20 + 2^17 rows in 256-row blocks under an allocator that reuses
+  memory: about 6 ms of set-up before the first block, now 1.6 ms, and
+  under 0.4 ms with `commit_blocks_reusing` (c7i.4xlarge, 16 threads).
 - Breaking: `TreeError::LeafInput` and `BlockCommitError::RowBytes` are new
   variants; an exhaustive `match` on either needs an arm.
 - Every BLAKE3 entry builds its hash inputs in place instead of copying
