@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository = "https://github.com/arkworks-rs/pq"
+readme = "README.md"
+keywords = ["merkle", "commitment", "blake3", "sha256", "zero-knowledge"]
+categories = ["cryptography", "no-std"]
 
 [lints]
 workspace = true
@@ -18,6 +22,9 @@ ark-hardware = { version = "0.1.0", path = "../hardware", optional = true }
 rayon = { version = "1.10", optional = true }
 # `commit_hiding` samples salts from a caller-supplied RNG
 rand_core = { version = "0.10", default-features = false, optional = true }
+
+[package.metadata.docs.rs]
+features = ["sha256", "blake3", "rand"]
 
 [features]
 sha256 = ["dep:ark-hashers", "ark-hardware?/sha256"]

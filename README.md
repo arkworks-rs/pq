@@ -1,12 +1,21 @@
 # pq
 
-Hash-based building blocks for proof systems.
+> **This README is written for coding agents, not for people.** It is terse
+> and exact on purpose. The text for humans is
+> [crates/merkle-commitment/HUMANS.md](crates/merkle-commitment/HUMANS.md).
 
-| Crate | What it is |
-|---|---|
-| [`ark-mc`](crates/merkle-commitment) | Merkle commitments: commit, batch-open, verify. SHA-256, BLAKE3 or your own hasher; salted (hiding) or plain leaves; any arity per layer. |
-| [`ark-hashers`](crates/hashers) | The portable hash code `ark-mc` uses. No `unsafe`. |
-| [`ark-hardware`](crates/hardware) | Optional CPU-specific fast paths (SHA-NI, AArch64 SHA2, AVX-512). The only crate with `unsafe`. |
+Hash-based building blocks for proof systems. This file is the index of the
+repository: what each crate is and where its own README is. How to call a
+crate is in that crate's README, not here.
+
+| Crate | What it is | Read |
+|---|---|---|
+| `ark-mc` | Merkle commitments: commit, batch-open, verify. SHA-256, BLAKE3 or your own hasher; salted (hiding) or plain leaves; any arity per layer. **This is the crate you want.** | [README](crates/merkle-commitment/README.md) |
+| `ark-hashers` | The portable hash code `ark-mc` uses. No `unsafe`. | [README](crates/hashers/README.md) |
+| `ark-hardware` | Optional CPU-specific fast paths (SHA-NI, AArch64 SHA2, AVX-512). The only crate with `unsafe`. | [README](crates/hardware/README.md) |
+
+Benchmarks against a hand-written tree and other libraries are in
+[`benches/`](benches/README.md).
 
 > **Warning:** experimental research code. It has not received a security
 > review.
@@ -35,23 +44,11 @@ ROW=512 SALT=16 LOG=18 cargo bench --features lib-hardware --bench your_shape
 CI runs that comparison on x86-64 and AArch64 and fails if the library takes
 more than 85% of the hand-written time.
 
-What you get besides speed:
+What you get besides speed: domain separation in every vertex, batch
+openings that share siblings, a verifier that rejects malformed openings
+without panicking, salted (hiding) leaves, streaming commitment on your own
+threads, a row length chosen at run time, and Lean proofs for the SHA-256
+tree. Each is described, with the call to make, in the
+[`ark-mc` README](crates/merkle-commitment/README.md).
 
-- **Domain separation** in every vertex: protocol id, session id, message
-  length, level and index.
-- **Batch openings** that share siblings, and a verifier that rejects
-  malformed ones without panicking.
-- **Hiding** commitments with salted leaves.
-- **Streaming**: hash each block of rows on the thread that computed it
-  ([example](crates/merkle-commitment/examples/streaming_blocks.rs)).
-- **Run-time row length**: the same tree when the row width is a parameter
-  ([example](crates/merkle-commitment/examples/runtime_row_tree.rs)).
-- **Your own storage**: entries that hash rows where they are and write
-  digests into your slots
-  ([example](crates/merkle-commitment/examples/runtime_rows.rs)).
-- **Proofs**: the SHA-256 tree is extracted to Lean and proved against its
-  specification on every change.
-
-Start with the [crate README](crates/merkle-commitment/README.md). Coding
-agents: read [AGENTS.md](AGENTS.md), which maps what you have to the call you
-need.
+Working on this repository: read [AGENTS.md](AGENTS.md) first.
