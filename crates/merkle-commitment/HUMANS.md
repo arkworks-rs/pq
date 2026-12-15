@@ -14,7 +14,7 @@ With that in mind, we have compiled a comprehensive list of features into a sing
 
 The immediate benefit of this approach to protocol developers is that they can explore the described optimization space without the need to implement a greenfield Merkle commitment scheme for each experiment. Basic [testing](https://github.com/z-tech/notmerklecommitments) shows that agents should not be trusted to write Merkle commitments on their own. In addition, even frontier models have been shown to inconsistently identify vulnerabilities in Merkle commitments that contain known security issues.
 
-Our expression not only captures these design choices within a unified framework, but also provides the foundation needed methodoligize the security analysis of resulting instantiations.
+Our expression not only captures these design choices within a unified framework, but also provides the foundation needed to streamline the security analysis of resulting instantiations.
 
 You can read more about this construction in [scheme PDF](docs/tex/construction.pdf). Additionally, usage [examples](#basic-usage) and [benchmarks](#benchmarks) are included below.
 
