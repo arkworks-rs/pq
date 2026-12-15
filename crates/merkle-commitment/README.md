@@ -28,13 +28,14 @@ Use it instead of writing the tree when you need any of: batch openings that
 share siblings, domain separation in every vertex, salted leaves, or a tree
 that hashes faster than one hash call per vertex.
 
-Do not use it if you need a sparse or updatable tree, a BLAKE3 leaf whose row
-and salt together exceed 1016 bytes (hash the row first and commit to its
-digest; lifting this limit is
-[issue #20](https://github.com/arkworks-rs/pq/issues/20)), or reviewed
-production code. It defines its own vertex encoding, so it does not reproduce
-the trees of a standard that fixes one (XMSS, LMS, SLH-DSA); it fits a new
-design or one free to choose its encoding.
+Do not use it if you need a sparse or updatable tree, or reviewed production
+code. It defines its own vertex encoding, so it does not reproduce the trees
+of a standard that fixes one (XMSS, LMS, SLH-DSA); it fits a new design or
+one free to choose its encoding.
+
+One limit has a workaround: with BLAKE3, a row and its salt together are at
+most 1016 bytes. For a longer row, hash it first and commit to its digest.
+Lifting the limit is [issue #20](https://github.com/arkworks-rs/pq/issues/20).
 
 > **Warning:** this is an experimental research library. It has not received
 > a security review.
@@ -175,6 +176,13 @@ more than 85% of the hand-written time.
 
 ## Why trust it more than your own tree
 
+- **Trees written from scratch go wrong.** Five models were each asked for a
+  Merkle commitment library; four produced one with a security or robustness
+  failure, such as a broken position binding or a verifier that panics. The
+  libraries and the attacks are in
+  [notmerklecommitments](https://github.com/z-tech/notmerklecommitments).
+  Pinning each of those failures with a test here is
+  [issue #21](https://github.com/arkworks-rs/pq/issues/21).
 - **Frozen digests.** [`tests/vectors.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/tests/vectors.rs) fixes the
   bytes; they match with and without `hardware`.
 - **A verifier that does not panic** on malformed openings: see the
