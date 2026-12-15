@@ -1,4 +1,4 @@
-# pq
+# arkworks pq
 
 > **This README is written for coding agents, not for people.** It is terse
 > and exact on purpose. The text for humans is
