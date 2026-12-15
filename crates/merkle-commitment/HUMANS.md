@@ -181,4 +181,3 @@ Every library hashes each symbol to a leaf digest, then builds the tree.
 | Winterfell 0.13 | 2 | 70.0 | 51.8 |
 | Plonky3 0.8 | 2 | 24.0 | 101 |
 
-## Contributing
