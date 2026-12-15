@@ -10,7 +10,7 @@ Including in times of uncertainty, Merkle commitments, in particular, will remai
 
 Though the Merkle tree is undergraduate level, real-world deployments require decisions about hash functions, arity, salting strategies, encoding conventions, capping, and more. Engineers need to pull these levers for performance. The danger is that what looks like a performance optimization may actually change the security guarantees of the scheme.
 
-With that in mind, we have compiled a comprehensive list of essential features into a single construction. These features include layer-specific hash functions, arities and alphabets, configurable commitment caps, and domain separation. Additionally, we package a second construction capturing all of these features plus hiding.
+With that in mind, we have compiled a comprehensive list of features into a single construction. These features include layer-specific hash functions, arities and alphabets, configurable commitment caps, and domain separation. Additionally, we package a second construction capturing all of these features plus hiding.
 
 The immediate benefit of this approach to protocol developers is that they can explore the described optimization space without the need to implement a greenfield Merkle commitment scheme for each experiment. Basic [testing](https://github.com/z-tech/notmerklecommitments) shows that agents should not be trusted to write Merkle commitments on their own. In addition, even frontier models have been shown to inconsistently identify vulnerabilities in Merkle commitments that contain known security issues.
 
