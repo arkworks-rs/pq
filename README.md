@@ -4,10 +4,9 @@
 > and exact on purpose. The text for humans is
 > [crates/merkle-commitment/HUMANS.md](crates/merkle-commitment/HUMANS.md).
 
-Hash-based building blocks for cryptographic software of any kind: proof
+Hash-based building blocks for cryptographic software: proof
 systems, signature schemes, FHE and MPC applications, and anything else that
-commits to data with a hash. Security rests on the hash function alone, with
-no number-theoretic assumption, which is what post-quantum designs need.
+commits to data with a hash.
 
 This file is the index of the repository: what each crate is and where its
 own README is. How to call a crate is in that crate's README, not here.
