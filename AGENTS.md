@@ -1,95 +1,74 @@
-# Notes for agents (and people in a hurry)
+# Notes for agents working on this repository
 
-You are writing a proof system and need a Merkle commitment. This file tells
-you which `ark-mc` call fits, what it costs, and what goes wrong.
+Two kinds of agent arrive here.
 
-## Should you depend on it
+- **You want to use the library** (you are writing cryptographic software of
+  any kind, such as a proof system, a signature scheme or an FHE application,
+  and need a Merkle commitment). Read
+  [`crates/merkle-commitment/README.md`](crates/merkle-commitment/README.md).
+  It has the dependency line, a working example, the table of which call fits
+  what you have, and the mistakes to avoid. Nothing below is for you.
+- **You are changing this repository.** Read the rest of this file.
 
-Yes if you need any of: batch openings, domain separation, salted leaves, a
-tree over BLAKE3 or SHA-256 that is faster than one hash call per vertex.
-Check the speed claim on your shape before you decide:
+## READMEs
 
-```sh
-cd benches
-ROW=<row bytes> SALT=<salt bytes> LOG=<log2 leaves> \
-  cargo bench --features lib-hardware --bench your_shape
-```
+Every README in this repository is written for coding agents. The text for
+humans is one file, `crates/merkle-commitment/HUMANS.md`.
 
-It prints the time of a hand-written keyed-BLAKE3 tree and of `ark-mc` for
-that shape, measured in the same process.
+### Which README "the README" is
 
-No if: you need a sparse or updatable tree, a non-power-of-two arity mix the
-`Floorplan` cannot express, leaves longer than 1016 bytes with BLAKE3 (hash
-the row first and commit to its digest), or reviewed production code (there
-has been no security review).
+**"Update the README", with no path, means the README of the crate or
+directory your change is in.** For work on `ark-mc` that is
+`crates/merkle-commitment/README.md`. It is not the root `README.md`.
 
-## Dependency line
+- Edit the root `README.md` only when the user names it, or when what it
+  holds has changed: the list of crates, a headline number, a link.
+- If a request could mean more than one file, edit the nearest one and say
+  which file you edited in the first line of your reply.
+- When you finish, name every README you changed. Do not change one silently
+  because it was near the code.
 
-```toml
-ark-mc = { version = "0.1", features = ["blake3", "hardware", "parallel", "std"] }
-```
+### What each file is for
 
-| Feature | Effect |
-|---|---|
-| `sha256`, `blake3` | The built-in hashers. None is on by default. |
-| `hardware` | SIMD batches from `ark-hardware` (the only `unsafe`). Same digests. |
-| `std` | Detect CPU features at run time. Without it, only compile-time features are used. |
-| `parallel` | Hash layers on the rayon pool. |
-| `rand` | `commit_hiding`, which draws the salts itself. |
+| File | Purpose | Holds | Does not hold |
+|---|---|---|---|
+| `README.md` (root) | Index of the repository. | What each crate is, a link to its README, a few headline numbers. | How to call anything. |
+| `crates/merkle-commitment/README.md` | The front door of `ark-mc`. It is also the crate's rustdoc front page (`#![doc = include_str!]` in `lib.rs`) and what crates.io shows. | Whether to depend on it, the dependency line, a compiling example, "you have X, call Y", mistakes to avoid, the bench command, benchmark tables, the scope of the proofs, guarantees and limits. | How to work on the repository. |
+| `crates/merkle-commitment/HUMANS.md` | The maintainer's own text for people. | Motivation and background. | **Never edit it** unless the user asks for that file by name. Link to it freely. |
+| `crates/hashers/README.md`, `crates/hardware/README.md` | The front door of each supporting crate. | What the crate provides, what is tested and proved. | `ark-mc` usage. |
+| `benches/README.md` | How to run and read the comparison benchmarks. | One command per benchmark, its variables, how to report numbers. | Results (those are in the `ark-mc` README). |
+| `crates/merkle-commitment/benches/README.md` | The crate's own criterion benchmarks. | Baseline and comparison commands. | |
+| `crates/merkle-commitment/docs/tex/README.md` | How to build the PDFs. | Build commands. | |
+| `crates/merkle-commitment/CHANGELOG.md` | What changed. | Every public addition, change and breaking change. | |
+| `AGENTS.md` (this file) | Rules for agents changing the repository. | | Library usage. |
 
-`no_std` with `alloc` is supported for every feature except `std`.
+### Rules for editing a README
 
-## You have X, call Y
+- **Keep the note at the top**: that the file is written for agents, with the
+  link to `HUMANS.md`. A new README gets the same note.
+- **One home per fact.** A call, a number or a limit is written in one file,
+  and the others link to it. Do not copy a table into a second README.
+- **Write for an agent deciding in a few minutes.** Lead with what the thing
+  is and when not to use it. Then the shortest working call. Give exact
+  names, types, commands and error values. No marketing and no history.
+- **Examples compile.** Every `rust` block in
+  `crates/merkle-commitment/README.md` is compiled and run by
+  `cargo test -p ark-mc --doc --features blake3`. Run it after editing that
+  file. No placeholders such as `/* ... */`.
+- **Links in `crates/merkle-commitment/README.md` are absolute**
+  (`https://github.com/arkworks-rs/pq/blob/main/...`), because the file is
+  also read on docs.rs and crates.io, where relative links break. Links in
+  the other READMEs are relative.
+- **A number carries its machine, thread count and command**, and changes
+  only after it has been measured again.
+- **A claim about a proof or a test names the file** that holds it, and is
+  checked against that file before it is written.
+- **When the public API changes**, update in the same pull request: the
+  "you have X, call Y" table and the mistakes list in the `ark-mc` README if
+  they are affected, `CHANGELOG.md`, and `docs/PANIC_INVENTORY.md` if a new
+  path can be reached by a verifier.
 
-All in `ark_mc::hashers::blake3_byte_layout` unless noted. Every row below
-has a runnable file in [`crates/merkle-commitment/examples`](crates/merkle-commitment/examples).
-
-| You have | Call | Example |
-|---|---|---|
-| All rows in memory, row length known at compile time | `Blake3BasedConfig::arity2(..).tree()?.commit_based(&rows, &salts)` | `commit_open_verify.rs` |
-| The same, and you want the library to draw the salts | `Blake3HidingConfig` and `commit_hiding` (feature `rand`) | `tests/hiding.rs` |
-| Rows computed block by block, on your own threads | `tree.commit_blocks(len, block_len, salts, \|blocks\| ..)` and `LeafBlock::hash` | `streaming_blocks.rs` |
-| Row length known only at run time | `Blake3RowsConfig::arity2(.., row_len)?.tree()?`, then `commit_rows`, `commit_blocks` (`RowBlock::hash`), `open_based`, `verify_based` | `runtime_row_tree.rs` |
-| Your own digest storage | `hash_row_leaves_into_slots` and `Blake3Node::hash_vertex_slots_into_keyed` | `runtime_rows.rs` |
-| Leaf digests you computed yourself | `tree.commit_leaf_digests_above(leaves, lower, salts)` | `benches/benches/zook_shape.rs` |
-| Positions to open | `tree.open_based(&opened_rows, &trapdoor, &positions)` | `commit_open_verify.rs` |
-| A commitment to check | `tree.verify_based(&commitment, len, &positions, &opening)` | `commit_open_verify.rs` |
-| 32-byte symbols, no salts, SHA-256 | `sha256_byte_layout::Sha256Config` and `commit_direct` | `sha256_direct.rs` |
-| Another hash function | implement `LeafLayerHasher` and `InternalLayerHasher`, build a `Floorplan` | `src/hashers/sha256_byte_layout.rs` is the model |
-
-## Things that go wrong
-
-- **`open_based` takes the opened rows only**, in the order of the
-  positions, not the whole message.
-- **Positions are non-empty, sorted, distinct and in range.** Anything else
-  is `TreeError` on the prover side and `false` on the verifier side.
-- **Level 0 is the top.** The leaf layer of a binary tree over `2^d` leaves
-  is level `d`. `Separator::for_layer(prefix, n, level)` takes that level.
-- **Derive the key once per layer** with `layer_key`, then call the `_keyed`
-  entries. Deriving it per call costs one BLAKE3 compression per call.
-- **When you hash a layer in several runs**, pass
-  `separator.starting_at(first_index)` for each run. Leaving it out gives
-  digests that are valid for index 0 and wrong everywhere else, and nothing
-  fails until verification.
-- **Slot padding is not hashed.** A 28-byte digest in a 32-byte slot leaves
-  four zero bytes that the entries write and do not read. If slots travel in
-  a proof, the verifier must check the padding or drop it.
-- **A BLAKE3 leaf is one chunk**: row + salt + 8 bytes is at most 1024. The
-  typed leaf refuses to compile beyond that; `Blake3RowsConfig::new` and
-  `hash_row_leaves_into_slots` return `RowShapeError::RowLength`.
-- **A run-time row is passed as a slice** (`&[u8]`, or `Vec<u8>`) to
-  `commit_based`, `open_based` and in an `Opening`. One of another length
-  than the tree's is `TreeError::LeafInput` on commit and `false` on
-  verify.
-- **One configuration per protocol id.** The separator does not hold the
-  arity, depth, cap width or digest length. Two different trees must not
-  share a `(protocol_id, session_id)` pair.
-- **Salts hide only if they are uniform and independent.** `commit_based`
-  takes whatever you pass.
-- **`-C target-cpu=native` or the `std` feature** is needed for the SHA-256
-  kernels and the AVX-512 row routine to be chosen.
-
-## Working on this repository
+## Building, testing, proofs
 
 - `cargo fmt --all --check`, `cargo clippy --all-targets -p ark-mc --features sha256,blake3,hardware,parallel -- -D warnings`, `cargo test --workspace --features sha256,blake3,hardware,parallel`.
 - Library code must not panic on any input; `unwrap`, `expect` and `panic!`
@@ -105,5 +84,9 @@ has a runnable file in [`crates/merkle-commitment/examples`](crates/merkle-commi
 - Digests are frozen by `tests/vectors.rs`. A change that moves them is a
   breaking change.
 - Benchmarks live in `benches/`, a separate workspace. `your_shape` is the
-  CI speed gate; `zook_shape` models a prover that hashes 2^18 rows of 512
-  bytes in blocks.
+  CI speed gate; `zook_shape` is a large commitment hashed in blocks (2^18
+  rows of 512 bytes), the shape one proof system produces.
+- The library is a general Merkle commitment. Do not write a README, a doc
+  comment or an error message as if every caller were a proof system: say
+  "committer" and "verifier", and name proof systems only as one use among
+  others (signature schemes, FHE, MPC, any post-quantum design).

@@ -1,5 +1,12 @@
 # ark-hardware
 
+> **This README is written for coding agents, not for people.** It is terse
+> and exact on purpose. The text for humans is
+> [HUMANS.md](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/HUMANS.md).
+
+You probably want [`ark-mc`](../merkle-commitment/README.md) with its
+`hardware` feature, which uses this crate for you.
+
 CPU-specific fast paths for the portable code in the other `ark-*` crates.
 
 ## Why this crate exists
