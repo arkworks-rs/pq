@@ -13,6 +13,9 @@ No digest changes: the frozen vectors in `tests/vectors.rs` are untouched.
   buffer, and `commit_blocks` with `RowBlock` commits block by block. Same
   commitment, trapdoor and openings as `Blake3BasedConfig` with a
   `Blake3Leaf` of that row length.
+- `commit_blocks_reusing` on `Blake3BasedTree` and `Blake3RowsTree`:
+  `commit_blocks` that takes its digest storage from the layers of a spent
+  commitment instead of allocating and zeroing it. Same output.
 - `LeafLayerHasher::accepts` (provided, `true`): a leaf hasher can refuse an
   adapted layer.
 - `Blake3BasedTree::commit_blocks` and `LeafBlock`: commit to rows block by
@@ -39,6 +42,20 @@ No digest changes: the frozen vectors in `tests/vectors.rs` are untouched.
 
 ### Changed
 
+- `commit_blocks` with `parallel` zeroes long digest layers on rayon's
+  threads. For 2^20 + 2^17 rows in 256-row blocks under an allocator that
+  reuses memory: about 6 ms of set-up before the first block, now 1.6 ms.
+- `commit_blocks` with `std` groups the blocks, up to sixteen to a group:
+  nothing is laid out per block before `run`, a block owns no memory, and
+  the thread that hashes the last block of a group also hashes the levels
+  up to the group's root. For the same trees with `commit_blocks_reusing`:
+  about 0.35 ms outside `run` (set-up, the levels above the blocks, and
+  freeing), now about 0.12 ms (c7i.4xlarge). Without `std` every block owns
+  its places from the start, as before, in one allocation for all blocks.
+- BLAKE3 digests in slots narrower than 32 bytes are written with one copy
+  each, and on AVX-512 a batch of 16 leaf digests is finished straight into
+  its slots. A 256-row block of 512-byte rows with its tree levels: 23.0 µs,
+  now 21.5 µs, the time of the same work in 32-byte slots (one thread).
 - Breaking: `TreeError::LeafInput` and `BlockCommitError::RowBytes` are new
   variants; an exhaustive `match` on either needs an arm.
 - Every BLAKE3 entry builds its hash inputs in place instead of copying
