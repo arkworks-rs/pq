@@ -1,5 +1,14 @@
 # Commit benchmarks
 
+> **This README is written for coding agents, not for people.** It is terse
+> and exact on purpose. The text for humans is
+> [HUMANS.md](../HUMANS.md).
+
+These are the crate's own criterion benchmarks of `commit`, for comparing a
+change with a saved baseline. The comparison against a hand-written tree and
+against other libraries is in the repository's
+[`benches/`](../../../benches/README.md).
+
 Run a baseline before changing the implementation:
 
 ```sh

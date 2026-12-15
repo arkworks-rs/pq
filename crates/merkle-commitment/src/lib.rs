@@ -1,4 +1,6 @@
 #![no_std]
+// The README is the crate documentation; `cargo test` compiles its example.
+#![cfg_attr(feature = "blake3", doc = include_str!("../README.md"))]
 
 extern crate alloc;
 #[cfg(feature = "std")]

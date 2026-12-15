@@ -1,78 +1,163 @@
-# Merkle Commitments (ark-mc)
+# ark-mc
 
-Merkle commitments with SHA-256, BLAKE3, or bring your own hasher.
-Commitments can be hiding (with salted leaves) or non-hiding. Each layer of the
-tree can have its own arity and its own hash function.
+> **This README is written for coding agents, not for people.** It is terse
+> and exact on purpose. The text for humans, with the motivation and
+> background, is [HUMANS.md](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/HUMANS.md).
 
-The construction is defined in the
-[Scheme PDF](docs/tex/construction.pdf).
+Merkle commitments: commit to a list of byte strings, open one position or a
+batch, verify. BLAKE3, SHA-256 or your own hasher; salted or plain leaves; any
+arity per level; a cap of several roots.
+
+It is a general vector commitment, not tied to one kind of protocol. Use it
+wherever your design commits to data with a hash and later reveals parts of
+it:
+
+- **Proof systems**: the oracles of an IOP, FRI or a code-based SNARK.
+- **Signature schemes**: a tree over one-time or few-time public keys, where
+  a signature opens one leaf.
+- **FHE, MPC and other protocols**: committing to ciphertexts, keys, shares
+  or a transcript, then opening chosen entries.
+- **Anything post-quantum**: its security rests on the hash function alone,
+  with no number-theoretic assumption. The proofs so far are in the classical
+  random-oracle model; see [Formal verification](#formal-verification).
+
+A "row" below is one committed item: a byte string, all of one length. What
+the bytes are is yours to decide.
+
+Use it instead of writing the tree when you need any of: batch openings that
+share siblings, domain separation in every vertex, salted leaves, or a tree
+that hashes faster than one hash call per vertex.
+
+Do not use it if you need a sparse or updatable tree, or reviewed production
+code. It defines its own vertex encoding, so it does not reproduce the trees
+of a standard that fixes one (XMSS, LMS, SLH-DSA); it fits a new design or
+one free to choose its encoding.
+
+One limit has a workaround: with BLAKE3, a row and its salt together are at
+most 1016 bytes. For a longer row, hash it first and commit to its digest.
+Lifting the limit is [issue #20](https://github.com/arkworks-rs/pq/issues/20).
 
 > **Warning:** this is an experimental research library. It has not received
 > a security review.
 
-## Use
+## Install
 
-No hasher is on by default. Enable `sha256`, `blake3`, or both. With neither,
-the crate is the hasher-generic core and you supply the hashers.
+The crate is not on crates.io yet. Depend on the repository:
 
 ```toml
-ark-mc = { version = "0.1", features = ["blake3", "hardware", "parallel", "std"] }
+ark-mc = { git = "https://github.com/arkworks-rs/pq", features = ["blake3", "hardware", "parallel", "std"] }
 ```
 
-`hardware` hashes in SIMD batches (same digests), `std` detects CPU features
-at run time, `parallel` uses the rayon pool, `rand` adds `commit_hiding`.
-Without `std` the crate is `no_std` with `alloc`.
+| Feature | Effect |
+|---|---|
+| `blake3`, `sha256` | The built-in hashers. None is on by default; with neither you supply the hashers. |
+| `hardware` | SIMD batches from `ark-hardware` (the only `unsafe`). Same digests. |
+| `std` | Detect CPU features at run time. Without it only compile-time features are used, and the crate is `no_std` with `alloc`. |
+| `parallel` | Hash layers on the rayon pool. |
+| `rand` | `commit_hiding`, which draws the salts itself. |
 
-### A prover's commitment: salted rows, BLAKE3
+## Commit, open, verify: salted rows, BLAKE3
+
+Rows of `row_len` bytes lie end to end in one buffer. This compiles as it is
+(feature `blake3`) and is run by `cargo test`.
 
 ```rust
-use ark_mc::hashers::blake3_byte_layout::{encoded_len, Blake3BasedConfig, Blake3Leaf, Digest28};
+use ark_mc::hashers::blake3_byte_layout::Blake3RowsConfig;
 
-const ROW: usize = 512;
 const SALT: usize = 16;
+let row_len = 512; // a run-time value
+let n = 1 << 10;
+let rows: Vec<u8> = (0..n * row_len).map(|i| i as u8).collect();
+// Demo salts. For hiding, draw every salt from a cryptographic RNG.
+let salts = vec![[7u8; SALT]; n];
 
+// Distinct protocols and sessions must use distinct ids.
 let (protocol_id, session_id) = ([1u8; 32], [2u8; 32]);
-let (depth, cap_width) = (10, 1);
-let leaf = Blake3Leaf::<ROW, SALT, 28, { encoded_len(ROW + SALT) }>::default();
-let config = Blake3BasedConfig::arity2(&protocol_id, &session_id, depth, cap_width, leaf);
+// Binary tree of depth 10 under one root: up to 2^10 rows.
+let config = Blake3RowsConfig::<&[u8], SALT>::arity2(&protocol_id, &session_id, 10, 1, row_len).unwrap();
 let tree = config.tree().unwrap();
 
-let rows: Vec<[u8; ROW]> = (0..1000u32).map(|i| [i as u8; ROW]).collect();
-let salts: Vec<[u8; SALT]> = /* one fresh uniform salt per row */;
-
-let committed = tree.commit_based::<_, Vec<Digest28>>(&rows, &salts).unwrap();
-
+// Committer: commit, then open some positions (sorted, distinct).
+let committed = tree.commit_rows(&rows, salts).unwrap();
 let positions = [3, 512, 999];
-let opened: Vec<[u8; ROW]> = positions.iter().map(|&i| rows[i]).collect();
+let opened: Vec<&[u8]> = positions.iter().map(|&i| &rows[i * row_len..][..row_len]).collect();
 let opening = tree.open_based(&opened, &committed.trapdoor, &positions).unwrap();
 
-assert!(tree.verify_based(&committed.commitment, rows.len(), &positions, &opening));
+// Verifier: the commitment, the number of rows, the positions, the opening.
+assert!(tree.verify_based(&committed.commitment, n, &positions, &opening));
 ```
 
-### Which call
+`committed.commitment` is the cap (`Vec<[u8; 28]>`), `opening.values` the
+opened rows, `opening.salts` their salts and `opening.coset` the sibling
+digests per level. The library fixes no wire format: serialise those fields
+as your protocol needs.
 
-Each has a file in [`examples/`](examples) that CI runs.
+## You have X, call Y
+
+All in `ark_mc::hashers::blake3_byte_layout` unless noted. Every row has a
+runnable file in [`examples/`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/examples) that CI runs.
 
 | You have | Call | Example |
 |---|---|---|
-| All rows in memory | `commit_based`, `open_based`, `verify_based` | [`commit_open_verify.rs`](examples/commit_open_verify.rs) |
-| Rows computed block by block on your own threads | `commit_blocks` | [`streaming_blocks.rs`](examples/streaming_blocks.rs) |
-| The same, again and again for one message length | `commit_blocks_reusing` with the last output's `trapdoor.layers` | its doc comment |
-| A row length known at run time | `Blake3RowsConfig`: `commit_rows`, `commit_blocks`, `open_based`, `verify_based` | [`runtime_row_tree.rs`](examples/runtime_row_tree.rs) |
-| Your own digest storage | `hash_row_leaves_into_slots`, `hash_vertex_slots_into_keyed` | [`runtime_rows.rs`](examples/runtime_rows.rs) |
-| 32-byte symbols, no salts, SHA-256 (the proved tree) | `commit_direct`, `open_direct`, `verify_direct` | [`sha256_direct.rs`](examples/sha256_direct.rs) |
+| Rows in one buffer, row length known at run time | `Blake3RowsConfig::arity2(.., row_len)?.tree()?.commit_rows(&rows, salts)` | [`runtime_row_tree.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/examples/runtime_row_tree.rs) |
+| Rows as `[u8; N]`, row length known at compile time | `Blake3BasedConfig::arity2(..).tree()?.commit_based(&rows, &salts)` | [`commit_open_verify.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/examples/commit_open_verify.rs) |
+| Rows computed block by block, on your own threads | `tree.commit_blocks(len, block_len, salts, \|blocks\| ..)`, then `RowBlock::hash` or `LeafBlock::hash` on each block | [`streaming_blocks.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/examples/streaming_blocks.rs), [`runtime_row_tree.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/examples/runtime_row_tree.rs) |
+| The same, again and again for one message length | `tree.commit_blocks_reusing(.., spent_output.trapdoor.layers, ..)`: no allocation or zeroing of digest storage | its doc comment |
+| The library should draw the salts | `Blake3HidingConfig` and `commit_hiding` (feature `rand`) | [`tests/hiding.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/tests/hiding.rs) |
+| Leaf digests you computed yourself | `tree.commit_leaf_digests_above(leaves, lower, salts)` | [`zook_shape.rs`](https://github.com/arkworks-rs/pq/blob/main/benches/benches/zook_shape.rs) |
+| Your own digest storage, no library tree | `hash_row_leaves_into_slots` and `Blake3Node::hash_vertex_slots_into_keyed` | [`runtime_rows.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/examples/runtime_rows.rs) |
+| Positions to open | `tree.open_based(&opened_rows, &trapdoor, &positions)` | [`commit_open_verify.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/examples/commit_open_verify.rs) |
+| A commitment to check | `tree.verify_based(&commitment, len, &positions, &opening)` | [`commit_open_verify.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/examples/commit_open_verify.rs) |
+| 32-byte symbols, no salts, SHA-256 (the proved tree) | `sha256_byte_layout::Sha256Config`, then `commit_direct`, `open_direct`, `verify_direct` | [`sha256_direct.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/examples/sha256_direct.rs) |
+| Another hash function | implement `LeafLayerHasher` and `InternalLayerHasher`, build a `Floorplan` | [`sha256_byte_layout.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/src/hashers/sha256_byte_layout.rs) is the model |
 
-[AGENTS.md](../../AGENTS.md) has the longer table and the mistakes to avoid.
-Changes are in [CHANGELOG.md](CHANGELOG.md).
+For large inputs use `commit_rows` or `commit_blocks`. `commit_based` copies
+the whole message before hashing it: on 9·2^17 rows of 512 bytes it took
+about 320 ms where `commit_blocks` took about 19 ms (Xeon Platinum 8488C,
+16 threads).
 
-### Against the tree you would write yourself
+## Mistakes to avoid
 
-`benches/benches/your_shape.rs` times a twenty-line keyed-BLAKE3 tree (one
-call per leaf and per parent, on the rayon pool) and this library, for the
-shape you give it:
+- **`open_based` takes the opened rows only**, in the order of the
+  positions, not the whole message.
+- **Positions are non-empty, sorted, distinct and in range.** Anything else
+  is `TreeError::InvalidQuery` for the committer and `false` for the
+  verifier.
+- **A run-time row is passed as a slice** (`&[u8]` or `Vec<u8>`) to
+  `commit_based`, `open_based` and in an `Opening`. One of another length
+  than the tree's is `TreeError::LeafInput` on commit and `false` on verify.
+- **A BLAKE3 leaf is one chunk**: row + salt + 8 bytes is at most 1024. The
+  typed leaf refuses to compile beyond that; `Blake3RowsConfig::new` and
+  `hash_row_leaves_into_slots` return `RowShapeError::RowLength`. For a
+  longer row, hash it first and commit to its digest
+  ([issue #20](https://github.com/arkworks-rs/pq/issues/20) tracks removing
+  the limit).
+- **One configuration per protocol id.** The separator does not hold the
+  arity, depth, cap width or digest length. Two different trees must not
+  share a `(protocol_id, session_id)` pair.
+- **Salts hide only if they are uniform and independent.** `commit_based`,
+  `commit_rows` and `commit_blocks` take whatever you pass.
+- **Level 0 is the top.** The leaf layer of a binary tree over `2^d` leaves
+  is level `d`. `Separator::for_layer(prefix, n, level)` takes that level.
+- **If you hash layers yourself, derive the key once per layer** with
+  `layer_key` and call the `_keyed` entries, and pass
+  `separator.starting_at(first_index)` for every run that does not start at
+  index 0. Leaving that out gives digests that are valid for index 0 and
+  wrong everywhere else, and nothing fails until verification.
+- **Slot padding is not hashed.** A 28-byte digest in a 32-byte slot leaves
+  four zero bytes that the entries write and do not read. If slots are sent
+  to a verifier, it must check the padding or drop it.
+- **`-C target-cpu=native` or the `std` feature** is needed for the SHA-256
+  kernels and the AVX-512 row routine to be chosen.
+
+## Is it faster than the tree you would write
+
+Measure your own shape on your own machine. This times a twenty-line
+keyed-BLAKE3 tree (one call per leaf and per parent, on the rayon pool) and
+this library in the same process:
 
 ```sh
-cd benches
+git clone https://github.com/arkworks-rs/pq && cd pq/benches
 ROW=512 SALT=16 LOG=18 cargo bench --features lib-hardware --bench your_shape
 ```
 
@@ -86,6 +171,29 @@ Apple M1 Pro, 8 threads, best of 5, 28-byte digests:
 | 2^20 of 64 bytes + 16-byte salt | 39.8 ms | 18.0 ms |
 | 2^17 of 960 bytes + 32-byte salt | 28.2 ms | 12.7 ms |
 | 2^20 of 32 bytes, no salt | 28.0 ms | 12.9 ms |
+
+CI runs this comparison on x86-64 and AArch64 and fails if the library takes
+more than 85% of the hand-written time.
+
+## Why trust it more than your own tree
+
+- **Trees written from scratch go wrong.** Five models were each asked for a
+  Merkle commitment library; four produced one with a security or robustness
+  failure, such as a broken position binding or a verifier that panics. The
+  libraries and the attacks are in
+  [notmerklecommitments](https://github.com/z-tech/notmerklecommitments).
+  Pinning each of those failures with a test here is
+  [issue #21](https://github.com/arkworks-rs/pq/issues/21).
+- **Frozen digests.** [`tests/vectors.rs`](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/tests/vectors.rs) fixes the
+  bytes; they match with and without `hardware`.
+- **A verifier that does not panic** on malformed openings: see the
+  [panic inventory](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/docs/PANIC_INVENTORY.md).
+- **Lean proofs** for the SHA-256 arity-2 tree, re-checked by CI on every
+  change: see [Formal verification](#formal-verification) for their scope.
+- **Changes** are in [CHANGELOG.md](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/CHANGELOG.md). A change that moves a
+  digest is a breaking change.
+
+The construction is defined in the [scheme PDF](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/docs/tex/construction.pdf).
 
 ## Benchmarks
 
@@ -162,18 +270,18 @@ The commitment is generic over the hash function and configuration, but formally
 [hax](https://github.com/cryspen/hax) extracts the portable Rust code to Lean. Lean proofs relate the extracted commit,
 open and verify operations to their counterparts in z-lean’s non-hiding Merkle commitment contract. This argument trusts the extraction.
 Its scope ends at the extracted code, before compilation or hardware acceleration.
-[Proof statements](proofs/sha256-direct/lean/Sha256Direct/Verification/ZLeanMain.lean)
+[Proof statements](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/proofs/sha256-direct/lean/Sha256Direct/Verification/ZLeanMain.lean)
 
 The statements hold for a tree of `depth ≥ 1` binary levels on a message of
 exactly `2^depth` symbols, so there is one root and no promotion. The
-700-symbol, depth-10 example above is valid Rust outside that scope. A normal
+salted BLAKE3 example at the top is outside that scope. A normal
 build also hashes eight inputs at a time through a portable batched SHA-256
 that is excluded from the extraction (`cfg(not(hax))`); tests compare it with
 the extracted one-input code.
 
 For SHA-256, the hash proofs cover the compression function and the 147-byte
 node input used by this tree.
-[SHA-256 proofs](proofs/sha256-direct/lean/Sha256Direct/Verification/FipsMain.lean)
+[SHA-256 proofs](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/proofs/sha256-direct/lean/Sha256Direct/Verification/FipsMain.lean)
 
 For BLAKE3, the portable single-chunk
 implementation extracts and type-checks in Lean. A suitable Lean target remains an open question.
@@ -212,8 +320,8 @@ function. [Model definitions and bounds](https://github.com/z-tech/z-lean/blob/9
   `Sha256BasedConfig` or `Blake3BasedConfig` takes its salts from the caller
   in `commit_based`, and hides only if every one is sampled independently and
   uniformly and is long enough for the application.
-- **Malformed openings.** The [verification tests](tests/vectors.rs) exercise
-  rejection of malformed inputs. The [panic inventory](docs/PANIC_INVENTORY.md)
+- **Malformed openings.** The [verification tests](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/tests/vectors.rs) exercise
+  rejection of malformed inputs. The [panic inventory](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/docs/PANIC_INVENTORY.md)
   lists checks and preconditions in the implementation.
 - **Not constant time.** The tree hashes public data except salts, whose
   handling has not been reviewed for side channels.

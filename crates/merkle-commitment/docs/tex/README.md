@@ -1,5 +1,9 @@
 # Documents
 
+> **This README is written for coding agents, not for people.** It is terse
+> and exact on purpose. The text for humans is
+> [HUMANS.md](../../HUMANS.md).
+
 - `construction.pdf`: the construction as implemented, for engineers. Rebuild
   with `make -C crates/merkle-commitment/docs/tex construction` (pdfLaTeX only).
 - `textbook_chapter_draft.pdf`: a draft textbook chapter with the full
