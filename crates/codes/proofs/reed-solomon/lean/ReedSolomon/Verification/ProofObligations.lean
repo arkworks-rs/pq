@@ -4,6 +4,9 @@ hax creates this file once and never modifies anything under
 `Verification/`.
 
 * `Encode.lean`: `ReedSolomon::encode` and `encode_rows_in_place` over the
-  subspace domain compute the novel-basis encoding. -/
+  subspace domain compute the novel-basis encoding.
+* `Decode.lean`: `decode` is exact, `min_distance` is the minimum distance,
+  and the encode and decode theorems for a domain built by `affine`. -/
 import ReedSolomon.Extraction
 import ReedSolomon.Verification.Encode
+import ReedSolomon.Verification.Decode
