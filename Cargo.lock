@@ -36,6 +36,7 @@ name = "ark-hardware"
 version = "0.1.0"
 dependencies = [
  "ark-hashers",
+ "ark-transforms",
  "blake3",
  "sha2",
 ]

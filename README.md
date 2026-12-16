@@ -15,7 +15,7 @@ own README is. How to call a crate is in that crate's README, not here.
 |---|---|---|
 | `ark-mc` | Merkle commitments: commit, batch-open, verify. SHA-256, BLAKE3 or your own hasher; salted (hiding) or plain leaves; any arity per layer. **This is the crate you want.** | [README](crates/merkle-commitment/README.md) |
 | `ark-hashers` | The portable hash code `ark-mc` uses. No `unsafe`. | [README](crates/hashers/README.md) |
-| `ark-hardware` | Optional CPU-specific fast paths (SHA-NI, AArch64 SHA2, AVX-512). The only crate with `unsafe`. | [README](crates/hardware/README.md) |
+| `ark-hardware` | Optional CPU-specific fast paths: hashing (SHA-NI, AArch64 SHA2, AVX-512) and the GF(2^128) butterflies of the additive transform (AVX-512, VPCLMULQDQ). The only crate with `unsafe`. | [README](crates/hardware/README.md) |
 | `ark-transforms` | Evaluation domains and their transforms: radix-2 NTT over roots of unity, additive NTT over binary subspaces. Bring your own field. | [README](crates/transforms/README.md) |
 | `ark-codes` | Error-correcting codes: the traits a committer and a verifier call, and, behind a feature, Reed–Solomon over either kind of domain. | [README](crates/codes/README.md) |
 

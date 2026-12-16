@@ -1,6 +1,6 @@
 [package]
 name = "ark-hardware"
-description = "CPU-specific implementations of hash primitives behind safe interfaces."
+description = "CPU-specific implementations of hash primitives and field transforms behind safe interfaces."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -33,6 +33,9 @@ default = []
 std = ["blake3?/std"]
 sha256 = []
 blake3 = ["dep:blake3"]
+# Butterflies of the additive transform over GF(2^128) (AVX-512, VPCLMULQDQ).
+gf2-128 = []
 
 [dev-dependencies]
+ark-transforms = { version = "0.1.0", path = "../transforms" }
 sha2 = "0.11"

@@ -8,3 +8,4 @@
 extern crate std;
 
 pub mod ark_hashers;
+pub mod ark_transforms;
