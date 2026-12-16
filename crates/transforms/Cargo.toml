@@ -1,0 +1,10 @@
+[package]
+name = "ark-transforms"
+description = "Evaluation domains and their transforms: radix-2 NTT over roots of unity, additive NTT over binary subspaces."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,22 @@
+[package]
+name = "ark-codes"
+description = "Error-correcting codes: the interface a committer and a verifier call, and Reed-Solomon over any evaluation domain."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ark-transforms = { version = "0.1.0", path = "../transforms", optional = true }
+
+[features]
+default = ["reed-solomon"]
+# The Reed-Solomon code. Without it the crate is the traits alone and has no
+# dependency.
+reed-solomon = ["dep:ark-transforms"]
+
+[dev-dependencies]
+ark-transforms = { version = "0.1.0", path = "../transforms" }

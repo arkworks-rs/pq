@@ -42,6 +42,10 @@ jobs:
             features: ""
           - package: ark-hardware
             features: sha256,blake3,std
+          - package: ark-transforms
+            features: ""
+          - package: ark-codes
+            features: ""
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

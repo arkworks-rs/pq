@@ -3,6 +3,8 @@ members = [
     "crates/merkle-commitment",
     "crates/hashers",
     "crates/hardware",
+    "crates/transforms",
+    "crates/codes",
 ]
 resolver = "2"
 

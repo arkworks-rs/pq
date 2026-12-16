@@ -1,0 +1,111 @@
+# ark-transforms
+
+> **This README is written for coding agents, not for people.** It is terse
+> and exact on purpose. The text for humans is
+> [HUMANS.md](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/HUMANS.md).
+
+Evaluation domains and the transforms over them. A domain is a value holding
+`2^k` points of a field, a polynomial basis, and the in-place transform
+between coefficients and values.
+
+| Domain | Points | Field | Transform |
+|---|---|---|---|
+| `TwoAdic` | `shift · ω^i` for a root of unity `ω` of order `2^k` | any with such a root | radix-2 NTT |
+| `Subspace` | `offset + ∑ a_s β_s` for bits `a_s` | characteristic 2 | additive NTT of Lin, Chung and Han |
+
+Use it when you need to evaluate or interpolate many polynomials over one of
+these domains. For Reed–Solomon codes use `ark-codes`, which calls this crate.
+
+**Do not use it** for a field without either structure (no large power-of-two
+root of unity and odd characteristic), or when you need the fastest transform
+for one CPU: the code here is portable and has no SIMD.
+
+## The field is yours
+
+The crate ships no field. Implement `RingElement` for your type: two constants,
+`add`, `sub`, `mul`. Then `FieldElement` on top of it: `inverse`. Only building a
+domain needs the second; the transforms do not divide.
+
+```rust
+use ark_transforms::{Domain, Error, FieldElement, RingElement, TwoAdic};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct F17(u8);
+
+impl RingElement for F17 {
+    const ZERO: Self = F17(0);
+    const ONE: Self = F17(1);
+    fn add(self, rhs: Self) -> Self {
+        F17((self.0 + rhs.0) % 17)
+    }
+    fn sub(self, rhs: Self) -> Self {
+        F17((self.0 + 17 - rhs.0) % 17)
+    }
+    fn mul(self, rhs: Self) -> Self {
+        F17((u16::from(self.0) * u16::from(rhs.0) % 17) as u8)
+    }
+}
+
+impl FieldElement for F17 {
+    fn inverse(self) -> Option<Self> {
+        (1..17).map(F17).find(|x| self.mul(*x) == Self::ONE)
+    }
+}
+
+fn main() -> Result<(), Error> {
+    // 4 has order 4 modulo 17, so the points are 1, 4, 16, 13.
+    let domain = TwoAdic::new(F17(4), 2)?;
+
+    // Two rows at once. Row 0 is 1 + 2x, row 1 is the constant 3.
+    // Entry j of row r is at j * rows + r.
+    let mut data = [1, 3, 2, 0, 0, 0, 0, 0].map(F17);
+    domain.forward_rows(2, &mut data)?;
+    assert_eq!(data, [3, 3, 9, 3, 16, 3, 10, 3].map(F17));
+
+    domain.inverse_rows(2, &mut data)?;
+    assert_eq!(data, [1, 3, 2, 0, 0, 0, 0, 0].map(F17));
+    Ok(())
+}
+```
+
+## You have / call
+
+| You have | Call |
+|---|---|
+| A root of unity of order `2^k` | `TwoAdic::new(root, k)` |
+| The same, and a nonzero coset shift | `TwoAdic::coset(root, k, shift)` |
+| `k` vectors of a binary field, linearly independent over GF(2) | `Subspace::new(&basis)` |
+| The same, and an offset | `Subspace::affine(&basis, offset)` |
+| Coefficients of `rows` polynomials, want values | `domain.forward_rows(rows, &mut data)` |
+| Values, want coefficients | `domain.inverse_rows(rows, &mut data)` |
+| One point index, want every basis polynomial at it | `domain.basis_row(index, &mut out)` |
+| One point index, want the point | `domain.point(index)` |
+
+## Layout
+
+`data` holds `rows` vectors of `size()` entries each, entry-major: entry `j`
+of row `r` is at `j * rows + r`. The `rows` values at one point are
+contiguous, so they can be hashed as one Merkle leaf without copying.
+
+## Mistakes to avoid
+
+- **Coefficients for `Subspace` are not monomial coefficients.** They are in
+  the basis documented on `Subspace`. Basis polynomial `j` has degree `j` in
+  both domains, so "the first `k` coefficients" always means "degree below
+  `k`", but the coefficient vectors of one polynomial differ between the two.
+- **A root of lower order is rejected.** `TwoAdic::new` returns `Error::Root`
+  unless the order is exactly `2^k`.
+- **No call panics on its input.** A wrong length, zero rows or an index out
+  of range is an `Error`.
+
+## What is tested, what is proved
+
+Tested in `tests/domains.rs`, over a 31-bit prime field and GF(2^128):
+
+- `forward_rows` equals `∑_j c_j · b_j(point(i))` computed from `basis_row`.
+- `Subspace::basis_row` equals the basis computed from its definition, the
+  product over every element of each span.
+- `inverse_rows` undoes `forward_rows`; several rows equal one row at a time.
+- Every documented error.
+
+Nothing in this crate is formally proved.
