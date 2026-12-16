@@ -12,3 +12,10 @@ hax-lean-lib = "v0.3.42"
 backend = "lean"
 include = ["ark_transforms::subspace", "ark_transforms::check_shape"]
 charon-args = ["--exclude", "ark_transforms::subspace::{impl core::fmt::Debug for _}"]
+
+# The two-adic domain: construction, the radix-2 forward and inverse
+# transforms, the basis row and the points.
+[scenario.two-adic]
+backend = "lean"
+include = ["ark_transforms::two_adic", "ark_transforms::check_shape"]
+charon-args = ["--exclude", "ark_transforms::two_adic::{impl core::fmt::Debug for _}"]

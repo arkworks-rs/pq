@@ -43,25 +43,29 @@ impl<E: FieldElement> TwoAdic<E> {
         if log_size >= usize::BITS {
             return Err(Error::TooLarge);
         }
-        // `root^(2^log_size) = 1` and `root^(2^(log_size - 1)) != 1`.
-        let mut power = root;
-        let mut before = root;
-        for _ in 0..log_size {
-            before = power;
-            power = power.mul(power);
-        }
-        if power != E::ONE || (log_size > 0 && before == E::ONE) {
+        if !has_order(root, log_size) {
             return Err(Error::Root);
         }
-        let root_inverse = root.inverse().ok_or(Error::Root)?;
-        let shift_inverse = shift.inverse().ok_or(Error::Shift)?;
+        let root_inverse = match root.inverse() {
+            Some(inverse) => inverse,
+            None => return Err(Error::Root),
+        };
+        let shift_inverse = match shift.inverse() {
+            Some(inverse) => inverse,
+            None => return Err(Error::Shift),
+        };
 
         let two = E::ONE.add(E::ONE);
         let mut size = E::ONE;
-        for _ in 0..log_size {
+        let mut i = 0u32;
+        while i < log_size {
             size = size.mul(two);
+            i += 1;
         }
-        let size_inverse = size.inverse().ok_or(Error::Characteristic)?;
+        let size_inverse = match size.inverse() {
+            Some(inverse) => inverse,
+            None => return Err(Error::Characteristic),
+        };
 
         let half = (1usize << log_size) / 2;
         Ok(Self {
@@ -79,6 +83,12 @@ impl<E: FieldElement> TwoAdic<E> {
         self.shift
     }
 
+    /// The number of points, `2^log_size`.
+    fn points(&self) -> usize {
+        // `log_size` is below `usize::BITS`, checked at construction.
+        1usize << self.log_size
+    }
+
     /// `ω^index` for `index < size`.
     fn root_power(&self, index: usize) -> E {
         let half = self.powers.len();
@@ -92,39 +102,23 @@ impl<E: FieldElement> TwoAdic<E> {
         }
     }
 
+    /// The point with this index, or `None` if `index >= size`.
+    fn point_at(&self, index: usize) -> Option<E> {
+        if index < self.points() {
+            Some(self.shift.mul(self.root_power(index)))
+        } else {
+            None
+        }
+    }
+
     /// The transform over the group with the given table of root powers, in
     /// place: entry `i` becomes `∑_j c_j · table[1]^(i·j)`.
     fn transform(&self, rows: usize, data: &mut [E], table: &[E]) {
-        let size = 1usize << self.log_size;
-        if self.log_size > 0 {
-            let unused = usize::BITS - self.log_size;
-            for i in 0..size {
-                let j = i.reverse_bits() >> unused;
-                if i < j {
-                    for r in 0..rows {
-                        data.swap(i * rows + r, j * rows + r);
-                    }
-                }
-            }
-        }
+        let size = self.points();
+        bit_reverse(size, rows, data);
         let mut half = 1usize;
         while half < size {
-            let stride = size / (2 * half);
-            for block in data.chunks_exact_mut(2 * half * rows) {
-                let (low, high) = block.split_at_mut(half * rows);
-                for (j, (us, vs)) in low
-                    .chunks_exact_mut(rows)
-                    .zip(high.chunks_exact_mut(rows))
-                    .enumerate()
-                {
-                    let twiddle = table[j * stride];
-                    for (u, v) in us.iter_mut().zip(vs.iter_mut()) {
-                        let t = v.mul(twiddle);
-                        *v = u.sub(t);
-                        *u = u.add(t);
-                    }
-                }
-            }
+            butterfly_layer(half, size / (2 * half), rows, data, table);
             half *= 2;
         }
     }
@@ -138,24 +132,29 @@ impl<E: FieldElement> Domain for TwoAdic<E> {
     }
 
     fn point(&self, index: usize) -> Option<E> {
-        (index < self.size()).then(|| self.shift.mul(self.root_power(index)))
+        self.point_at(index)
     }
 
     fn basis_row(&self, index: usize, out: &mut [E]) -> Result<(), Error> {
-        let x = self.point(index).ok_or(Error::Index)?;
-        if out.len() > self.size() {
+        let x = match self.point_at(index) {
+            Some(x) => x,
+            None => return Err(Error::Index),
+        };
+        if out.len() > self.points() {
             return Err(Error::Length);
         }
         let mut power = E::ONE;
-        for slot in out {
-            *slot = power;
+        let mut j = 0usize;
+        while j < out.len() {
+            out[j] = power;
             power = power.mul(x);
+            j += 1;
         }
         Ok(())
     }
 
     fn forward_rows(&self, rows: usize, data: &mut [E]) -> Result<(), Error> {
-        check_shape(self.size(), rows, data.len())?;
+        check_shape(self.points(), rows, data.len())?;
         if self.shift != E::ONE {
             // `p(shift · x) = ∑ (c_j · shift^j) x^j`.
             scale_entries(rows, data, self.shift);
@@ -165,10 +164,12 @@ impl<E: FieldElement> Domain for TwoAdic<E> {
     }
 
     fn inverse_rows(&self, rows: usize, data: &mut [E]) -> Result<(), Error> {
-        check_shape(self.size(), rows, data.len())?;
+        check_shape(self.points(), rows, data.len())?;
         self.transform(rows, data, &self.inverse_powers);
-        for x in data.iter_mut() {
-            *x = x.mul(self.size_inverse);
+        let mut i = 0usize;
+        while i < data.len() {
+            data[i] = data[i].mul(self.size_inverse);
+            i += 1;
         }
         if self.shift != E::ONE {
             scale_entries(rows, data, self.shift_inverse);
@@ -177,13 +178,100 @@ impl<E: FieldElement> Domain for TwoAdic<E> {
     }
 }
 
+/// Swaps entry `i` and entry `j` of every row, for each `i` whose bit
+/// reversal `j` (in the bits of `size`, a power of two) exceeds it.
+fn bit_reverse<E: Copy>(size: usize, rows: usize, data: &mut [E]) {
+    // `j` is the bit reversal of `i`.
+    let mut j = 0usize;
+    let mut i = 0usize;
+    while i < size {
+        if i < j {
+            let mut r = 0usize;
+            while r < rows {
+                let a = data[i * rows + r];
+                let b = data[j * rows + r];
+                data[i * rows + r] = b;
+                data[j * rows + r] = a;
+                r += 1;
+            }
+        }
+        j = next_reversed(j, size);
+        i += 1;
+    }
+}
+
+/// The bit reversal of `i + 1`, from `j`, the bit reversal of `i`, in the
+/// bits of `size`, a power of two. Adding one to `i` clears its trailing ones
+/// and sets the next bit; in `j` those are the leading bits.
+fn next_reversed(mut j: usize, size: usize) -> usize {
+    let mut bit = size >> 1;
+    while j & bit != 0 {
+        // Clears `bit`, which is set.
+        j -= bit;
+        bit >>= 1;
+    }
+    // Sets `bit`, which is clear.
+    j + bit
+}
+
+/// The butterflies pairing entries `half` apart: in block `block < stride` of
+/// `2 * half` entries, entries `u` at `j` and `v` at `half + j` become
+/// `u + t·v` and `u - t·v` for `t = table[j * stride]`.
+fn butterfly_layer<E: RingElement>(
+    half: usize,
+    stride: usize,
+    rows: usize,
+    data: &mut [E],
+    table: &[E],
+) {
+    let span = half * rows;
+    let mut block = 0usize;
+    while block < stride {
+        let base = block * 2 * span;
+        let mut j = 0usize;
+        while j < half {
+            let twiddle = table[j * stride];
+            let low = base + j * rows;
+            let high = low + span;
+            let mut r = 0usize;
+            while r < rows {
+                let u = data[low + r];
+                let t = data[high + r].mul(twiddle);
+                data[high + r] = u.sub(t);
+                data[low + r] = u.add(t);
+                r += 1;
+            }
+            j += 1;
+        }
+        block += 1;
+    }
+}
+
+/// Whether `root` has order exactly `2^log_size`: `root^(2^log_size) = 1`
+/// and, if `log_size > 0`, `root^(2^(log_size - 1)) != 1`.
+fn has_order<E: RingElement>(root: E, log_size: u32) -> bool {
+    if log_size == 0 {
+        return root == E::ONE;
+    }
+    // `root^(2^(log_size - 1))`.
+    let mut before = root;
+    let mut i = 1u32;
+    while i < log_size {
+        before = before.mul(before);
+        i += 1;
+    }
+    before != E::ONE && before.mul(before) == E::ONE
+}
+
 /// `base^0, base^1, …`, `count` of them.
 fn powers<E: RingElement>(base: E, count: usize) -> Vec<E> {
     let mut out = Vec::with_capacity(count);
     let mut power = E::ONE;
-    for _ in 0..count {
+    let mut i = 0usize;
+    while i < count {
         out.push(power);
         power = power.mul(base);
+        i += 1;
     }
     out
 }
@@ -191,10 +279,14 @@ fn powers<E: RingElement>(base: E, count: usize) -> Vec<E> {
 /// Multiplies entry `j` of every row by `factor^j`.
 fn scale_entries<E: RingElement>(rows: usize, data: &mut [E], factor: E) {
     let mut power = E::ONE;
-    for entry in data.chunks_exact_mut(rows) {
-        for x in entry {
-            *x = x.mul(power);
+    let mut start = 0usize;
+    while start < data.len() {
+        let mut r = 0usize;
+        while r < rows {
+            data[start + r] = data[start + r].mul(power);
+            r += 1;
         }
         power = power.mul(factor);
+        start += rows;
     }
 }
