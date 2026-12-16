@@ -166,3 +166,33 @@ fn subspace_rejects_a_dependent_basis_or_an_odd_field() {
     let many = vec![B128::ONE; usize::BITS as usize];
     assert_eq!(Subspace::new(&many), Err(Error::TooLarge));
 }
+
+#[test]
+fn subspace_twiddles_drive_the_same_transform() {
+    // A caller that runs the butterflies itself, with `twiddle`, gets what
+    // `forward_rows` gives.
+    let mut rng = Rng(6);
+    for dimension in 0..=7usize {
+        let basis: Vec<B128> = (0..dimension).map(|_| rng.b128()).collect();
+        let domain = Subspace::affine(&basis, rng.b128()).unwrap();
+        let coefficients: Vec<B128> = (0..1usize << dimension).map(|_| rng.b128()).collect();
+
+        let mut by_hand = coefficients.clone();
+        for layer in (0..dimension).rev() {
+            let half = 1usize << layer;
+            for (block, values) in by_hand.chunks_exact_mut(2 * half).enumerate() {
+                let t = domain.twiddle(layer, block).unwrap();
+                for j in 0..half {
+                    values[j] = values[j].add(t.mul(values[j + half]));
+                    values[j + half] = values[j].add(values[j + half]);
+                }
+            }
+            assert_eq!(domain.twiddle(layer, 1 << (dimension - layer - 1)), None);
+        }
+        assert_eq!(domain.twiddle(dimension, 0), None);
+
+        let mut expected = coefficients;
+        domain.forward_rows(1, &mut expected).unwrap();
+        assert_eq!(by_hand, expected);
+    }
+}

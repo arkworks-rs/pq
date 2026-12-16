@@ -80,6 +80,7 @@ fn main() -> Result<(), Error> {
 | Values, want coefficients | `domain.inverse_rows(rows, &mut data)` |
 | One point index, want every basis polynomial at it | `domain.basis_row(index, &mut out)` |
 | One point index, want the point | `domain.point(index)` |
+| Your own butterfly code for a binary subspace, want its multipliers | `subspace.twiddle(layer, block)` |
 
 ## Layout
 
@@ -106,6 +107,7 @@ Tested in `tests/domains.rs`, over a 31-bit prime field and GF(2^128):
 - `Subspace::basis_row` equals the basis computed from its definition, the
   product over every element of each span.
 - `inverse_rows` undoes `forward_rows`; several rows equal one row at a time.
+- Butterflies run by hand with `Subspace::twiddle` give what `forward_rows` gives.
 - Every documented error.
 
 Nothing in this crate is formally proved.
