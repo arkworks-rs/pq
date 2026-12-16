@@ -50,9 +50,7 @@ impl<D: Domain> ReedSolomon<D> {
         if message.len() != self.dimension {
             return Err(Error::Length);
         }
-        let mut word = Vec::with_capacity(self.domain.size());
-        word.extend_from_slice(message);
-        word.resize(self.domain.size(), D::Elt::ZERO);
+        let mut word = padded(message, self.domain.size(), D::Elt::ZERO);
         self.domain
             .forward_rows(1, &mut word)
             .map_err(shape_error)?;
@@ -81,9 +79,7 @@ impl<D: Domain> Encoder for ReedSolomon<D> {
             return Err(Error::Length);
         }
         // Coefficients of degree `dimension` and above are zero.
-        for x in &mut buf[self.dimension * rows..] {
-            *x = D::Elt::ZERO;
-        }
+        fill_from(buf, self.dimension * rows, D::Elt::ZERO);
         self.domain.forward_rows(rows, buf).map_err(shape_error)
     }
 }
@@ -118,18 +114,14 @@ impl<D: Domain> Decoder for ReedSolomon<D> {
         if word.len() != self.domain.size() {
             return Err(Error::Length);
         }
-        let mut coefficients = word.to_vec();
+        let mut coefficients = padded(word, word.len(), D::Elt::ZERO);
         self.domain
             .inverse_rows(1, &mut coefficients)
             .map_err(shape_error)?;
-        if coefficients[self.dimension..]
-            .iter()
-            .any(|x| *x != D::Elt::ZERO)
-        {
+        if !all_equal_from(&coefficients, self.dimension, D::Elt::ZERO) {
             return Ok(None);
         }
-        coefficients.truncate(self.dimension);
-        Ok(Some(coefficients))
+        Ok(Some(padded(&coefficients, self.dimension, D::Elt::ZERO)))
     }
 }
 
@@ -142,4 +134,44 @@ fn shape_error(error: ark_transforms::Error) -> Error {
         ark_transforms::Error::Index => Error::Position,
         _ => Error::Length,
     }
+}
+
+// The loops below are free functions over a plain element type rather than
+// inline in the methods: Aeneas does not translate a loop that refers to an
+// associated type of the code's `Domain`, nor iterator adaptors.
+
+/// The first `len` entries of `slice`, then copies of `fill` up to `len`.
+fn padded<E: Copy>(slice: &[E], len: usize, fill: E) -> Vec<E> {
+    let mut out = Vec::with_capacity(len);
+    let mut i = 0;
+    while i < len {
+        if i < slice.len() {
+            out.push(slice[i]);
+        } else {
+            out.push(fill);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Sets every entry of `buf` from index `from` on to `value`.
+fn fill_from<E: Copy>(buf: &mut [E], from: usize, value: E) {
+    let mut i = from;
+    while i < buf.len() {
+        buf[i] = value;
+        i += 1;
+    }
+}
+
+/// Whether every entry of `slice` from index `from` on equals `value`.
+fn all_equal_from<E: Copy + Eq>(slice: &[E], from: usize, value: E) -> bool {
+    let mut i = from;
+    while i < slice.len() {
+        if slice[i] != value {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
