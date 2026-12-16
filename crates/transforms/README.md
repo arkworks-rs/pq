@@ -148,10 +148,14 @@ Proved in Lean, for `Subspace` only, about the code extracted from
 `src/subspace.rs` with `cargo hax`: `forward_rows` with one row returns `Ok`
 and its output is the encoding `LinearCodes.NovelBasis.encode` of z-lean
 (theorems `forward_rows_encode` and `forward_rows_encode_message` in
-`proofs/subspace/lean/Subspace/Verification/Refine.lean`). The proof assumes
-the tables inside the `Subspace` are the ones `Subspace::affine` is meant to
-build; that `affine` builds them is not proved. Several rows, `inverse_rows`,
-`basis_row`, `point` and all of `TwoAdic` are not proved.
+`proofs/subspace/lean/Subspace/Verification/Refine.lean`). Those two assume
+the tables inside the `Subspace` are right; `affine_spec` in `Affine.lean`
+proves that every `Subspace` returned by `Subspace::affine` has the right
+tables, and `forward_rows_encode_of_affine` is the result without the
+assumption. The proofs assume your `RingElement` and `FieldElement` impls are
+the field's operations. Several rows, `inverse_rows`, `basis_row`, `point`,
+that `Error::Basis` means linear dependence, and all of `TwoAdic` are not
+proved.
 [`proofs/subspace/NOTES.md`](proofs/subspace/NOTES.md) has the exact
 statements and hypotheses.
 

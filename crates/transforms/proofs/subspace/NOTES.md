@@ -19,7 +19,7 @@ impl is excluded (Aeneas mistranslates it). No external function is assumed:
 ## What is proved
 
 `lake build` passes with no `sorry`. `../check-axioms.sh` checks that the
-three theorems marked (*) depend only on `propext`, `Classical.choice` and
+five theorems marked (*) depend only on `propext`, `Classical.choice` and
 `Quot.sound`.
 
 The specification is `LinearCodes.NovelBasis.encode` from z-lean
@@ -50,6 +50,23 @@ characteristic 2.
   `k ≤ 2^m` elements followed by zeros: entry `i` is
   `encode β m k (2^m) pt c i`.
 
+`Subspace/Verification/Affine.lean`, about the extracted constructor:
+
+- `affine_spec` (*): over a field of characteristic 2, `affine(basis,
+  offset)` returns, and what it returns is one of
+  - `Err(TooLarge)`, exactly when there are `usize::BITS` basis vectors or
+    more;
+  - `Err(Basis)`, and then `W_L(β_L) = 0` for some `L` below the dimension;
+  - `Ok(s)`, and then `s` satisfies `WF` and `W_L(β_L) ≠ 0` for every `L`.
+
+  Here `β` is the `basis` slice and `m` its length. It never returns
+  `Err(Characteristic)` in characteristic 2.
+- `forward_rows_encode_of_affine` (*): for any `Subspace` that `affine`
+  returned, `forward_rows(1, data)` on `2^m` elements returns `Ok` and entry
+  `i` of the output is `encode β m (2^m) (2^m) pt data i`. This is
+  `forward_rows_encode` with its two hypotheses about the struct discharged
+  by `affine_spec`.
+
 The specs are total: each says the call returns, so none of these functions
 panics, overflows or indexes out of range under the stated hypotheses.
 
@@ -58,22 +75,28 @@ panics, overflows or indexes out of range under the stated hypotheses.
 - `Lawful inst`: the `add` and `mul` of the caller's `RingElement` impl
   return, and return the field's sum and product. `E` is a Lean `Field` of
   characteristic 2.
-- `WF self β offset m`: the struct has `m < usize::BITS` basis elements `β`,
-  and its two tables hold `Ŵ_L(β_s)` and `Ŵ_L(offset)`. **This is assumed,
-  not proved**: it is what `Subspace::affine` is meant to build.
-- `W_L(β_L) ≠ 0` for `L < m`.
+- `LawfulField inst`, for the theorems in `Affine.lean`: `Lawful inst`, and
+  also `ZERO` and `ONE` are the field's 0 and 1, `!=` returns whether its
+  arguments differ, and `inverse` returns `None` on 0 and `Some(a⁻¹)`
+  otherwise.
+- `forward_rows_encode` and `forward_rows_encode_message` take `WF self β
+  offset m` (the struct has `m < usize::BITS` basis elements `β`, and its two
+  tables hold `Ŵ_L(β_s)` and `Ŵ_L(offset)`) and `W_L(β_L) ≠ 0` for `L < m`
+  as hypotheses. `affine_spec` proves both of every struct `affine` returns;
+  `forward_rows_encode_of_affine` is the statement without them.
 
 ## Not proved
 
-- `Subspace::affine` returns a struct that satisfies `WF` (and returns
-  `Error::Basis` exactly on a dependent basis). Until this is proved the
-  theorems above hold for a `Subspace` whose tables are right, not yet for
-  every `Subspace` that `affine` returns.
+- That `Err(Basis)` is returned exactly on a linearly dependent basis. The
+  theorem says it is returned exactly when some `W_L(β_L)` is zero; that this
+  is the same as `β_L` lying in the span of the earlier vectors is not
+  connected to a statement about linear independence.
 - `point(i)` returns the `pt β offset m i` the theorems evaluate at.
 - `forward_rows` with more than one row. `forward_layer_spec` already covers
   any number of rows; the composition over layers is done for one row only.
 - `inverse_rows`, `basis_row`, `log_size`: extracted, no theorem.
 - The error paths of `forward_rows` (zero rows, wrong length).
+- `Subspace::new` (a call to `affine` with offset `ZERO`): no separate theorem.
 - Nothing about `TwoAdic`.
 
 ## Toolchain

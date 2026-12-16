@@ -8,6 +8,8 @@ theorems=(
   ArkTransforms.SubspaceModel.layers_encode
   ark_transforms.refine.forward_rows_encode
   ark_transforms.refine.forward_rows_encode_message
+  ark_transforms.refine.affine_spec
+  ark_transforms.refine.forward_rows_encode_of_affine
 )
 standard='[propext, Classical.choice, Quot.sound]'
 

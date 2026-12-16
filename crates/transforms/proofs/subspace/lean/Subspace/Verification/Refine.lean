@@ -10,8 +10,8 @@ open Std.Do
 The extracted `forward_rows` of `ark_transforms::subspace` with one row
 computes `LinearCodes.NovelBasis.encode` (`forward_rows_encode`). The loops
 are shown to be the layers of `Model.lean`, and `layers_encode` there does
-the mathematics. `WF` is a hypothesis: that `Subspace::affine` establishes it
-is not proved here. See `../../../NOTES.md`. -/
+the mathematics. `WF` is a hypothesis here; `Affine.lean` proves that
+`Subspace::affine` establishes it. See `../../../NOTES.md`. -/
 
 namespace ark_transforms.refine
 open ArkTransforms.SubspaceModel LinearCodes.NovelBasis Polynomial
@@ -205,9 +205,10 @@ theorem vec_len_spec (v : alloc.vec.Vec E) :
   unfold alloc.vec.Vec.len rust_primitives.sequence.seq_len
   exact (WP.spec_ok _).mpr (by scalar_tac)
 
-/-- The tables of a `Subspace` hold what `affine` is meant to store: the basis
-`β`, the offset, and the normalized vanishing polynomials at both. The
-theorems below assume it; that `affine` returns such a struct is not proved. -/
+/-- The tables of a `Subspace` hold what `affine` stores: the basis `β`, the
+offset, and the normalized vanishing polynomials at both. The theorems below
+assume it; `affine_spec` in `Affine.lean` proves it of every struct that
+`affine` returns. -/
 structure WF (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) : Prop where
   bits : m < System.Platform.numBits
   len_basis : self.basis.val.length = m
