@@ -150,4 +150,17 @@ for every dimension of every domain up to 32 points:
   the dimension.
 - Every documented error.
 
-Nothing in this crate is formally proved.
+Proved in Lean, for `ReedSolomon<Subspace>` over a binary field, about the
+code extracted from `src/reed_solomon.rs` with `cargo hax`: `new` accepts
+exactly `0 < dimension ≤ size`; `encode` and `encode_rows_in_place` (any
+number of rows) return the novel-basis encoding of z-lean; `decode` returns
+`Some` exactly on codewords, with their unique message; `min_distance` is the
+code's minimum distance; every documented error. The proofs assume your
+`RingElement` and `FieldElement` impls are the field's operations.
+`generator_row`'s output and `ReedSolomon<TwoAdic>` are not proved.
+[`proofs/reed-solomon/NOTES.md`](proofs/reed-solomon/NOTES.md) has the exact
+statements and hypotheses.
+
+`src/reed_solomon.rs` is extracted, and CI compares the extraction with the
+committed one: after changing that file run
+`cargo hax extract -p ark-codes reed-solomon` and rebuild the proofs.

@@ -13,6 +13,14 @@ theorems=(
   ark_codes.refine.encode_rows_in_place_spec_of_new
   ark_codes.refine.encode_rows_in_place_zero_rows
   ark_codes.refine.encode_rows_in_place_length_error
+  ark_codes.refine.decode_spec
+  ark_codes.refine.decode_length_error
+  ark_codes.refine.min_distance_spec
+  ark_codes.refine.radius_spec
+  ark_codes.refine.generator_row_error_spec
+  ark_codes.refine.encode_spec_of_affine
+  ark_codes.refine.encode_rows_in_place_spec_of_affine
+  ark_codes.refine.decode_spec_of_affine
 )
 standard='[propext, Classical.choice, Quot.sound]'
 

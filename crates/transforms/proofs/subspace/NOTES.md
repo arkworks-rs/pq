@@ -193,9 +193,8 @@ panics, overflows or indexes out of range under the stated hypotheses.
 - `basis_row`: extracted, no theorem.
 - That a concrete Rust type, such as GF(2^128) in `ark-hardware`, satisfies
   `LawfulField`. Every theorem takes it as a hypothesis.
-- ark-codes: `ReedSolomon` is not extracted, so its `encode`,
-  `encode_rows_in_place`, `decode` and `min_distance` are connected to these
-  theorems by reading the code, not by proof.
+- `ReedSolomon` of ark-codes is extracted and proved separately, on top of
+  these theorems: `crates/codes/proofs/reed-solomon/NOTES.md`.
 - `Subspace::new` (a call to `affine` with offset `ZERO`): no separate theorem.
 - Nothing about `TwoAdic`.
 
