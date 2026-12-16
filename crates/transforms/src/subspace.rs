@@ -1,7 +1,6 @@
 //! An affine subspace of a field of characteristic 2 over the two-element
 //! field, with the additive transform of Lin, Chung and Han.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::{check_shape, Domain, Error, FieldElement};
@@ -59,25 +58,34 @@ impl<E: FieldElement> Subspace<E> {
         }
         // `values[s]` is the unscaled vanishing polynomial of the span of the
         // first `i` vectors at `β_s`. The next one is `V(x) · (V(x) + V(β_i))`.
-        let mut values = basis.to_vec();
+        let mut values = copied(basis);
         let mut at_offset = offset;
-        let mut normalized = vec![E::ZERO; dimension * dimension];
+        let mut normalized = Vec::with_capacity(dimension * dimension);
         let mut normalized_offset = Vec::with_capacity(dimension);
-        for (i, row) in normalized.chunks_exact_mut(dimension.max(1)).enumerate() {
+        let mut i = 0usize;
+        while i < dimension {
             let pivot = values[i];
             // Zero exactly when `β_i` is in the span of the earlier vectors.
-            let scale = pivot.inverse().ok_or(Error::Basis)?;
-            for (slot, value) in row.iter_mut().zip(&values) {
-                *slot = value.mul(scale);
+            let scale = match pivot.inverse() {
+                Some(scale) => scale,
+                None => return Err(Error::Basis),
+            };
+            let mut s = 0usize;
+            while s < dimension {
+                normalized.push(values[s].mul(scale));
+                s += 1;
             }
             normalized_offset.push(at_offset.mul(scale));
-            for value in &mut values {
-                *value = value.mul(value.add(pivot));
+            let mut s = 0usize;
+            while s < dimension {
+                values[s] = values[s].mul(values[s].add(pivot));
+                s += 1;
             }
             at_offset = at_offset.mul(at_offset.add(pivot));
+            i += 1;
         }
         Ok(Self {
-            basis: basis.to_vec(),
+            basis: copied(basis),
             offset,
             normalized,
             normalized_offset,
@@ -94,17 +102,65 @@ impl<E: FieldElement> Subspace<E> {
         self.offset
     }
 
+    /// The number of points, `2^dimension`.
+    fn points(&self) -> usize {
+        // The dimension is below `usize::BITS`, checked at construction.
+        1usize << self.basis.len()
+    }
+
     /// `W_layer(point(index))`. It ignores the bits of `index` below `layer`.
     fn normalized_at(&self, layer: usize, index: usize) -> E {
         let dimension = self.basis.len();
-        let row = &self.normalized[layer * dimension..(layer + 1) * dimension];
         let mut value = self.normalized_offset[layer];
-        for (s, term) in row.iter().enumerate().skip(layer) {
+        let mut s = layer;
+        while s < dimension {
             if (index >> s) & 1 == 1 {
-                value = value.add(*term);
+                value = value.add(self.normalized[layer * dimension + s]);
             }
+            s += 1;
         }
         value
+    }
+
+    /// One layer of the forward transform: in every block of `2^(layer+1)`
+    /// entries, `u ← u + t·v` and `v ← u + v` for the block's `t`.
+    fn forward_layer(&self, layer: usize, rows: usize, data: &mut [E]) {
+        let half = (1usize << layer) * rows;
+        let blocks = self.points() >> (layer + 1);
+        let mut block = 0usize;
+        while block < blocks {
+            let twiddle = self.normalized_at(layer, block << (layer + 1));
+            let base = block * 2 * half;
+            let mut j = 0usize;
+            while j < half {
+                let v = data[base + half + j];
+                let u = data[base + j].add(v.mul(twiddle));
+                data[base + j] = u;
+                data[base + half + j] = u.add(v);
+                j += 1;
+            }
+            block += 1;
+        }
+    }
+
+    /// The inverse of [`forward_layer`](Self::forward_layer).
+    fn inverse_layer(&self, layer: usize, rows: usize, data: &mut [E]) {
+        let half = (1usize << layer) * rows;
+        let blocks = self.points() >> (layer + 1);
+        let mut block = 0usize;
+        while block < blocks {
+            let twiddle = self.normalized_at(layer, block << (layer + 1));
+            let base = block * 2 * half;
+            let mut j = 0usize;
+            while j < half {
+                let u = data[base + j];
+                let v = u.add(data[base + half + j]);
+                data[base + half + j] = v;
+                data[base + j] = u.add(v.mul(twiddle));
+                j += 1;
+            }
+            block += 1;
+        }
     }
 }
 
@@ -117,36 +173,41 @@ impl<E: FieldElement> Domain for Subspace<E> {
     }
 
     fn point(&self, index: usize) -> Option<E> {
-        if index >= self.size() {
+        if index >= self.points() {
             return None;
         }
         let mut point = self.offset;
-        for (s, vector) in self.basis.iter().enumerate() {
+        let mut s = 0usize;
+        while s < self.basis.len() {
             if (index >> s) & 1 == 1 {
-                point = point.add(*vector);
+                point = point.add(self.basis[s]);
             }
+            s += 1;
         }
         Some(point)
     }
 
     fn basis_row(&self, index: usize, out: &mut [E]) -> Result<(), Error> {
-        if index >= self.size() {
+        if index >= self.points() {
             return Err(Error::Index);
         }
-        if out.len() > self.size() {
+        if out.len() > self.points() {
             return Err(Error::Length);
         }
-        let Some(first) = out.first_mut() else {
+        if out.is_empty() {
             return Ok(());
-        };
-        *first = E::ONE;
+        }
+        out[0] = E::ONE;
+        // Entries below `filled` are final; the next `filled` are those times
+        // the next factor.
         let mut filled = 1usize;
         let mut layer = 0usize;
         while filled < out.len() {
             let factor = self.normalized_at(layer, index);
-            let (low, high) = out.split_at_mut(filled);
-            for (slot, value) in high.iter_mut().zip(low.iter()) {
-                *slot = value.mul(factor);
+            let mut j = 0usize;
+            while j < filled && filled + j < out.len() {
+                out[filled + j] = out[j].mul(factor);
+                j += 1;
             }
             filled *= 2;
             layer += 1;
@@ -155,34 +216,33 @@ impl<E: FieldElement> Domain for Subspace<E> {
     }
 
     fn forward_rows(&self, rows: usize, data: &mut [E]) -> Result<(), Error> {
-        check_shape(self.size(), rows, data.len())?;
-        for layer in (0..self.basis.len()).rev() {
-            let half = 1usize << layer;
-            for (block, values) in data.chunks_exact_mut(2 * half * rows).enumerate() {
-                let twiddle = self.normalized_at(layer, block << (layer + 1));
-                let (low, high) = values.split_at_mut(half * rows);
-                for (u, v) in low.iter_mut().zip(high.iter_mut()) {
-                    *u = u.add(v.mul(twiddle));
-                    *v = u.add(*v);
-                }
-            }
+        check_shape(self.points(), rows, data.len())?;
+        let mut layer = self.basis.len();
+        while layer > 0 {
+            layer -= 1;
+            self.forward_layer(layer, rows, data);
         }
         Ok(())
     }
 
     fn inverse_rows(&self, rows: usize, data: &mut [E]) -> Result<(), Error> {
-        check_shape(self.size(), rows, data.len())?;
-        for layer in 0..self.basis.len() {
-            let half = 1usize << layer;
-            for (block, values) in data.chunks_exact_mut(2 * half * rows).enumerate() {
-                let twiddle = self.normalized_at(layer, block << (layer + 1));
-                let (low, high) = values.split_at_mut(half * rows);
-                for (u, v) in low.iter_mut().zip(high.iter_mut()) {
-                    *v = u.add(*v);
-                    *u = u.add(v.mul(twiddle));
-                }
-            }
+        check_shape(self.points(), rows, data.len())?;
+        let mut layer = 0usize;
+        while layer < self.basis.len() {
+            self.inverse_layer(layer, rows, data);
+            layer += 1;
         }
         Ok(())
     }
+}
+
+/// A copy of `slice`.
+fn copied<E: Copy>(slice: &[E]) -> Vec<E> {
+    let mut out = Vec::with_capacity(slice.len());
+    let mut i = 0usize;
+    while i < slice.len() {
+        out.push(slice[i]);
+        i += 1;
+    }
+    out
 }
