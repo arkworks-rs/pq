@@ -17,6 +17,7 @@ hax creates this file once and never modifies anything under
 * `Distance.lean`: the code is z-lean's Reed–Solomon code, of minimum
   distance `2^m - k + 1`.
 * `Decode.lean`: `inverse_rows` decides membership in the code.
+* `BasisRow.lean`: `basis_row(i)` is the novel basis polynomials at point `i`.
 
 See `../NOTES.md` for what is and is not proved. -/
 import Subspace.Extraction
@@ -30,3 +31,4 @@ import Subspace.Verification.Distance
 import Subspace.Verification.Points
 import Subspace.Verification.ZookParams
 import Subspace.Verification.Decode
+import Subspace.Verification.BasisRow
