@@ -64,6 +64,9 @@ dependencies = [
 [[package]]
 name = "ark-transforms"
 version = "0.1.0"
+dependencies = [
+ "ark-hardware",
+]
 
 [[package]]
 name = "arrayvec"

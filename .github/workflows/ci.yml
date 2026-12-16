@@ -44,6 +44,10 @@ jobs:
             features: sha256,blake3,gf2-128,std
           - package: ark-transforms
             features: ""
+          - package: ark-transforms
+            features: hardware
+          - package: ark-transforms
+            features: hardware,std
           - package: ark-codes
             features: ""
           - package: ark-codes
@@ -105,13 +109,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --no-fail-fast -p ark-hardware --features sha256,blake3,gf2-128,std
+      - run: cargo test --locked --no-fail-fast -p ark-transforms --features hardware,std
       - run: cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,std
       - run: cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,parallel,std
 
   # The 16-row BLAKE3 routine needs AVX-512F, and the GF(2^128) butterflies
   # need VPCLMULQDQ as well; hosted runners promise neither. Where the runner
   # has them, `ARK_REQUIRE_AVX512` and `ARK_REQUIRE_GF2_128_KERNEL` fail the
-  # job if the routines were not the ones tested; where it does not, the job
+  # job if the routines were not the ones tested (the second also covers the
+  # fast path of `ark-transforms`); where it does not, the job
   # says so in a warning instead of passing silently.
   avx512-kernels:
     name: AVX-512 kernels
@@ -131,6 +137,7 @@ jobs:
             echo "::warning::This runner lacks AVX-512F or VPCLMULQDQ: the GF(2^128) butterflies were not tested in this run."
           fi
           cargo test --locked --no-fail-fast -p ark-hardware --features sha256,blake3,gf2-128,std
+          cargo test --locked --no-fail-fast -p ark-transforms --features hardware,std
           cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,std
 
   # `ark-hardware` accepts a range of `blake3` releases; the lock file tests

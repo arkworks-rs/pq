@@ -8,3 +8,16 @@ rust-version.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+# `hardware`: the AVX-512 butterflies for GF(2^128), and that field's element.
+ark-hardware = { version = "0.1.0", path = "../hardware", features = ["gf2-128"], optional = true }
+
+[features]
+default = []
+# Adds `gf2_128`: a subspace domain over GF(2^128) that runs on CPU-specific
+# kernels where the CPU has them, and on the portable code elsewhere.
+hardware = ["dep:ark-hardware"]
+# Detect the CPU's instructions at run time. Without it the kernels are used
+# only if their instructions were enabled at compile time.
+std = ["ark-hardware?/std"]

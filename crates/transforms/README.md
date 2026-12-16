@@ -18,7 +18,8 @@ these domains. For Reed–Solomon codes use `ark-codes`, which calls this crate.
 
 **Do not use it** for a field without either structure (no large power-of-two
 root of unity and odd characteristic), or when you need the fastest transform
-for one CPU: the code here is portable and has no SIMD.
+for one CPU and field other than GF(2^128): the code here is portable, and
+the only fast path is the one under [Feature `hardware`](#feature-hardware).
 
 ## The field is yours
 
@@ -82,6 +83,33 @@ fn main() -> Result<(), Error> {
 | One point index, want the point | `domain.point(index)` |
 | Your own butterfly code for a binary subspace, want its multipliers | `subspace.twiddle(layer, block)` |
 
+## Feature `hardware`
+
+Off by default. Without it the crate has no dependency and every transform is
+the portable one. With it, the crate depends on `ark-hardware` and gains the
+module `gf2_128`:
+
+| Item | Is |
+|---|---|
+| `gf2_128::Element` | The field GF(2^128) as polynomials over GF(2) modulo x^128 + x^7 + x^2 + x + 1; `Element(u128)`, bit `i` the coefficient of x^i. Implements `RingElement` and `FieldElement`. |
+| `gf2_128::Gf2_128Subspace` | A `Domain` over `Element` with the points, basis and outputs of `Subspace<Element>`. `new(&basis)`, `affine(&basis, offset)`. |
+
+`Gf2_128Subspace` runs `forward_rows` and `inverse_rows` on the AVX-512
+kernels of `ark-hardware` when the CPU has AVX-512F and VPCLMULQDQ, and on the
+portable code otherwise. The outputs are equal either way.
+`is_accelerated()` says which one runs; `portable()` returns the
+`Subspace<Element>` inside.
+
+- The fast path exists for this one field. Any other element type, your own
+  GF(2^128) type included, uses `Subspace` and the portable code.
+- Detection is at run time and needs the feature `std` as well
+  (`features = ["hardware", "std"]`). Without `std` the kernels are used only
+  if the build itself enables the instructions (`-C target-feature`).
+- The fast path is single-threaded and transforms the buffer in place, like
+  the portable one. Start rows on 64-byte boundaries for full speed.
+- The Lean proof is about `Subspace`. That the fast path equals it is tested
+  (`tests/hardware.rs`), not proved.
+
 ## Layout
 
 `data` holds `rows` vectors of `size()` entries each, entry-major: entry `j`
@@ -109,6 +137,12 @@ Tested in `tests/domains.rs`, over a 31-bit prime field and GF(2^128):
 - `inverse_rows` undoes `forward_rows`; several rows equal one row at a time.
 - Butterflies run by hand with `Subspace::twiddle` give what `forward_rows` gives.
 - Every documented error.
+
+Tested in `tests/hardware.rs`, with the feature `hardware`: `Gf2_128Subspace`
+gives the outputs, points, basis rows and errors of `Subspace` over an
+independent GF(2^128) type, for dimensions 0 to 10, a random basis and offset,
+and 1 to 17 rows. CI runs it on a CPU with the instructions and fails if the
+kernels were not the code under test (`ARK_REQUIRE_GF2_128_KERNEL`).
 
 Proved in Lean, for `Subspace` only, about the code extracted from
 `src/subspace.rs` with `cargo hax`: `forward_rows` with one row returns `Ok`

@@ -80,8 +80,15 @@ quarters' and its eighths', in that order. This crate does not walk the
 layers; the caller does (see the test `layers_from_the_kernels_equal_ark_transforms`,
 which rebuilds `Subspace::forward_rows` from these calls and compares).
 
-`ark-transforms` does not call this module. A caller that wants the fast path
-runs the layers itself with these kernels.
+`Element` is the same field as a type: a transparent wrapper of the `u128`
+with portable `add`, `mul` and `inverse`. `Element::as_words` and
+`Element::as_words_mut` view a slice of elements as the `[u128]` the kernels
+take.
+
+`ark-transforms` with its feature `hardware` walks the layers for you:
+`ark_transforms::gf2_128::Gf2_128Subspace` is a `Domain` over `Element` that
+runs `forward_rows` and `inverse_rows` on these kernels. Call the kernels
+directly only when you need your own layer order, threading or element type.
 
 Rows should start on 64-byte boundaries: the kernels are correct either way,
 but a row that straddles cache lines costs about half the speed.

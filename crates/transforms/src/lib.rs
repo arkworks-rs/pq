@@ -4,6 +4,8 @@
 
 extern crate alloc;
 
+#[cfg(feature = "hardware")]
+pub mod gf2_128;
 mod subspace;
 mod two_adic;
 

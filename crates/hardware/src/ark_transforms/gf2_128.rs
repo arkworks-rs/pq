@@ -18,6 +18,69 @@ use core::ops::Range;
 #[cfg(any(target_arch = "x86_64", test))]
 const FOLD: u64 = 0x87;
 
+/// An element of the field, for a caller that has no type of its own.
+///
+/// It is a `u128` and nothing else in memory, so a slice of elements is a
+/// slice of `u128` ([`Element::as_words`]), which is what the kernels take.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(transparent)]
+pub struct Element(pub u128);
+
+impl Element {
+    /// The sum, which is also the difference.
+    #[inline]
+    pub const fn add(self, rhs: Self) -> Self {
+        Self(self.0 ^ rhs.0)
+    }
+
+    /// The product, by shift and add: portable, and slow. The kernels are the
+    /// fast multiplication.
+    pub const fn mul(self, rhs: Self) -> Self {
+        let (mut acc, mut a, mut i) = (0u128, self.0, 0);
+        while i < 128 {
+            if (rhs.0 >> i) & 1 == 1 {
+                acc ^= a;
+            }
+            // `a * x`: the bit that leaves at the top comes back as `FOLD`.
+            let carry = a >> 127;
+            a = (a << 1) ^ (carry * 0x87);
+            i += 1;
+        }
+        Self(acc)
+    }
+
+    /// The inverse, `None` for zero: the power 2^128 - 2.
+    pub const fn inverse(self) -> Option<Self> {
+        if self.0 == 0 {
+            return None;
+        }
+        // The product of the squares `self^(2^i)` for i = 1..128.
+        let (mut power, mut acc, mut i) = (self, Self(1), 1);
+        while i < 128 {
+            power = power.mul(power);
+            acc = acc.mul(power);
+            i += 1;
+        }
+        Some(acc)
+    }
+
+    /// The elements as the integers they are.
+    #[inline]
+    pub const fn as_words(elements: &[Self]) -> &[u128] {
+        // SAFETY: `Element` is `repr(transparent)` over `u128`, so the two
+        // slices have the same layout and every value of one is a value of
+        // the other.
+        unsafe { core::slice::from_raw_parts(elements.as_ptr().cast(), elements.len()) }
+    }
+
+    /// The elements as the integers they are.
+    #[inline]
+    pub fn as_words_mut(elements: &mut [Self]) -> &mut [u128] {
+        // SAFETY: as in `as_words`; the borrow is exclusive.
+        unsafe { core::slice::from_raw_parts_mut(elements.as_mut_ptr().cast(), elements.len()) }
+    }
+}
+
 /// `t * x^64` in the field.
 const fn times_x64(t: u128) -> u128 {
     let high = t >> 64;
@@ -722,6 +785,24 @@ mod tests {
         ];
         out.extend(rng.elements(8));
         out
+    }
+
+    #[test]
+    fn element_arithmetic_equals_the_reference() {
+        let mut rng = Rng(6);
+        let values = multipliers(&mut rng);
+        for &a in &values {
+            for &b in &values {
+                assert_eq!(Element(a).mul(Element(b)).0, mul(a, b));
+            }
+            match Element(a).inverse() {
+                None => assert_eq!(a, 0),
+                Some(inverse) => assert_eq!(mul(a, inverse.0), 1),
+            }
+        }
+        let mut elements = [Element(1), Element(2)];
+        Element::as_words_mut(&mut elements)[1] = 7;
+        assert_eq!(Element::as_words(&elements), &[1, 7]);
     }
 
     #[test]
