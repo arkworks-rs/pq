@@ -1,5 +1,5 @@
 import ReedSolomon.Extraction
-import ReedSolomon.Verification.SubspaceRows
+import Subspace.Verification.Rows
 import Subspace.Verification.Affine
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
@@ -288,7 +288,7 @@ theorem encode_spec_of_new [CharP E 2] (finst : ark_transforms.FieldElement E)
 theorem checked_mul_eq (a b c : Std.Usize) (h : a.val * b.val = c.val) :
     core.num.Usize.checked_mul a b = ok (core.option.Option.Some c) := by
   simp [core.num.Usize.checked_mul, core.num.Usize.overflowing_mul,
-    rust_primitives.arithmetic.overflowing_mul_usize, port.uoverflowing_mul_eq a b c h]
+    rust_primitives.arithmetic.overflowing_mul_usize, uoverflowing_mul_eq a b c h]
 
 theorem ne_some_self (c : Std.Usize) :
     core.cmp.PartialEq.ne.default
@@ -360,7 +360,7 @@ theorem encode_rows_in_place_spec [CharP E 2] (finst : ark_transforms.FieldEleme
           Nat.mul_le_mul_right _ (by omega)
         omega
       rw [if_neg this, dif_neg hh]
-  step with port.forward_rows_encode_message_rows finst hf.ring self.domain β offset m wf hind
+  step with forward_rows_encode_message_rows finst hf.ring self.domain β offset m wf hind
     rows hrows b1 hlen1 self.dimension.val hk _ hdata as ⟨ r, s1, h1, h2, h3 ⟩
   subst h1
   simp only [core.result.Result.map_err, bind_tc_ok, bind_ok]

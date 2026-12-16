@@ -254,6 +254,7 @@ jobs:
       LEAN_PROJECT: crates/merkle-commitment/proofs/sha256-direct/lean
       PORTABLE_PROJECT: crates/hashers/proofs/sha256-portable/lean
       TRANSFORMS_PROJECT: crates/transforms/proofs/subspace/lean
+      CODES_PROJECT: crates/codes/proofs/reed-solomon/lean
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -276,6 +277,7 @@ jobs:
           test -n "$aeneas"
           test "$aeneas" = "$(pin crates/hashers/hax.toml)"
           test "$aeneas" = "$(pin crates/transforms/hax.toml)"
+          test "$aeneas" = "$(pin crates/codes/hax.toml)"
           cd "${XDG_CACHE_HOME:-$HOME/.cache}/hax/tools/aeneas/$aeneas"
           test -f rust-toolchain
           rustup toolchain install
@@ -284,6 +286,7 @@ jobs:
           cargo hax extract --locked -p ark-hashers sha256-portable
           cargo hax extract --locked -p ark-mc sha256-direct
           cargo hax extract --locked -p ark-transforms subspace
+          cargo hax extract --locked -p ark-codes reed-solomon
       - name: The extraction is the committed one
         run: |
           set -euo pipefail
@@ -310,7 +313,9 @@ jobs:
             ${{ env.PORTABLE_PROJECT }}/.lake
             ${{ env.TRANSFORMS_PROJECT }}/.lake
             !${{ env.TRANSFORMS_PROJECT }}/.lake/packages/mathlib
-          key: lake-${{ runner.os }}-${{ hashFiles('crates/merkle-commitment/proofs/sha256-direct/lean/lake-manifest.json', 'crates/merkle-commitment/proofs/sha256-direct/lean/lean-toolchain', 'crates/transforms/proofs/subspace/lean/lake-manifest.json', 'crates/transforms/proofs/subspace/lean/lean-toolchain') }}
+            ${{ env.CODES_PROJECT }}/.lake
+            !${{ env.CODES_PROJECT }}/.lake/packages/mathlib
+          key: lake-${{ runner.os }}-${{ hashFiles('crates/merkle-commitment/proofs/sha256-direct/lean/lake-manifest.json', 'crates/merkle-commitment/proofs/sha256-direct/lean/lean-toolchain', 'crates/transforms/proofs/subspace/lean/lake-manifest.json', 'crates/transforms/proofs/subspace/lean/lean-toolchain', 'crates/codes/proofs/reed-solomon/lean/lake-manifest.json') }}
       - name: Fetch Mathlib's build cache
         working-directory: ${{ env.LEAN_PROJECT }}
         run: lake exe cache get
@@ -329,6 +334,16 @@ jobs:
         run: lake build
       - name: Axioms of the headline theorems (ark-transforms)
         run: crates/transforms/proofs/check-axioms.sh
+      # ReedSolomon of ark-codes over the subspace domain. Its project
+      # requires the ark-transforms project above by path.
+      - name: Fetch Mathlib's build cache (ark-codes)
+        working-directory: ${{ env.CODES_PROJECT }}
+        run: lake exe cache get
+      - name: lake build (ark-codes)
+        working-directory: ${{ env.CODES_PROJECT }}
+        run: lake build
+      - name: Axioms of the headline theorems (ark-codes)
+        run: crates/codes/proofs/check-axioms.sh
 
   sorry-budget:
     name: Lean sorry budget
