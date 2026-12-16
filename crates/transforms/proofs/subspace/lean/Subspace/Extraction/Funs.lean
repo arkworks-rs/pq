@@ -27,7 +27,7 @@ noncomputable section
 namespace ark_transforms
 
 /-- [ark_transforms::Domain::size]:
-    Source: 'crates/transforms/src/lib.rs', lines 77:4-79:5
+    Source: 'crates/transforms/src/lib.rs', lines 79:4-81:5
     Visibility: public -/
 @[trait_default]
 def Domain.size.default
@@ -39,7 +39,7 @@ def Domain.size.default
   1#usize <<< i
 
 /-- [ark_transforms::check_shape]:
-    Source: 'crates/transforms/src/lib.rs', lines 154:0-162:1 -/
+    Source: 'crates/transforms/src/lib.rs', lines 156:0-164:1 -/
 def check_shape
   (size : Std.Usize) (rows : Std.Usize) (len : Std.Usize) :
   RustM (core.result.Result Unit Error)

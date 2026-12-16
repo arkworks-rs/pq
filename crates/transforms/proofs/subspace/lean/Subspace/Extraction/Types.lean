@@ -23,7 +23,7 @@ set_option maxRecDepth 2048
 namespace ark_transforms
 
 /-- Trait declaration: [ark_transforms::RingElement]
-    Source: 'crates/transforms/src/lib.rs', lines 21:0-38:1
+    Source: 'crates/transforms/src/lib.rs', lines 23:0-40:1
     Visibility: public -/
 structure RingElement (Self : Type) where
   ZERO : RustM Self
@@ -35,14 +35,14 @@ structure RingElement (Self : Type) where
   mul : Self → Self → RustM Self
 
 /-- Trait declaration: [ark_transforms::FieldElement]
-    Source: 'crates/transforms/src/lib.rs', lines 43:0-46:1
+    Source: 'crates/transforms/src/lib.rs', lines 45:0-48:1
     Visibility: public -/
 structure FieldElement (Self : Type) where
   RingElementInst : RingElement Self
   inverse : Self → RustM (core.option.Option Self)
 
 /-- [ark_transforms::Error]
-    Source: 'crates/transforms/src/lib.rs', lines 113:0-134:1
+    Source: 'crates/transforms/src/lib.rs', lines 115:0-136:1
     Visibility: public -/
 @[discriminant isize]
 inductive Error where
@@ -56,7 +56,7 @@ inductive Error where
 | Basis : Error
 
 /-- Trait declaration: [ark_transforms::Domain]
-    Source: 'crates/transforms/src/lib.rs', lines 69:0-108:1
+    Source: 'crates/transforms/src/lib.rs', lines 71:0-110:1
     Visibility: public -/
 structure Domain (Self : Type) (Self_Elt : Type) where
   RingElementInst : RingElement Self_Elt

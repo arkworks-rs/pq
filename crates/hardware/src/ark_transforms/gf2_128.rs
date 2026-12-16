@@ -464,7 +464,13 @@ mod backend {
             let ahead = s.wrapping_add(16 * k + FOLD16_AHEAD).cast::<i8>();
             let mut line = 0;
             while line < 4 {
-                _mm_prefetch::<_MM_HINT_T0>(ahead.wrapping_add(64 * line));
+                // SAFETY: a prefetch is a hint and accesses no memory, so any
+                // address is allowed. (The call is safe from Rust 1.90 on;
+                // the block is for 1.89.)
+                #[allow(unused_unsafe)]
+                unsafe {
+                    _mm_prefetch::<_MM_HINT_T0>(ahead.wrapping_add(64 * line));
+                }
                 line += 1;
             }
             let mut low = _mm512_setzero_si512();
