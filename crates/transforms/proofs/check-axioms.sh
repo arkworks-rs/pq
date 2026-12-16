@@ -19,6 +19,28 @@ theorems=(
   ark_transforms.refine.forward_rows_encode_rows_of_affine
   ark_transforms.refine.forward_rows_encode_message_rows_of_affine
   ark_transforms.refine.forward_rows_error_spec
+  ark_transforms.refine.inverse_layer_spec
+  ark_transforms.refine.inverse_rows_forward_rows
+  ark_transforms.refine.forward_rows_inverse_rows
+  ark_transforms.refine.inverse_rows_decode
+  ark_transforms.refine.inverse_rows_rows_zero
+  ark_transforms.refine.inverse_rows_length
+  ArkTransforms.SubspaceModel.pt_ne
+  ArkTransforms.SubspaceModel.range_encode_eq_reedSolomon
+  ArkTransforms.SubspaceModel.encode_minDistance
+  ArkTransforms.SubspaceModel.mem_code_iff_high_coeffs_zero
+  ArkTransforms.SubspaceModel.encode_truncate
+  ark_transforms.refine.inverse_rows_accepts_iff_codeword
+  ark_transforms.refine.point_spec
+  ark_transforms.refine.point_spec_of_affine
+  ark_transforms.refine.log_size_spec_of_affine
+  ark_transforms.refine.zook_level
+  ark_transforms.refine.zook_level0
+  ark_transforms.refine.zook_level1
+  ark_transforms.refine.zook_level2
+  ark_transforms.refine.zook_level3
+  ark_transforms.refine.zook_w2
+  ark_transforms.refine.level0_kept
 )
 standard='[propext, Classical.choice, Quot.sound]'
 

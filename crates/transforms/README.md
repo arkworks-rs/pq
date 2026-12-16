@@ -156,9 +156,13 @@ proves that every `Subspace` returned by `Subspace::affine` has the right
 tables, and the `_of_affine` theorems are the results without the
 assumption. `affine_spec_independent` in `Independence.lean` proves that
 `affine` returns `Error::Basis` exactly when the basis is linearly dependent
-over GF(2). The proofs assume your `RingElement` and `FieldElement` impls are
-the field's operations. `inverse_rows`, `basis_row`, `point` and all of
-`TwoAdic` are not proved.
+over GF(2). `Inverse.lean` and `Decode.lean` prove that `inverse_rows` undoes
+`forward_rows`, interpolates, and so decides whether a word is a codeword;
+`Points.lean` that `point(i)` is the point the encoding evaluates at;
+`Distance.lean` that the code is Reed–Solomon of minimum distance
+`2^m - k + 1`; `ZookParams.lean` the code shapes of the Zook prover. The
+proofs assume your `RingElement` and `FieldElement` impls are the field's
+operations. `basis_row` and all of `TwoAdic` are not proved.
 [`proofs/subspace/NOTES.md`](proofs/subspace/NOTES.md) has the exact
 statements and hypotheses.
 

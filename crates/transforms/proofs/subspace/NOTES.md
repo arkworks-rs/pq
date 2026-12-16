@@ -101,6 +101,71 @@ entry `j` of row `r` is at index `j * rows + r`.
   other than `2^m · rows` returns `Err(Length)`, and `data` is unchanged.
   `check_shape_spec` is the full spec of `check_shape`, overflow included.
 
+`Subspace/Verification/Inverse.lean`, the inverse transform:
+
+- `inverse_layer_spec`: `inverse_layer` returns and is one inverse layer
+  (`IsInvLayer`); `isLayer_iff_isInvLayer`: in characteristic 2 a layer and
+  the inverse layer with the same twiddles undo each other.
+- `inverse_rows_forward_rows`, `forward_rows_inverse_rows` (*): for any
+  `rows ≥ 1` and `data.len() = 2^m · rows`, running `forward_rows` then
+  `inverse_rows` (or the reverse) returns `Ok` twice and gives back `data`.
+- `inverse_rows_decode` (*): `inverse_rows(1, data)` on `2^m` elements
+  returns `Ok` and its output is the coefficient vector whose encoding
+  `encode β m (2^m) (2^m) pt` is `data` (interpolation).
+- `inverse_rows_rows_zero`, `inverse_rows_length` (*): zero rows give
+  `Err(Rows)`, a wrong length `Err(Length)`, and `data` is unchanged.
+
+`Subspace/Verification/Points.lean`:
+
+- `point_spec` (*): `point(i)` returns `Some (pt β offset m i)` for
+  `i < 2^m` and `None` otherwise. It needs only `Lawful` (for `add`), the
+  basis and offset fields and `m < usize::BITS`, not the tables.
+  `point_spec_of_affine` (*) states it for any `Subspace` `affine` returned;
+  `log_size_spec_of_affine` (*): `log_size()` is the number of basis vectors.
+
+`Subspace/Verification/Distance.lean`, mathematics only:
+
+- `pt_ne` (*): the `2^m` points are distinct when `W_L(β_L) ≠ 0` for
+  `L < m`.
+- `range_encode_eq_reedSolomon` (*): the codewords `encode β m k (2^m) pt c`
+  are exactly z-lean's Reed–Solomon code `reedSolomonSubmodule` (evaluations
+  of the polynomials of degree below `k`) on those points.
+- `encode_minDistance` (*): for `1 ≤ k ≤ 2^m` the minimum distance is
+  `2^m - k + 1`, the number `ReedSolomon::min_distance` returns.
+- `mem_code_iff_high_coeffs_zero`, `encode_truncate` (*): a word is a
+  codeword of dimension `k` iff its interpolated coefficients vanish from `k`
+  on, and then the first `k` of them are the only message encoding to it.
+  This is the radius-0 decoder of ark-codes, as mathematics.
+
+`Subspace/Verification/Decode.lean`:
+
+- `inverse_rows_accepts_iff_codeword` (*): for `k ≤ 2^m`,
+  `inverse_rows(1, data)` on `2^m` elements returns `Ok`; its output is zero
+  from index `k` on iff `data` is a codeword of dimension `k`, and then its
+  first `k` entries are the only message encoding to `data`. This is the
+  test and the output of `ReedSolomon::decode`.
+
+`Subspace/Verification/ZookParams.lean`, the code shapes of the Zook prover
+(`zo0k`, `rust/zook-x86/src/pk/qopen_params.rs`), over a field of
+characteristic 2 with basis `1, x, …, x^(m-1)`:
+
+- `zook_level` (*): if `x` has a minimal polynomial over GF(2) of degree at
+  least 21, `m ≤ 21`, `k ≤ 2^m` and `R ≥ 1`, then `affine` on
+  `1, x, …, x^(m-1)` with any offset returns `Ok(s)`, and `forward_rows` on
+  `s` with `R` rows of messages of length `k` returns `Ok` and encodes every
+  row (`EncodesRows`).
+- `zook_level0` to `zook_level3`, `zook_w2` (*): the instances
+  `(m, offset, k, rows)` = `(21, 0, 786761, 32)`, `(17, x^17, 49329, 16)`,
+  `(14, x^14, 3198, 16)`, `(11, x^11, 367, 17)` and the W2 code
+  `(11, x^11, 265, 2)`, with every numeric side condition discharged.
+- `level0_kept` (*): at level 0 the entries Zook keeps, indices
+  `7·2^17 ≤ i < 2^21` (sixteenths 7 to 15, 1,179,648 points), are the
+  encoding of each row on those points. There is no puncturing code in
+  Rust; this states which entries of the full codeword are used.
+- `upper_half_encode`: dimension `d+1` with offset 0, read at index
+  `2^d + b`, is dimension `d` with offset `β_d` at `b`, which is how Zook
+  builds levels 1 to 3.
+
 The specs are total: each says the call returns, so none of these functions
 panics, overflows or indexes out of range under the stated hypotheses.
 
@@ -118,12 +183,19 @@ panics, overflows or indexes out of range under the stated hypotheses.
   tables hold `Ŵ_L(β_s)` and `Ŵ_L(offset)`) and `W_L(β_L) ≠ 0` for `L < m`
   as hypotheses. `affine_spec` proves both of every struct `affine` returns;
   `forward_rows_encode_of_affine` is the statement without them.
+- `zook_level` and its instances assume, besides `LawfulField`, only that
+  the field element `x` has a minimal polynomial over GF(2) of degree at
+  least 21 (true for the generator of GF(2^128)), with any
+  `Algebra (ZMod 2) E`.
 
 ## Not proved
 
-- `point(i)` returns the `pt β offset m i` the theorems evaluate at.
-- `inverse_rows`, `basis_row`, `log_size`: extracted, no theorem.
-- The error paths of `inverse_rows`.
+- `basis_row`: extracted, no theorem.
+- That a concrete Rust type, such as GF(2^128) in `ark-hardware`, satisfies
+  `LawfulField`. Every theorem takes it as a hypothesis.
+- ark-codes: `ReedSolomon` is not extracted, so its `encode`,
+  `encode_rows_in_place`, `decode` and `min_distance` are connected to these
+  theorems by reading the code, not by proof.
 - `Subspace::new` (a call to `affine` with offset `ZERO`): no separate theorem.
 - Nothing about `TwoAdic`.
 
