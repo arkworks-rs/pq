@@ -145,17 +145,20 @@ and 1 to 17 rows. CI runs it on a CPU with the instructions and fails if the
 kernels were not the code under test (`ARK_REQUIRE_GF2_128_KERNEL`).
 
 Proved in Lean, for `Subspace` only, about the code extracted from
-`src/subspace.rs` with `cargo hax`: `forward_rows` with one row returns `Ok`
-and its output is the encoding `LinearCodes.NovelBasis.encode` of z-lean
-(theorems `forward_rows_encode` and `forward_rows_encode_message` in
-`proofs/subspace/lean/Subspace/Verification/Refine.lean`). Those two assume
+`src/subspace.rs` with `cargo hax`: `forward_rows` returns `Ok` and its output
+is the encoding `LinearCodes.NovelBasis.encode` of z-lean (theorems
+`forward_rows_encode` and `forward_rows_encode_message` in
+`proofs/subspace/lean/Subspace/Verification/Refine.lean` for one row, and
+`forward_rows_encode_rows` and `forward_rows_encode_message_rows` in
+`Rows.lean` for any number of rows, each row encoded). Those assume
 the tables inside the `Subspace` are right; `affine_spec` in `Affine.lean`
 proves that every `Subspace` returned by `Subspace::affine` has the right
-tables, and `forward_rows_encode_of_affine` is the result without the
-assumption. The proofs assume your `RingElement` and `FieldElement` impls are
-the field's operations. Several rows, `inverse_rows`, `basis_row`, `point`,
-that `Error::Basis` means linear dependence, and all of `TwoAdic` are not
-proved.
+tables, and the `_of_affine` theorems are the results without the
+assumption. `affine_spec_independent` in `Independence.lean` proves that
+`affine` returns `Error::Basis` exactly when the basis is linearly dependent
+over GF(2). The proofs assume your `RingElement` and `FieldElement` impls are
+the field's operations. `inverse_rows`, `basis_row`, `point` and all of
+`TwoAdic` are not proved.
 [`proofs/subspace/NOTES.md`](proofs/subspace/NOTES.md) has the exact
 statements and hypotheses.
 

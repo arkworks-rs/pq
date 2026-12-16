@@ -19,7 +19,7 @@ impl is excluded (Aeneas mistranslates it). No external function is assumed:
 ## What is proved
 
 `lake build` passes with no `sorry`. `../check-axioms.sh` checks that the
-five theorems marked (*) depend only on `propext`, `Classical.choice` and
+theorems marked (*) depend only on `propext`, `Classical.choice` and
 `Quot.sound`.
 
 The specification is `LinearCodes.NovelBasis.encode` from z-lean
@@ -67,6 +67,40 @@ characteristic 2.
   `forward_rows_encode` with its two hypotheses about the struct discharged
   by `affine_spec`.
 
+`Subspace/Verification/Independence.lean`, linear independence:
+
+- `InSubsetSpan β i x`: `x` is a sum of some of `β_0, …, β_{i-1}` (the
+  GF(2)-span). `SubsetSumIndependent β n`: no nonempty subset of
+  `β_0, …, β_{n-1}` sums to zero (linear independence over GF(2)). Both are
+  stated with subset sums, so no `Algebra (ZMod 2)` instance is needed.
+- `Wpoly_eval_eq_zero_iff_mem_span` (*): if `W_L(β_L) ≠ 0` for every
+  `L < i`, then `W_i(x) = 0` iff `x` is in the span of `β_0, …, β_{i-1}`.
+- `independent_iff_Wpoly_ne_zero` (*): `SubsetSumIndependent β n` iff
+  `W_L(β_L) ≠ 0` for every `L < n`.
+- `monomial_independent` (*): `1, x, …, x^(n-1)` are independent when
+  `n ≤` the degree of the minimal polynomial of `x` over GF(2).
+- `affine_spec_independent` (*): `affine_spec` with `W_L(β_L) ≠ 0` replaced by
+  independence: below `usize::BITS` basis vectors, `affine` returns
+  `Err(Basis)` exactly when the basis is linearly dependent over GF(2), and
+  `Ok(s)` with `WF` exactly when it is independent.
+
+`Subspace/Verification/Rows.lean`, several rows. The layout is entry-major:
+entry `j` of row `r` is at index `j * rows + r`.
+
+- `forward_rows_encode_rows` (*): `forward_rows(rows, data)` with
+  `rows ≥ 1` and `data.len() = 2^m · rows` returns `Ok`, and entry
+  `i * rows + r` of the output is `encode β m (2^m) (2^m) pt c_r i`, where
+  `c_r` is row `r` of the input. Same hypotheses as `forward_rows_encode`.
+- `forward_rows_encode_message_rows` (*): the same when every row `r` is a
+  message `c_r` of `k ≤ 2^m` entries followed by zeros: entry `i * rows + r`
+  is `encode β m k (2^m) pt c_r i`.
+- `forward_rows_encode_rows_of_affine`,
+  `forward_rows_encode_message_rows_of_affine` (*): both for any `Subspace`
+  that `affine` returned, with no hypothesis about the struct.
+- `forward_rows_error_spec` (*): zero rows return `Err(Rows)` and a length
+  other than `2^m · rows` returns `Err(Length)`, and `data` is unchanged.
+  `check_shape_spec` is the full spec of `check_shape`, overflow included.
+
 The specs are total: each says the call returns, so none of these functions
 panics, overflows or indexes out of range under the stated hypotheses.
 
@@ -87,15 +121,9 @@ panics, overflows or indexes out of range under the stated hypotheses.
 
 ## Not proved
 
-- That `Err(Basis)` is returned exactly on a linearly dependent basis. The
-  theorem says it is returned exactly when some `W_L(β_L)` is zero; that this
-  is the same as `β_L` lying in the span of the earlier vectors is not
-  connected to a statement about linear independence.
 - `point(i)` returns the `pt β offset m i` the theorems evaluate at.
-- `forward_rows` with more than one row. `forward_layer_spec` already covers
-  any number of rows; the composition over layers is done for one row only.
 - `inverse_rows`, `basis_row`, `log_size`: extracted, no theorem.
-- The error paths of `forward_rows` (zero rows, wrong length).
+- The error paths of `inverse_rows`.
 - `Subspace::new` (a call to `affine` with offset `ZERO`): no separate theorem.
 - Nothing about `TwoAdic`.
 
