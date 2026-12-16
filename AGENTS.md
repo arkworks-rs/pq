@@ -81,6 +81,9 @@ directory your change is in.** For work on `ark-mc` that is
   (`tree/`, `core/`, `hashers/staging.rs`, the SHA-256 hashers) needs the
   extraction and possibly the proofs updated. `blake3_byte_layout.rs` is not
   extracted.
+- `crates/transforms/src/subspace.rs` is extracted the same way
+  (`cargo hax extract -p ark-transforms subspace`); its proofs and their
+  limits are in `crates/transforms/proofs/subspace/NOTES.md`.
 - Digests are frozen by `tests/vectors.rs`. A change that moves them is a
   breaking change.
 - Benchmarks live in `benches/`, a separate workspace. `your_shape` is the

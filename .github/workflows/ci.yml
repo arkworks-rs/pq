@@ -238,6 +238,7 @@ jobs:
     env:
       LEAN_PROJECT: crates/merkle-commitment/proofs/sha256-direct/lean
       PORTABLE_PROJECT: crates/hashers/proofs/sha256-portable/lean
+      TRANSFORMS_PROJECT: crates/transforms/proofs/subspace/lean
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -259,6 +260,7 @@ jobs:
           aeneas=$(pin crates/merkle-commitment/hax.toml)
           test -n "$aeneas"
           test "$aeneas" = "$(pin crates/hashers/hax.toml)"
+          test "$aeneas" = "$(pin crates/transforms/hax.toml)"
           cd "${XDG_CACHE_HOME:-$HOME/.cache}/hax/tools/aeneas/$aeneas"
           test -f rust-toolchain
           rustup toolchain install
@@ -266,6 +268,7 @@ jobs:
         run: |
           cargo hax extract --locked -p ark-hashers sha256-portable
           cargo hax extract --locked -p ark-mc sha256-direct
+          cargo hax extract --locked -p ark-transforms subspace
       - name: The extraction is the committed one
         run: |
           set -euo pipefail
@@ -290,7 +293,9 @@ jobs:
             ${{ env.LEAN_PROJECT }}/.lake
             !${{ env.LEAN_PROJECT }}/.lake/packages/mathlib
             ${{ env.PORTABLE_PROJECT }}/.lake
-          key: lake-${{ runner.os }}-${{ hashFiles('crates/merkle-commitment/proofs/sha256-direct/lean/lake-manifest.json', 'crates/merkle-commitment/proofs/sha256-direct/lean/lean-toolchain') }}
+            ${{ env.TRANSFORMS_PROJECT }}/.lake
+            !${{ env.TRANSFORMS_PROJECT }}/.lake/packages/mathlib
+          key: lake-${{ runner.os }}-${{ hashFiles('crates/merkle-commitment/proofs/sha256-direct/lean/lake-manifest.json', 'crates/merkle-commitment/proofs/sha256-direct/lean/lean-toolchain', 'crates/transforms/proofs/subspace/lean/lake-manifest.json', 'crates/transforms/proofs/subspace/lean/lean-toolchain') }}
       - name: Fetch Mathlib's build cache
         working-directory: ${{ env.LEAN_PROJECT }}
         run: lake exe cache get
@@ -299,6 +304,16 @@ jobs:
         run: lake build
       - name: Axioms of the headline theorems
         run: crates/merkle-commitment/proofs/check-axioms.sh
+      # The additive transform of ark-transforms against the novel-basis
+      # encoding of z-lean.
+      - name: Fetch Mathlib's build cache (ark-transforms)
+        working-directory: ${{ env.TRANSFORMS_PROJECT }}
+        run: lake exe cache get
+      - name: lake build (ark-transforms)
+        working-directory: ${{ env.TRANSFORMS_PROJECT }}
+        run: lake build
+      - name: Axioms of the headline theorems (ark-transforms)
+        run: crates/transforms/proofs/check-axioms.sh
 
   sorry-budget:
     name: Lean sorry budget

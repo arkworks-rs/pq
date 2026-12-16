@@ -108,4 +108,17 @@ Tested in `tests/domains.rs`, over a 31-bit prime field and GF(2^128):
 - `inverse_rows` undoes `forward_rows`; several rows equal one row at a time.
 - Every documented error.
 
-Nothing in this crate is formally proved.
+Proved in Lean, for `Subspace` only, about the code extracted from
+`src/subspace.rs` with `cargo hax`: `forward_rows` with one row returns `Ok`
+and its output is the encoding `LinearCodes.NovelBasis.encode` of z-lean
+(theorems `forward_rows_encode` and `forward_rows_encode_message` in
+`proofs/subspace/lean/Subspace/Verification/Refine.lean`). The proof assumes
+the tables inside the `Subspace` are the ones `Subspace::affine` is meant to
+build; that `affine` builds them is not proved. Several rows, `inverse_rows`,
+`basis_row`, `point` and all of `TwoAdic` are not proved.
+[`proofs/subspace/NOTES.md`](proofs/subspace/NOTES.md) has the exact
+statements and hypotheses.
+
+`src/subspace.rs` is extracted, and CI compares the extraction with the
+committed one: after changing that file run
+`cargo hax extract -p ark-transforms subspace` and rebuild the proofs.
