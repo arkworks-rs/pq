@@ -21,6 +21,10 @@ theorems=(
   ark_codes.refine.encode_spec_of_affine
   ark_codes.refine.encode_rows_in_place_spec_of_affine
   ark_codes.refine.decode_spec_of_affine
+  ark_codes.refine.generator_row_spec
+  ark_codes.refine.encode_agrees_with_generator_row
+  ark_codes.refine.generator_row_spec_of_affine
+  ark_codes.refine.encode_agrees_with_generator_row_of_affine
 )
 standard='[propext, Classical.choice, Quot.sound]'
 

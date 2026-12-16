@@ -63,6 +63,15 @@ theorems marked (*) depend only on `propext`, `Classical.choice` and
   `decode_spec_of_affine` (*): the same for a code whose domain `affine`
   returned, with no hypothesis about the domain struct.
 
+`ReedSolomon/Verification/GeneratorRow.lean`:
+
+- `generator_row_spec` (*): for `position < 2^m` and `out.len() = k`,
+  `generator_row(position, out)` returns `Ok` and `out[j]` is basis
+  polynomial `j` at point `position`.
+- `encode_agrees_with_generator_row` (*): for every message `c`, entry
+  `position` of its codeword is `∑_j c_j · out[j]`: the `LinearCode`
+  contract. Both also `_of_affine` (*).
+
 The proofs reuse the ark-transforms theorems (`forward_rows_encode_message`,
 `forward_rows_encode_message_rows` of `Subspace/Verification/Rows.lean`,
 `inverse_rows_accepts_iff_codeword`, `encode_minDistance`).
@@ -78,8 +87,6 @@ The proofs reuse the ark-transforms theorems (`forward_rows_encode_message`,
 
 ## Not proved
 
-- The success path of `generator_row` (that it writes the generator row):
-  `basis_row` of ark-transforms has no theorem.
 - `ReedSolomon<TwoAdic>`: `TwoAdic` is not extracted.
 
 ## Rust changes made for the extraction

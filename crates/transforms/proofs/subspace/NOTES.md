@@ -166,6 +166,18 @@ characteristic 2 with basis `1, x, …, x^(m-1)`:
   `2^d + b`, is dimension `d` with offset `β_d` at `b`, which is how Zook
   builds levels 1 to 3.
 
+`Subspace/Verification/BasisRow.lean`:
+
+- `basis_row_spec` (*): for `index < 2^m` and `out.len() ≤ 2^m`,
+  `basis_row(index, out)` returns `Ok` and `out[j]` is z-lean's novel basis
+  polynomial `j` (`basis β m j`, the product of `Ŵ_L` over the set bits `L`
+  of `j`) at point `index`. `basis_row_spec_of_affine` (*): the same for any
+  `Subspace` `affine` returned. `basis_row_error_spec` (*): `Err(Index)`,
+  then `Err(Length)`, with `out` unchanged.
+- `encode_eq_sum_basis` (*): entry `i` of `encode` is
+  `∑_j c_j · basis_j(pt i)`, so a codeword entry is the message times the
+  row `basis_row` writes.
+
 The specs are total: each says the call returns, so none of these functions
 panics, overflows or indexes out of range under the stated hypotheses.
 
@@ -190,7 +202,6 @@ panics, overflows or indexes out of range under the stated hypotheses.
 
 ## Not proved
 
-- `basis_row`: extracted, no theorem.
 - That a concrete Rust type, such as GF(2^128) in `ark-hardware`, satisfies
   `LawfulField`. Every theorem takes it as a hypothesis.
 - `ReedSolomon` of ark-codes is extracted and proved separately, on top of

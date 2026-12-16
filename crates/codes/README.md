@@ -157,7 +157,8 @@ number of rows) return the novel-basis encoding of z-lean; `decode` returns
 `Some` exactly on codewords, with their unique message; `min_distance` is the
 code's minimum distance; every documented error. The proofs assume your
 `RingElement` and `FieldElement` impls are the field's operations.
-`generator_row`'s output and `ReedSolomon<TwoAdic>` are not proved.
+`generator_row` writes the row that, applied to a message, gives that
+position of its codeword. `ReedSolomon<TwoAdic>` is not proved.
 [`proofs/reed-solomon/NOTES.md`](proofs/reed-solomon/NOTES.md) has the exact
 statements and hypotheses.
 

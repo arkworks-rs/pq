@@ -162,7 +162,8 @@ over GF(2). `Inverse.lean` and `Decode.lean` prove that `inverse_rows` undoes
 `Distance.lean` that the code is Reed–Solomon of minimum distance
 `2^m - k + 1`; `ZookParams.lean` the code shapes of the Zook prover. The
 proofs assume your `RingElement` and `FieldElement` impls are the field's
-operations. `basis_row` and all of `TwoAdic` are not proved.
+operations. `BasisRow.lean` proves `basis_row` writes the basis polynomials
+at the point. `TwoAdic` is not proved.
 [`proofs/subspace/NOTES.md`](proofs/subspace/NOTES.md) has the exact
 statements and hypotheses.
 

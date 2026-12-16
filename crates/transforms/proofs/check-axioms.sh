@@ -41,6 +41,10 @@ theorems=(
   ark_transforms.refine.zook_level3
   ark_transforms.refine.zook_w2
   ark_transforms.refine.level0_kept
+  ark_transforms.refine.basis_row_spec
+  ark_transforms.refine.basis_row_error_spec
+  ark_transforms.refine.basis_row_spec_of_affine
+  ArkTransforms.SubspaceModel.encode_eq_sum_basis
 )
 standard='[propext, Classical.choice, Quot.sound]'
 
