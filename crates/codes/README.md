@@ -7,8 +7,17 @@
 Error-correcting codes. The crate has two parts:
 
 - **Five traits**, one per caller. They name no field and need no dependency.
-- **`ReedSolomon<D>`**, over any evaluation domain `D` of `ark-transforms`:
-  a coset of roots of unity, or an affine subspace of a binary field.
+  This is all you get by default.
+- **`ReedSolomon<D>`**, behind the feature `reed-solomon`, over any evaluation
+  domain `D` of `ark-transforms`: a coset of roots of unity, or an affine
+  subspace of a binary field.
+
+```toml
+# The traits alone, no dependency:
+ark-codes = "0.1"
+# With Reed-Solomon (adds ark-transforms):
+ark-codes = { version = "0.1", features = ["reed-solomon"] }
+```
 
 | Trait | Who calls it | What it gives |
 |---|---|---|
@@ -24,6 +33,8 @@ corrects no errors (radius 0): it recovers the message of an exact codeword
 and rejects everything else.
 
 ## Encode several messages and check one position
+
+Needs the feature `reed-solomon`.
 
 ```rust
 use ark_codes::{Code, Distance, Encoder, Error, LinearCode, ReedSolomon};
@@ -103,6 +114,8 @@ the messages in the same layout. The rest is overwritten.
 
 ## Mistakes to avoid
 
+- **`ReedSolomon` is not there without the feature `reed-solomon`.** It is off
+  by default.
 - **The buffer is `length() * rows` long, not `dimension() * rows`.** The
   messages occupy its head.
 - **Messages are row-interleaved, not concatenated.** Entry `j` of every row
@@ -122,8 +135,6 @@ If it implements `Encoder` and `LinearCode`, the two must agree: codeword
 symbol `i` is the message combined with `generator_row(i)`. Call
 `encoding_agrees_with_generator` in its tests.
 
-Without the default feature `reed-solomon` the crate is the traits alone and
-has no dependency.
 
 ## What is tested, what is proved
 

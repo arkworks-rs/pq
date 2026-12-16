@@ -13,10 +13,11 @@ workspace = true
 ark-transforms = { version = "0.1.0", path = "../transforms", optional = true }
 
 [features]
-default = ["reed-solomon"]
-# The Reed-Solomon code. Without it the crate is the traits alone and has no
-# dependency.
+default = []
+# The Reed-Solomon code, and with it the dependency on ark-transforms. Off by
+# default: without it the crate is the traits alone and has no dependency.
 reed-solomon = ["dep:ark-transforms"]
 
 [dev-dependencies]
+ark-codes = { path = ".", features = ["reed-solomon"] }
 ark-transforms = { version = "0.1.0", path = "../transforms" }

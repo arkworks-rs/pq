@@ -46,6 +46,8 @@ jobs:
             features: ""
           - package: ark-codes
             features: ""
+          - package: ark-codes
+            features: reed-solomon
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

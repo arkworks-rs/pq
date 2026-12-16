@@ -246,3 +246,24 @@ fn copied<E: Copy>(slice: &[E]) -> Vec<E> {
     }
     out
 }
+
+impl<E: FieldElement> Subspace<E> {
+    /// The multiplier of one butterfly block, for callers that run the
+    /// butterflies with their own code.
+    ///
+    /// Layer `layer` pairs entries `2^layer` apart, inside blocks of
+    /// `2^(layer + 1)` consecutive entries; block `block` starts at entry
+    /// `block * 2^(layer + 1)`. With `t = twiddle(layer, block)`, the forward
+    /// step on a pair `(u, v)` of that block is `u ← u + t·v` and then
+    /// `v ← u + v`. [`forward_rows`](Domain::forward_rows) runs the layers
+    /// from `log_size() - 1` down to `0`.
+    ///
+    /// `None` if `layer >= log_size()` or the layer has no such block.
+    pub fn twiddle(&self, layer: usize, block: usize) -> Option<E> {
+        let dimension = self.basis.len();
+        if layer >= dimension || block >> (dimension - layer - 1) != 0 {
+            return None;
+        }
+        Some(self.normalized_at(layer, block << (layer + 1)))
+    }
+}

@@ -925,4 +925,27 @@ impl_def subspace.Subspace.Insts.Ark_transformsDomain {E : Type}
     FieldElementInst
 }
 
+/-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::twiddle]:
+    Source: 'crates/transforms/src/subspace.rs', lines 262:4-268:5
+    Visibility: public -/
+def subspace.Subspace.twiddle
+  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
+  (layer : Std.Usize) (block : Std.Usize) :
+  RustM (core.option.Option E)
+  := do
+  let dimension ← alloc.vec.Vec.len self.basis
+  if layer >= dimension
+  then ok core.option.Option.None
+  else
+    let i ← dimension - layer
+    let i1 ← i - 1#usize
+    let i2 ← block >>> i1
+    if i2 != 0#usize
+    then ok core.option.Option.None
+    else
+      let i3 ← layer + 1#usize
+      let i4 ← block <<< i3
+      let t ← subspace.Subspace.normalized_at FieldElementInst self layer i4
+      ok (core.option.Option.Some t)
+
 end ark_transforms
