@@ -84,6 +84,11 @@ directory your change is in.** For work on `ark-mc` that is
 - `crates/transforms/src/subspace.rs` is extracted the same way
   (`cargo hax extract -p ark-transforms subspace`); its proofs and their
   limits are in `crates/transforms/proofs/subspace/NOTES.md`.
+- `crates/codes/src/reed_solomon.rs` is extracted the same way
+  (`cargo hax extract -p ark-codes reed-solomon`, feature `reed-solomon`).
+  Its Lean project requires the ark-transforms one by path, so a change to
+  `subspace.rs` can break the ark-codes proofs too. Proofs and limits:
+  `crates/codes/proofs/reed-solomon/NOTES.md`.
 - Digests are frozen by `tests/vectors.rs`. A change that moves them is a
   breaking change.
 - Benchmarks live in `benches/`, a separate workspace. `your_shape` is the
