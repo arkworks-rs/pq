@@ -1,0 +1,14 @@
+[tools]
+aeneas = "nightly-2026.09.03-6852e64"
+charon = "nightly-2026.09.02"
+
+[versions]
+lean = "leanprover/lean4:v4.35.0"
+hax-lean-lib = "v0.3.42"
+
+# The binary-subspace domain: construction, the forward and inverse additive
+# transforms, the basis row and the points.
+[scenario.subspace]
+backend = "lean"
+include = ["ark_transforms::subspace", "ark_transforms::check_shape"]
+charon-args = ["--exclude", "ark_transforms::subspace::{impl core::fmt::Debug for _}"]
