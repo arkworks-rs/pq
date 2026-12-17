@@ -10,7 +10,7 @@ open ArkTransforms.SubspaceModel LinearCodes.NovelBasis Polynomial
 variable {E : Type} [Field E]
 
 /-- Every trait method `affine` calls is the field's. -/
-structure LawfulField (inst : FieldElement E) : Prop where
+structure LawfulField (inst : ark_interop.FieldElement E) : Prop where
   ring : Lawful inst
   zero : inst.RingElementInst.ZERO = ok 0
   one : inst.RingElementInst.ONE = ok 1
@@ -67,7 +67,7 @@ theorem copied_spec (c : core.marker.Copy E) (slice : Slice E) :
   · exact ⟨by scalar_tac, by simp [hout]⟩
 
 /-- The first inner loop of `affine` appends `values[s] * scale` for every `s`. -/
-theorem affine_push_spec (inst : FieldElement E) (hl : Lawful inst) (dim : Std.Usize)
+theorem affine_push_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst) (dim : Std.Usize)
     (values normalized : alloc.vec.Vec E) (scale : E) (hv : values.val.length = dim.val)
     (hcap : normalized.val.length + dim.val < Std.Usize.max) :
     subspace.Subspace.affine_loop0_loop0 inst dim values normalized scale 0#usize ⦃ r =>
@@ -125,7 +125,7 @@ theorem vec_index_mut_spec (v : alloc.vec.Vec E) (i : Std.Usize) (h : i.val < v.
 
 /-- The second inner loop of `affine` replaces every `values[s]` by
 `values[s] * (values[s] + pivot)`. -/
-theorem affine_update_spec (inst : FieldElement E) (hl : Lawful inst) (dim : Std.Usize)
+theorem affine_update_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst) (dim : Std.Usize)
     (values : alloc.vec.Vec E) (pivot : E) (hv : values.val.length = dim.val) :
     subspace.Subspace.affine_loop0_loop1 inst dim values pivot 0#usize ⦃ r =>
       r.val.length = dim.val ∧ ∀ j < dim.val,
@@ -187,7 +187,7 @@ theorem getD_append_right' (a b : List E) (n : ℕ) (h : a.length ≤ n) :
     (a ++ b).getD n 0 = b.getD (n - a.length) 0 := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_append_right h]
 
-theorem affine_loop_spec (inst : FieldElement E) (hf : LawfulField inst)
+theorem affine_loop_spec (inst : ark_interop.FieldElement E) (hf : LawfulField inst)
     (basis : Slice E) (offset : E) (dim : Std.Usize)
     (hdim : dim.val = basis.val.length) (hbits : dim.val < System.Platform.numBits)
     (values normalized normalized_offset : alloc.vec.Vec E)
@@ -310,7 +310,7 @@ theorem affine_loop_spec (inst : FieldElement E) (hf : LawfulField inst)
 `Error::TooLarge` for `usize::BITS` vectors or more, with `Error::Basis` when
 some `W_L(β_L)` is zero, and otherwise with a struct whose tables are the
 ones `WF` asks for. -/
-theorem affine_spec [CharP E 2] (inst : FieldElement E) (hf : LawfulField inst)
+theorem affine_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hf : LawfulField inst)
     (basis : Slice E) (offset : E) :
     subspace.Subspace.affine inst basis offset ⦃ r =>
       (System.Platform.numBits ≤ basis.val.length ∧
@@ -360,7 +360,7 @@ theorem affine_spec [CharP E 2] (inst : FieldElement E) (hf : LawfulField inst)
 /-- The headline theorem without the assumption on the tables: for any
 `Subspace` that `affine` returned, `forward_rows` with one row computes the
 novel-basis encoding over the basis and offset `affine` was given. -/
-theorem forward_rows_encode_of_affine [CharP E 2] (inst : FieldElement E)
+theorem forward_rows_encode_of_affine [CharP E 2] (inst : ark_interop.FieldElement E)
     (hf : LawfulField inst) (basis : Slice E) (offset : E) (self : subspace.Subspace E)
     (h : AffinePost basis offset (core.result.Result.Ok self))
     (data : Slice E) (hlen : data.val.length = 2 ^ basis.val.length) :

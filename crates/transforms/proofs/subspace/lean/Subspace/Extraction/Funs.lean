@@ -27,7 +27,7 @@ noncomputable section
 namespace ark_transforms
 
 /-- [ark_transforms::Domain::size]:
-    Source: 'crates/transforms/src/lib.rs', lines 79:4-81:5
+    Source: 'crates/transforms/src/lib.rs', lines 46:4-48:5
     Visibility: public -/
 @[trait_default]
 def Domain.size.default
@@ -39,7 +39,7 @@ def Domain.size.default
   1#usize <<< i
 
 /-- [ark_transforms::check_shape]:
-    Source: 'crates/transforms/src/lib.rs', lines 156:0-164:1 -/
+    Source: 'crates/transforms/src/lib.rs', lines 123:0-131:1 -/
 def check_shape
   (size : Std.Usize) (rows : Std.Usize) (len : Std.Usize) :
   RustM (core.result.Result Unit Error)
@@ -57,7 +57,7 @@ def check_shape
     else ok (core.result.Result.Ok ())
 
 /-- [ark_transforms::subspace::{impl core::clone::Clone for ark_transforms::subspace::Subspace<E>}::clone]:
-    Source: 'crates/transforms/src/subspace.rs', lines 24:16-24:21
+    Source: 'crates/transforms/src/subspace.rs', lines 26:16-26:21
     Visibility: public -/
 def subspace.Subspace.Insts.CoreCloneClone.clone
   {E : Type} (corecloneCloneInst : core.clone.Clone E)
@@ -75,7 +75,7 @@ def subspace.Subspace.Insts.CoreCloneClone.clone
   ok { basis := v, offset := t, normalized := v1, normalized_offset := v2 }
 
 /-- Trait implementation: [ark_transforms::subspace::{impl core::clone::Clone for ark_transforms::subspace::Subspace<E>}]
-    Source: 'crates/transforms/src/subspace.rs', lines 24:16-24:21 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 26:16-26:21 -/
 @[reducible]
 impl_def subspace.Subspace.Insts.CoreCloneClone {E : Type} (corecloneCloneInst
   : core.clone.Clone E) : core.clone.Clone (subspace.Subspace E) := {
@@ -85,7 +85,7 @@ impl_def subspace.Subspace.Insts.CoreCloneClone {E : Type} (corecloneCloneInst
 }
 
 /-- Trait implementation: [ark_transforms::subspace::{impl core::marker::StructuralPartialEq for ark_transforms::subspace::Subspace<E>}]
-    Source: 'crates/transforms/src/subspace.rs', lines 24:23-24:32 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 26:23-26:32 -/
 @[reducible]
 def subspace.Subspace.Insts.CoreMarkerStructuralPartialEq {E : Type}
   (corecmpPartialEqInst : core.cmp.PartialEq E E) :
@@ -93,7 +93,7 @@ def subspace.Subspace.Insts.CoreMarkerStructuralPartialEq {E : Type}
 }
 
 /-- [ark_transforms::subspace::{impl core::cmp::PartialEq<ark_transforms::subspace::Subspace<E>> for ark_transforms::subspace::Subspace<E>}::eq]:
-    Source: 'crates/transforms/src/subspace.rs', lines 24:23-24:32
+    Source: 'crates/transforms/src/subspace.rs', lines 26:23-26:32
     Visibility: public -/
 def subspace.Subspace.Insts.CoreCmpPartialEqSubspace.eq
   {E : Type} (corecmpPartialEqInst : core.cmp.PartialEq E E)
@@ -120,7 +120,7 @@ def subspace.Subspace.Insts.CoreCmpPartialEqSubspace.eq
   else ok false
 
 /-- Trait implementation: [ark_transforms::subspace::{impl core::cmp::PartialEq<ark_transforms::subspace::Subspace<E>> for ark_transforms::subspace::Subspace<E>}]
-    Source: 'crates/transforms/src/subspace.rs', lines 24:23-24:32 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 26:23-26:32 -/
 @[reducible]
 impl_def subspace.Subspace.Insts.CoreCmpPartialEqSubspace {E : Type}
   (corecmpPartialEqInst : core.cmp.PartialEq E E) : core.cmp.PartialEq
@@ -132,7 +132,7 @@ impl_def subspace.Subspace.Insts.CoreCmpPartialEqSubspace {E : Type}
 }
 
 /-- Trait implementation: [ark_transforms::subspace::{impl core::cmp::Eq for ark_transforms::subspace::Subspace<E>}]
-    Source: 'crates/transforms/src/subspace.rs', lines 24:34-24:36 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 26:34-26:36 -/
 @[reducible]
 def subspace.Subspace.Insts.CoreCmpEq {E : Type} (corecmpEqInst : core.cmp.Eq
   E) : core.cmp.Eq (subspace.Subspace E) := {
@@ -141,7 +141,7 @@ def subspace.Subspace.Insts.CoreCmpEq {E : Type} (corecmpEqInst : core.cmp.Eq
 }
 
 /-- [ark_transforms::subspace::copied]: loop body 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 243:4-246:5 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 245:4-248:5 -/
 @[rust_loop_body]
 def subspace.copied_loop.body
   {E : Type} (slice : Slice E) (out : alloc.vec.Vec E) (i : Std.Usize) :
@@ -157,7 +157,7 @@ def subspace.copied_loop.body
   else ok (done out)
 
 /-- [ark_transforms::subspace::copied]: loop 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 243:4-246:5 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 245:4-248:5 -/
 @[rust_loop]
 def subspace.copied_loop
   {E : Type} (slice : Slice E) (out : alloc.vec.Vec E) (i : Std.Usize) :
@@ -168,7 +168,7 @@ def subspace.copied_loop
     (out, i)
 
 /-- [ark_transforms::subspace::copied]:
-    Source: 'crates/transforms/src/subspace.rs', lines 240:0-248:1 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 242:0-250:1 -/
 def subspace.copied
   {E : Type} (coremarkerCopyInst : core.marker.Copy E) (slice : Slice E) :
   RustM (alloc.vec.Vec E)
@@ -178,13 +178,13 @@ def subspace.copied
   subspace.copied_loop slice out 0#usize
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::affine]: loop body 1:
-    Source: 'crates/transforms/src/subspace.rs', lines 74:12-77:13
+    Source: 'crates/transforms/src/subspace.rs', lines 76:12-79:13
     Visibility: public -/
 @[rust_loop_body]
 def subspace.Subspace.affine_loop0_loop0.body
-  {E : Type} (FieldElementInst : FieldElement E) (dimension : Std.Usize)
-  (values : alloc.vec.Vec E) (scale : E) (normalized : alloc.vec.Vec E)
-  (s : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (dimension : Std.Usize) (values : alloc.vec.Vec E) (scale : E)
+  (normalized : alloc.vec.Vec E) (s : Std.Usize) :
   RustM (ControlFlow ((alloc.vec.Vec E) × Std.Usize) (alloc.vec.Vec E))
   := do
   if s < dimension
@@ -192,34 +192,35 @@ def subspace.Subspace.affine_loop0_loop0.body
     let t ←
       alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
         (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT E) values s
-    let t1 ← FieldElementInst.RingElementInst.mul t scale
+    let t1 ← ark_interopFieldElementInst.RingElementInst.mul t scale
     let normalized1 ← alloc.vec.Vec.push normalized t1
     let s1 ← s + 1#usize
     ok (cont (normalized1, s1))
   else ok (done normalized)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::affine]: loop 1:
-    Source: 'crates/transforms/src/subspace.rs', lines 74:12-77:13
+    Source: 'crates/transforms/src/subspace.rs', lines 76:12-79:13
     Visibility: public -/
 @[rust_loop]
 def subspace.Subspace.affine_loop0_loop0
-  {E : Type} (FieldElementInst : FieldElement E) (dimension : Std.Usize)
-  (values : alloc.vec.Vec E) (normalized : alloc.vec.Vec E) (scale : E)
-  (s : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (dimension : Std.Usize) (values : alloc.vec.Vec E)
+  (normalized : alloc.vec.Vec E) (scale : E) (s : Std.Usize) :
   RustM (alloc.vec.Vec E)
   := do
   loop
     (fun (normalized1, s1) => subspace.Subspace.affine_loop0_loop0.body
-      FieldElementInst dimension values scale normalized1 s1)
+      ark_interopFieldElementInst dimension values scale normalized1 s1)
     (normalized, s)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::affine]: loop body 2:
-    Source: 'crates/transforms/src/subspace.rs', lines 80:12-83:13
+    Source: 'crates/transforms/src/subspace.rs', lines 82:12-85:13
     Visibility: public -/
 @[rust_loop_body]
 def subspace.Subspace.affine_loop0_loop1.body
-  {E : Type} (FieldElementInst : FieldElement E) (dimension : Std.Usize)
-  (pivot : E) (values : alloc.vec.Vec E) (s : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (dimension : Std.Usize) (pivot : E) (values : alloc.vec.Vec E)
+  (s : Std.Usize) :
   RustM (ControlFlow ((alloc.vec.Vec E) × Std.Usize) (alloc.vec.Vec E))
   := do
   if s < dimension
@@ -227,8 +228,8 @@ def subspace.Subspace.affine_loop0_loop1.body
     let t ←
       alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
         (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT E) values s
-    let t1 ← FieldElementInst.RingElementInst.add t pivot
-    let t2 ← FieldElementInst.RingElementInst.mul t t1
+    let t1 ← ark_interopFieldElementInst.RingElementInst.add t pivot
+    let t2 ← ark_interopFieldElementInst.RingElementInst.mul t t1
     let (_, index_mut_back) ←
       alloc.vec.Vec.Insts.CoreOpsIndexIndexMut.index_mut
         (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT E) values s
@@ -238,28 +239,29 @@ def subspace.Subspace.affine_loop0_loop1.body
   else ok (done values)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::affine]: loop 2:
-    Source: 'crates/transforms/src/subspace.rs', lines 80:12-83:13
+    Source: 'crates/transforms/src/subspace.rs', lines 82:12-85:13
     Visibility: public -/
 @[rust_loop]
 def subspace.Subspace.affine_loop0_loop1
-  {E : Type} (FieldElementInst : FieldElement E) (dimension : Std.Usize)
-  (values : alloc.vec.Vec E) (pivot : E) (s : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (dimension : Std.Usize) (values : alloc.vec.Vec E) (pivot : E)
+  (s : Std.Usize) :
   RustM (alloc.vec.Vec E)
   := do
   loop
     (fun (values1, s1) => subspace.Subspace.affine_loop0_loop1.body
-      FieldElementInst dimension pivot values1 s1)
+      ark_interopFieldElementInst dimension pivot values1 s1)
     (values, s)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::affine]: loop body 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 66:8-93:5
+    Source: 'crates/transforms/src/subspace.rs', lines 68:8-95:5
     Visibility: public -/
 @[rust_loop_body]
 def subspace.Subspace.affine_loop0.body
-  {E : Type} (FieldElementInst : FieldElement E) (basis : Slice E) (offset : E)
-  (dimension : Std.Usize) (values : alloc.vec.Vec E) (at_offset : E)
-  (normalized : alloc.vec.Vec E) (normalized_offset : alloc.vec.Vec E)
-  (i : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (basis : Slice E) (offset : E) (dimension : Std.Usize)
+  (values : alloc.vec.Vec E) (at_offset : E) (normalized : alloc.vec.Vec E)
+  (normalized_offset : alloc.vec.Vec E) (i : Std.Usize) :
   RustM (ControlFlow ((alloc.vec.Vec E) × E × (alloc.vec.Vec E) ×
     (alloc.vec.Vec E) × Std.Usize) (core.result.Result (subspace.Subspace E)
     Error))
@@ -269,51 +271,54 @@ def subspace.Subspace.affine_loop0.body
     let pivot ←
       alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
         (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT E) values i
-    let o ← FieldElementInst.inverse pivot
+    let o ← ark_interopFieldElementInst.inverse pivot
     match o with
     | core.option.Option.None => ok (done (core.result.Result.Err Error.Basis))
     | core.option.Option.Some scale =>
       let normalized1 ←
-        subspace.Subspace.affine_loop0_loop0 FieldElementInst dimension values
-          normalized scale 0#usize
-      let t ← FieldElementInst.RingElementInst.mul at_offset scale
+        subspace.Subspace.affine_loop0_loop0 ark_interopFieldElementInst
+          dimension values normalized scale 0#usize
+      let t ← ark_interopFieldElementInst.RingElementInst.mul at_offset scale
       let normalized_offset1 ← alloc.vec.Vec.push normalized_offset t
       let values1 ←
-        subspace.Subspace.affine_loop0_loop1 FieldElementInst dimension values
-          pivot 0#usize
-      let t1 ← FieldElementInst.RingElementInst.add at_offset pivot
-      let at_offset1 ← FieldElementInst.RingElementInst.mul at_offset t1
+        subspace.Subspace.affine_loop0_loop1 ark_interopFieldElementInst
+          dimension values pivot 0#usize
+      let t1 ←
+        ark_interopFieldElementInst.RingElementInst.add at_offset pivot
+      let at_offset1 ←
+        ark_interopFieldElementInst.RingElementInst.mul at_offset t1
       let i1 ← i + 1#usize
       ok (cont (values1, at_offset1, normalized1, normalized_offset1, i1))
   else
     let v ←
-      subspace.copied FieldElementInst.RingElementInst.coremarkerCopyInst basis
+      subspace.copied
+        ark_interopFieldElementInst.RingElementInst.coremarkerCopyInst basis
     ok (done (core.result.Result.Ok
       { basis := v, offset, normalized, normalized_offset }))
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::affine]: loop 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 66:8-93:5
+    Source: 'crates/transforms/src/subspace.rs', lines 68:8-95:5
     Visibility: public -/
 @[rust_loop]
 def subspace.Subspace.affine_loop0
-  {E : Type} (FieldElementInst : FieldElement E) (basis : Slice E) (offset : E)
-  (dimension : Std.Usize) (values : alloc.vec.Vec E) (at_offset : E)
-  (normalized : alloc.vec.Vec E) (normalized_offset : alloc.vec.Vec E)
-  (i : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (basis : Slice E) (offset : E) (dimension : Std.Usize)
+  (values : alloc.vec.Vec E) (at_offset : E) (normalized : alloc.vec.Vec E)
+  (normalized_offset : alloc.vec.Vec E) (i : Std.Usize) :
   RustM (core.result.Result (subspace.Subspace E) Error)
   := do
   loop
     (fun (values1, at_offset1, normalized1, normalized_offset1, i1) =>
-      subspace.Subspace.affine_loop0.body FieldElementInst basis offset
-      dimension values1 at_offset1 normalized1 normalized_offset1 i1)
+      subspace.Subspace.affine_loop0.body ark_interopFieldElementInst basis
+      offset dimension values1 at_offset1 normalized1 normalized_offset1 i1)
     (values, at_offset, normalized, normalized_offset, i)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::affine]:
-    Source: 'crates/transforms/src/subspace.rs', lines 51:4-93:5
+    Source: 'crates/transforms/src/subspace.rs', lines 53:4-95:5
     Visibility: public -/
 def subspace.Subspace.affine
-  {E : Type} (FieldElementInst : FieldElement E) (basis : Slice E) (offset : E)
-  :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (basis : Slice E) (offset : E) :
   RustM (core.result.Result (subspace.Subspace E) Error)
   := do
   let dimension ← core.slice.Slice.len basis
@@ -321,67 +326,72 @@ def subspace.Subspace.affine
   if dimension >= i
   then ok (core.result.Result.Err Error.TooLarge)
   else
-    let t ← FieldElementInst.RingElementInst.ONE
-    let t1 ← FieldElementInst.RingElementInst.add t t
-    let t2 ← FieldElementInst.RingElementInst.ZERO
+    let t ← ark_interopFieldElementInst.RingElementInst.ONE
+    let t1 ← ark_interopFieldElementInst.RingElementInst.add t t
+    let t2 ← ark_interopFieldElementInst.RingElementInst.ZERO
     let b ←
-      FieldElementInst.RingElementInst.corecmpEqInst.PartialEqInst.ne t1 t2
+      ark_interopFieldElementInst.RingElementInst.corecmpEqInst.PartialEqInst.ne
+        t1 t2
     if b
     then ok (core.result.Result.Err Error.Characteristic)
     else
       let values ←
-        subspace.copied FieldElementInst.RingElementInst.coremarkerCopyInst
-          basis
+        subspace.copied
+          ark_interopFieldElementInst.RingElementInst.coremarkerCopyInst basis
       let i1 ← dimension * dimension
       let normalized ← alloc.vec.Vec.with_capacity E i1
       let normalized_offset ← alloc.vec.Vec.with_capacity E dimension
-      subspace.Subspace.affine_loop0 FieldElementInst basis offset dimension
-        values offset normalized normalized_offset 0#usize
+      subspace.Subspace.affine_loop0 ark_interopFieldElementInst basis offset
+        dimension values offset normalized normalized_offset 0#usize
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::new]:
-    Source: 'crates/transforms/src/subspace.rs', lines 42:4-44:5
+    Source: 'crates/transforms/src/subspace.rs', lines 44:4-46:5
     Visibility: public -/
 def subspace.Subspace.new
-  {E : Type} (FieldElementInst : FieldElement E) (basis : Slice E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (basis : Slice E) :
   RustM (core.result.Result (subspace.Subspace E) Error)
   := do
-  let t ← FieldElementInst.RingElementInst.ZERO
-  subspace.Subspace.affine FieldElementInst basis t
+  let t ← ark_interopFieldElementInst.RingElementInst.ZERO
+  subspace.Subspace.affine ark_interopFieldElementInst basis t
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::basis]:
-    Source: 'crates/transforms/src/subspace.rs', lines 96:4-98:5
+    Source: 'crates/transforms/src/subspace.rs', lines 98:4-100:5
     Visibility: public -/
 def subspace.Subspace.impl.basis
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) :
   RustM (Slice E)
   := do
   alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref self.basis
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::offset]:
-    Source: 'crates/transforms/src/subspace.rs', lines 101:4-103:5
+    Source: 'crates/transforms/src/subspace.rs', lines 103:4-105:5
     Visibility: public -/
 def subspace.Subspace.impl.offset
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) :
   RustM E
   := do
   ok self.offset
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::points]:
-    Source: 'crates/transforms/src/subspace.rs', lines 106:4-109:5 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 108:4-111:5 -/
 def subspace.Subspace.points
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) :
   RustM Std.Usize
   := do
   let i ← alloc.vec.Vec.len self.basis
   1#usize <<< i
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::normalized_at]: loop body 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 116:8-121:9 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 118:8-123:9 -/
 @[rust_loop_body]
 def subspace.Subspace.normalized_at_loop.body
-  {E : Type} (FieldElementInst : FieldElement E) (v : alloc.vec.Vec E)
-  (layer : Std.Usize) (index : Std.Usize) (dimension : Std.Usize) (value : E)
-  (s : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (v : alloc.vec.Vec E) (layer : Std.Usize) (index : Std.Usize)
+  (dimension : Std.Usize) (value : E) (s : Std.Usize) :
   RustM (ControlFlow (E × Std.Usize) E)
   := do
   if s < dimension
@@ -397,31 +407,31 @@ def subspace.Subspace.normalized_at_loop.body
         let t ←
           alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
             (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT E) v i3
-        FieldElementInst.RingElementInst.add value t
+        ark_interopFieldElementInst.RingElementInst.add value t
       else ok value
     let s1 ← s + 1#usize
     ok (cont (value1, s1))
   else ok (done value)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::normalized_at]: loop 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 116:8-121:9 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 118:8-123:9 -/
 @[rust_loop]
 def subspace.Subspace.normalized_at_loop
-  {E : Type} (FieldElementInst : FieldElement E) (v : alloc.vec.Vec E)
-  (layer : Std.Usize) (index : Std.Usize) (dimension : Std.Usize) (value : E)
-  (s : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (v : alloc.vec.Vec E) (layer : Std.Usize) (index : Std.Usize)
+  (dimension : Std.Usize) (value : E) (s : Std.Usize) :
   RustM E
   := do
   loop
     (fun (value1, s1) => subspace.Subspace.normalized_at_loop.body
-      FieldElementInst v layer index dimension value1 s1)
+      ark_interopFieldElementInst v layer index dimension value1 s1)
     (value, s)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::normalized_at]:
-    Source: 'crates/transforms/src/subspace.rs', lines 112:4-123:5 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 114:4-125:5 -/
 def subspace.Subspace.normalized_at
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (layer : Std.Usize) (index : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (layer : Std.Usize) (index : Std.Usize) :
   RustM E
   := do
   let dimension ← alloc.vec.Vec.len self.basis
@@ -429,15 +439,16 @@ def subspace.Subspace.normalized_at
     alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
       (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT E)
       self.normalized_offset layer
-  subspace.Subspace.normalized_at_loop FieldElementInst self.normalized layer
-    index dimension value layer
+  subspace.Subspace.normalized_at_loop ark_interopFieldElementInst
+    self.normalized layer index dimension value layer
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::forward_layer]: loop body 1:
-    Source: 'crates/transforms/src/subspace.rs', lines 135:12-141:13 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 137:12-143:13 -/
 @[rust_loop_body]
 def subspace.Subspace.forward_layer_loop0_loop0.body
-  {E : Type} (FieldElementInst : FieldElement E) (half : Std.Usize)
-  (twiddle : E) (base : Std.Usize) (data : Slice E) (j : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (half : Std.Usize) (twiddle : E) (base : Std.Usize) (data : Slice E)
+  (j : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
   if j < half
@@ -447,10 +458,10 @@ def subspace.Subspace.forward_layer_loop0_loop0.body
     let v ← Slice.index_usize data i1
     let i2 ← base + j
     let t ← Slice.index_usize data i2
-    let t1 ← FieldElementInst.RingElementInst.mul v twiddle
-    let u ← FieldElementInst.RingElementInst.add t t1
+    let t1 ← ark_interopFieldElementInst.RingElementInst.mul v twiddle
+    let u ← ark_interopFieldElementInst.RingElementInst.add t t1
     let data1 ← Slice.update data i2 u
-    let t2 ← FieldElementInst.RingElementInst.add u v
+    let t2 ← ark_interopFieldElementInst.RingElementInst.add u v
     let i3 ← i + j
     let s ← Slice.update data1 i3 t2
     let j1 ← j + 1#usize
@@ -458,25 +469,26 @@ def subspace.Subspace.forward_layer_loop0_loop0.body
   else ok (done data)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::forward_layer]: loop 1:
-    Source: 'crates/transforms/src/subspace.rs', lines 135:12-141:13 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 137:12-143:13 -/
 @[rust_loop]
 def subspace.Subspace.forward_layer_loop0_loop0
-  {E : Type} (FieldElementInst : FieldElement E) (data : Slice E)
-  (half : Std.Usize) (twiddle : E) (base : Std.Usize) (j : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (data : Slice E) (half : Std.Usize) (twiddle : E) (base : Std.Usize)
+  (j : Std.Usize) :
   RustM (Slice E)
   := do
   loop
     (fun (data1, j1) => subspace.Subspace.forward_layer_loop0_loop0.body
-      FieldElementInst half twiddle base data1 j1)
+      ark_interopFieldElementInst half twiddle base data1 j1)
     (data, j)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::forward_layer]: loop body 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 131:8-143:9 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 133:8-145:9 -/
 @[rust_loop_body]
 def subspace.Subspace.forward_layer_loop0.body
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (layer : Std.Usize) (half : Std.Usize) (blocks : Std.Usize) (data : Slice E)
-  (block : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (layer : Std.Usize) (half : Std.Usize)
+  (blocks : Std.Usize) (data : Slice E) (block : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
   if block < blocks
@@ -484,51 +496,53 @@ def subspace.Subspace.forward_layer_loop0.body
     let i ← layer + 1#usize
     let i1 ← block <<< i
     let twiddle ←
-      subspace.Subspace.normalized_at FieldElementInst self layer i1
+      subspace.Subspace.normalized_at ark_interopFieldElementInst self layer i1
     let i2 ← block * 2#usize
     let base ← i2 * half
     let data1 ←
-      subspace.Subspace.forward_layer_loop0_loop0 FieldElementInst data half
-        twiddle base 0#usize
+      subspace.Subspace.forward_layer_loop0_loop0 ark_interopFieldElementInst
+        data half twiddle base 0#usize
     let block1 ← block + 1#usize
     ok (cont (data1, block1))
   else ok (done data)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::forward_layer]: loop 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 131:8-143:9 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 133:8-145:9 -/
 @[rust_loop]
 def subspace.Subspace.forward_layer_loop0
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (layer : Std.Usize) (data : Slice E) (half : Std.Usize) (blocks : Std.Usize)
-  (block : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (layer : Std.Usize) (data : Slice E)
+  (half : Std.Usize) (blocks : Std.Usize) (block : Std.Usize) :
   RustM (Slice E)
   := do
   loop
     (fun (data1, block1) => subspace.Subspace.forward_layer_loop0.body
-      FieldElementInst self layer half blocks data1 block1)
+      ark_interopFieldElementInst self layer half blocks data1 block1)
     (data, block)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::forward_layer]:
-    Source: 'crates/transforms/src/subspace.rs', lines 127:4-144:5 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 129:4-146:5 -/
 def subspace.Subspace.forward_layer
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (layer : Std.Usize) (rows : Std.Usize) (data : Slice E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (layer : Std.Usize) (rows : Std.Usize)
+  (data : Slice E) :
   RustM (Slice E)
   := do
   let i ← 1#usize <<< layer
   let half ← i * rows
-  let i1 ← subspace.Subspace.points FieldElementInst self
+  let i1 ← subspace.Subspace.points ark_interopFieldElementInst self
   let i2 ← layer + 1#usize
   let blocks ← i1 >>> i2
-  subspace.Subspace.forward_layer_loop0 FieldElementInst self layer data half
-    blocks 0#usize
+  subspace.Subspace.forward_layer_loop0 ark_interopFieldElementInst self layer
+    data half blocks 0#usize
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::inverse_layer]: loop body 1:
-    Source: 'crates/transforms/src/subspace.rs', lines 155:12-161:13 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 157:12-163:13 -/
 @[rust_loop_body]
 def subspace.Subspace.inverse_layer_loop0_loop0.body
-  {E : Type} (FieldElementInst : FieldElement E) (half : Std.Usize)
-  (twiddle : E) (base : Std.Usize) (data : Slice E) (j : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (half : Std.Usize) (twiddle : E) (base : Std.Usize) (data : Slice E)
+  (j : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
   if j < half
@@ -538,36 +552,37 @@ def subspace.Subspace.inverse_layer_loop0_loop0.body
     let i1 ← base + half
     let i2 ← i1 + j
     let t ← Slice.index_usize data i2
-    let v ← FieldElementInst.RingElementInst.add u t
+    let v ← ark_interopFieldElementInst.RingElementInst.add u t
     let i3 ← i1 + j
     let data1 ← Slice.update data i3 v
-    let t1 ← FieldElementInst.RingElementInst.mul v twiddle
-    let t2 ← FieldElementInst.RingElementInst.add u t1
+    let t1 ← ark_interopFieldElementInst.RingElementInst.mul v twiddle
+    let t2 ← ark_interopFieldElementInst.RingElementInst.add u t1
     let s ← Slice.update data1 i t2
     let j1 ← j + 1#usize
     ok (cont (s, j1))
   else ok (done data)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::inverse_layer]: loop 1:
-    Source: 'crates/transforms/src/subspace.rs', lines 155:12-161:13 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 157:12-163:13 -/
 @[rust_loop]
 def subspace.Subspace.inverse_layer_loop0_loop0
-  {E : Type} (FieldElementInst : FieldElement E) (data : Slice E)
-  (half : Std.Usize) (twiddle : E) (base : Std.Usize) (j : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (data : Slice E) (half : Std.Usize) (twiddle : E) (base : Std.Usize)
+  (j : Std.Usize) :
   RustM (Slice E)
   := do
   loop
     (fun (data1, j1) => subspace.Subspace.inverse_layer_loop0_loop0.body
-      FieldElementInst half twiddle base data1 j1)
+      ark_interopFieldElementInst half twiddle base data1 j1)
     (data, j)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::inverse_layer]: loop body 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 151:8-163:9 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 153:8-165:9 -/
 @[rust_loop_body]
 def subspace.Subspace.inverse_layer_loop0.body
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (layer : Std.Usize) (half : Std.Usize) (blocks : Std.Usize) (data : Slice E)
-  (block : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (layer : Std.Usize) (half : Std.Usize)
+  (blocks : Std.Usize) (data : Slice E) (block : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
   if block < blocks
@@ -575,87 +590,91 @@ def subspace.Subspace.inverse_layer_loop0.body
     let i ← layer + 1#usize
     let i1 ← block <<< i
     let twiddle ←
-      subspace.Subspace.normalized_at FieldElementInst self layer i1
+      subspace.Subspace.normalized_at ark_interopFieldElementInst self layer i1
     let i2 ← block * 2#usize
     let base ← i2 * half
     let data1 ←
-      subspace.Subspace.inverse_layer_loop0_loop0 FieldElementInst data half
-        twiddle base 0#usize
+      subspace.Subspace.inverse_layer_loop0_loop0 ark_interopFieldElementInst
+        data half twiddle base 0#usize
     let block1 ← block + 1#usize
     ok (cont (data1, block1))
   else ok (done data)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::inverse_layer]: loop 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 151:8-163:9 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 153:8-165:9 -/
 @[rust_loop]
 def subspace.Subspace.inverse_layer_loop0
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (layer : Std.Usize) (data : Slice E) (half : Std.Usize) (blocks : Std.Usize)
-  (block : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (layer : Std.Usize) (data : Slice E)
+  (half : Std.Usize) (blocks : Std.Usize) (block : Std.Usize) :
   RustM (Slice E)
   := do
   loop
     (fun (data1, block1) => subspace.Subspace.inverse_layer_loop0.body
-      FieldElementInst self layer half blocks data1 block1)
+      ark_interopFieldElementInst self layer half blocks data1 block1)
     (data, block)
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::inverse_layer]:
-    Source: 'crates/transforms/src/subspace.rs', lines 147:4-164:5 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 149:4-166:5 -/
 def subspace.Subspace.inverse_layer
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (layer : Std.Usize) (rows : Std.Usize) (data : Slice E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (layer : Std.Usize) (rows : Std.Usize)
+  (data : Slice E) :
   RustM (Slice E)
   := do
   let i ← 1#usize <<< layer
   let half ← i * rows
-  let i1 ← subspace.Subspace.points FieldElementInst self
+  let i1 ← subspace.Subspace.points ark_interopFieldElementInst self
   let i2 ← layer + 1#usize
   let blocks ← i1 >>> i2
-  subspace.Subspace.inverse_layer_loop0 FieldElementInst self layer data half
-    blocks 0#usize
+  subspace.Subspace.inverse_layer_loop0 ark_interopFieldElementInst self layer
+    data half blocks 0#usize
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::inverse_rows]: loop body 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 231:8-234:9
+    Source: 'crates/transforms/src/subspace.rs', lines 233:8-236:9
     Visibility: public -/
 @[rust_loop_body]
 def subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows_loop.body
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (rows : Std.Usize) (data : Slice E) (layer : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (rows : Std.Usize) (data : Slice E)
+  (layer : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
   let i ← alloc.vec.Vec.len self.basis
   if layer < i
   then
     let data1 ←
-      subspace.Subspace.inverse_layer FieldElementInst self layer rows data
+      subspace.Subspace.inverse_layer ark_interopFieldElementInst self layer
+        rows data
     let layer1 ← layer + 1#usize
     ok (cont (data1, layer1))
   else ok (done data)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::inverse_rows]: loop 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 231:8-234:9
+    Source: 'crates/transforms/src/subspace.rs', lines 233:8-236:9
     Visibility: public -/
 @[rust_loop]
 def subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows_loop
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (rows : Std.Usize) (data : Slice E) (layer : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (rows : Std.Usize) (data : Slice E)
+  (layer : Std.Usize) :
   RustM (Slice E)
   := do
   loop
     (fun (data1, layer1) =>
       subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows_loop.body
-      FieldElementInst self rows data1 layer1)
+      ark_interopFieldElementInst self rows data1 layer1)
     (data, layer)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::inverse_rows]:
-    Source: 'crates/transforms/src/subspace.rs', lines 228:4-236:5
+    Source: 'crates/transforms/src/subspace.rs', lines 230:4-238:5
     Visibility: public -/
 def subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (rows : Std.Usize) (data : Slice E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (rows : Std.Usize) (data : Slice E) :
   RustM ((core.result.Result Unit Error) × (Slice E))
   := do
-  let i ← subspace.Subspace.points FieldElementInst self
+  let i ← subspace.Subspace.points ark_interopFieldElementInst self
   let i1 ← core.slice.Slice.len data
   let r ← check_shape i rows i1
   let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
@@ -663,7 +682,7 @@ def subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows
   | core.ops.control_flow.ControlFlow.Continue _ =>
     let data1 ←
       subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows_loop
-        FieldElementInst self rows data 0#usize
+        ark_interopFieldElementInst self rows data 0#usize
     ok (core.result.Result.Ok (), data1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
@@ -672,50 +691,50 @@ def subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows
     ok (r1, data)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::forward_rows]: loop body 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 221:8-224:9
+    Source: 'crates/transforms/src/subspace.rs', lines 223:8-226:9
     Visibility: public -/
 @[rust_loop_body]
 def subspace.Subspace.Insts.Ark_transformsDomain.forward_rows_loop.body
-  {E : Type} (FieldElementInst : FieldElement E) (v : alloc.vec.Vec E) 
-  (t : E) (v1 : alloc.vec.Vec E) (v2 : alloc.vec.Vec E) (rows : Std.Usize)
-  (data : Slice E) (layer : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (v : alloc.vec.Vec E) (t : E) (v1 : alloc.vec.Vec E) (v2 : alloc.vec.Vec E)
+  (rows : Std.Usize) (data : Slice E) (layer : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
   if layer > 0#usize
   then
     let layer1 ← layer - 1#usize
     let data1 ←
-      subspace.Subspace.forward_layer FieldElementInst
+      subspace.Subspace.forward_layer ark_interopFieldElementInst
         { basis := v, offset := t, normalized := v1, normalized_offset := v2 }
         layer1 rows data
     ok (cont (data1, layer1))
   else ok (done data)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::forward_rows]: loop 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 221:8-224:9
+    Source: 'crates/transforms/src/subspace.rs', lines 223:8-226:9
     Visibility: public -/
 @[rust_loop]
 def subspace.Subspace.Insts.Ark_transformsDomain.forward_rows_loop
-  {E : Type} (FieldElementInst : FieldElement E) (v : alloc.vec.Vec E) 
-  (t : E) (v1 : alloc.vec.Vec E) (v2 : alloc.vec.Vec E) (rows : Std.Usize)
-  (data : Slice E) (layer : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (v : alloc.vec.Vec E) (t : E) (v1 : alloc.vec.Vec E) (v2 : alloc.vec.Vec E)
+  (rows : Std.Usize) (data : Slice E) (layer : Std.Usize) :
   RustM (Slice E)
   := do
   loop
     (fun (data1, layer1) =>
       subspace.Subspace.Insts.Ark_transformsDomain.forward_rows_loop.body
-      FieldElementInst v t v1 v2 rows data1 layer1)
+      ark_interopFieldElementInst v t v1 v2 rows data1 layer1)
     (data, layer)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::forward_rows]:
-    Source: 'crates/transforms/src/subspace.rs', lines 218:4-226:5
+    Source: 'crates/transforms/src/subspace.rs', lines 220:4-228:5
     Visibility: public -/
 def subspace.Subspace.Insts.Ark_transformsDomain.forward_rows
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (rows : Std.Usize) (data : Slice E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (rows : Std.Usize) (data : Slice E) :
   RustM ((core.result.Result Unit Error) × (Slice E))
   := do
-  let i ← subspace.Subspace.points FieldElementInst self
+  let i ← subspace.Subspace.points ark_interopFieldElementInst self
   let i1 ← core.slice.Slice.len data
   let r ← check_shape i rows i1
   let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
@@ -724,7 +743,7 @@ def subspace.Subspace.Insts.Ark_transformsDomain.forward_rows
     let layer ← alloc.vec.Vec.len self.basis
     let data1 ←
       subspace.Subspace.Insts.Ark_transformsDomain.forward_rows_loop
-        FieldElementInst self.basis self.offset self.normalized
+        ark_interopFieldElementInst self.basis self.offset self.normalized
         self.normalized_offset rows data layer
     ok (core.result.Result.Ok (), data1)
   | core.ops.control_flow.ControlFlow.Break residual =>
@@ -734,12 +753,12 @@ def subspace.Subspace.Insts.Ark_transformsDomain.forward_rows
     ok (r1, data)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::basis_row]: loop body 1:
-    Source: 'crates/transforms/src/subspace.rs', lines 208:12-211:13
+    Source: 'crates/transforms/src/subspace.rs', lines 210:12-213:13
     Visibility: public -/
 @[rust_loop_body]
 def subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0_loop0.body
-  {E : Type} (FieldElementInst : FieldElement E) (filled : Std.Usize)
-  (factor : E) (out : Slice E) (j : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (filled : Std.Usize) (factor : E) (out : Slice E) (j : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
   if j < filled
@@ -749,7 +768,7 @@ def subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0_loop0.body
     if i < i1
     then
       let t ← Slice.index_usize out j
-      let t1 ← FieldElementInst.RingElementInst.mul t factor
+      let t1 ← ark_interopFieldElementInst.RingElementInst.mul t factor
       let s ← Slice.update out i t1
       let j1 ← j + 1#usize
       ok (cont (s, j1))
@@ -757,68 +776,69 @@ def subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0_loop0.body
   else ok (done out)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::basis_row]: loop 1:
-    Source: 'crates/transforms/src/subspace.rs', lines 208:12-211:13
+    Source: 'crates/transforms/src/subspace.rs', lines 210:12-213:13
     Visibility: public -/
 @[rust_loop]
 def subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0_loop0
-  {E : Type} (FieldElementInst : FieldElement E) (out : Slice E)
-  (filled : Std.Usize) (factor : E) (j : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (out : Slice E) (filled : Std.Usize) (factor : E) (j : Std.Usize) :
   RustM (Slice E)
   := do
   loop
     (fun (out1, j1) =>
       subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0_loop0.body
-      FieldElementInst filled factor out1 j1)
+      ark_interopFieldElementInst filled factor out1 j1)
     (out, j)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::basis_row]: loop body 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 205:8-214:9
+    Source: 'crates/transforms/src/subspace.rs', lines 207:8-216:9
     Visibility: public -/
 @[rust_loop_body]
 def subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0.body
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (index : Std.Usize) (out : Slice E) (filled : Std.Usize) (layer : Std.Usize)
-  :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (index : Std.Usize) (out : Slice E)
+  (filled : Std.Usize) (layer : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize × Std.Usize) (Slice E))
   := do
   let i ← core.slice.Slice.len out
   if filled < i
   then
     let factor ←
-      subspace.Subspace.normalized_at FieldElementInst self layer index
+      subspace.Subspace.normalized_at ark_interopFieldElementInst self layer
+        index
     let out1 ←
       subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0_loop0
-        FieldElementInst out filled factor 0#usize
+        ark_interopFieldElementInst out filled factor 0#usize
     let filled1 ← filled * 2#usize
     let layer1 ← layer + 1#usize
     ok (cont (out1, filled1, layer1))
   else ok (done out)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::basis_row]: loop 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 205:8-214:9
+    Source: 'crates/transforms/src/subspace.rs', lines 207:8-216:9
     Visibility: public -/
 @[rust_loop]
 def subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (index : Std.Usize) (out : Slice E) (filled : Std.Usize) (layer : Std.Usize)
-  :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (index : Std.Usize) (out : Slice E)
+  (filled : Std.Usize) (layer : Std.Usize) :
   RustM (Slice E)
   := do
   loop
     (fun (out1, filled1, layer1) =>
       subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0.body
-      FieldElementInst self index out1 filled1 layer1)
+      ark_interopFieldElementInst self index out1 filled1 layer1)
     (out, filled, layer)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::basis_row]:
-    Source: 'crates/transforms/src/subspace.rs', lines 190:4-216:5
+    Source: 'crates/transforms/src/subspace.rs', lines 192:4-218:5
     Visibility: public -/
 def subspace.Subspace.Insts.Ark_transformsDomain.basis_row
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (index : Std.Usize) (out : Slice E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (index : Std.Usize) (out : Slice E) :
   RustM ((core.result.Result Unit Error) × (Slice E))
   := do
-  let i ← subspace.Subspace.points FieldElementInst self
+  let i ← subspace.Subspace.points ark_interopFieldElementInst self
   if index >= i
   then ok (core.result.Result.Err Error.Index, out)
   else
@@ -830,20 +850,20 @@ def subspace.Subspace.Insts.Ark_transformsDomain.basis_row
       if b
       then ok (core.result.Result.Ok (), out)
       else
-        let t ← FieldElementInst.RingElementInst.ONE
+        let t ← ark_interopFieldElementInst.RingElementInst.ONE
         let s ← Slice.update out 0#usize t
         let out1 ←
           subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0
-            FieldElementInst self index s 1#usize 0#usize
+            ark_interopFieldElementInst self index s 1#usize 0#usize
         ok (core.result.Result.Ok (), out1)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::point]: loop body 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 181:8-186:9
+    Source: 'crates/transforms/src/subspace.rs', lines 183:8-188:9
     Visibility: public -/
 @[rust_loop_body]
 def subspace.Subspace.Insts.Ark_transformsDomain.point_loop.body
-  {E : Type} (FieldElementInst : FieldElement E) (v : alloc.vec.Vec E)
-  (index : Std.Usize) (point : E) (s : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (v : alloc.vec.Vec E) (index : Std.Usize) (point : E) (s : Std.Usize) :
   RustM (ControlFlow (E × Std.Usize) E)
   := do
   let i ← alloc.vec.Vec.len v
@@ -858,79 +878,82 @@ def subspace.Subspace.Insts.Ark_transformsDomain.point_loop.body
         let t ←
           alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
             (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT E) v s
-        FieldElementInst.RingElementInst.add point t
+        ark_interopFieldElementInst.RingElementInst.add point t
       else ok point
     let s1 ← s + 1#usize
     ok (cont (point1, s1))
   else ok (done point)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::point]: loop 0:
-    Source: 'crates/transforms/src/subspace.rs', lines 181:8-186:9
+    Source: 'crates/transforms/src/subspace.rs', lines 183:8-188:9
     Visibility: public -/
 @[rust_loop]
 def subspace.Subspace.Insts.Ark_transformsDomain.point_loop
-  {E : Type} (FieldElementInst : FieldElement E) (v : alloc.vec.Vec E)
-  (index : Std.Usize) (point : E) (s : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (v : alloc.vec.Vec E) (index : Std.Usize) (point : E) (s : Std.Usize) :
   RustM E
   := do
   loop
     (fun (point1, s1) =>
       subspace.Subspace.Insts.Ark_transformsDomain.point_loop.body
-      FieldElementInst v index point1 s1)
+      ark_interopFieldElementInst v index point1 s1)
     (point, s)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::point]:
-    Source: 'crates/transforms/src/subspace.rs', lines 175:4-188:5
+    Source: 'crates/transforms/src/subspace.rs', lines 177:4-190:5
     Visibility: public -/
 def subspace.Subspace.Insts.Ark_transformsDomain.point
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (index : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (index : Std.Usize) :
   RustM (core.option.Option E)
   := do
-  let i ← subspace.Subspace.points FieldElementInst self
+  let i ← subspace.Subspace.points ark_interopFieldElementInst self
   if index >= i
   then ok core.option.Option.None
   else
     let point ←
-      subspace.Subspace.Insts.Ark_transformsDomain.point_loop FieldElementInst
-        self.basis index self.offset 0#usize
+      subspace.Subspace.Insts.Ark_transformsDomain.point_loop
+        ark_interopFieldElementInst self.basis index self.offset 0#usize
     ok (core.option.Option.Some point)
 
 /-- [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}::log_size]:
-    Source: 'crates/transforms/src/subspace.rs', lines 170:4-173:5
+    Source: 'crates/transforms/src/subspace.rs', lines 172:4-175:5
     Visibility: public -/
 def subspace.Subspace.Insts.Ark_transformsDomain.log_size
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) :
   RustM Std.U32
   := do
   let i ← alloc.vec.Vec.len self.basis
   ok (UScalar.cast .U32 i)
 
 /-- Trait implementation: [ark_transforms::subspace::{impl ark_transforms::Domain<E> for ark_transforms::subspace::Subspace<E>}]
-    Source: 'crates/transforms/src/subspace.rs', lines 167:0-237:1 -/
+    Source: 'crates/transforms/src/subspace.rs', lines 169:0-239:1 -/
 @[reducible]
 impl_def subspace.Subspace.Insts.Ark_transformsDomain {E : Type}
-  (FieldElementInst : FieldElement E) : Domain (subspace.Subspace E) E := {
-  RingElementInst := FieldElementInst.RingElementInst
+  (ark_interopFieldElementInst : ark_interop.FieldElement E) : Domain
+  (subspace.Subspace E) E := {
+  ark_interopRingElementInst := ark_interopFieldElementInst.RingElementInst
   log_size := subspace.Subspace.Insts.Ark_transformsDomain.log_size
-    FieldElementInst
+    ark_interopFieldElementInst
   size := Domain.size.default (subspace.Subspace.Insts.Ark_transformsDomain
-    FieldElementInst)
-  point := subspace.Subspace.Insts.Ark_transformsDomain.point FieldElementInst
+    ark_interopFieldElementInst)
+  point := subspace.Subspace.Insts.Ark_transformsDomain.point
+    ark_interopFieldElementInst
   basis_row := subspace.Subspace.Insts.Ark_transformsDomain.basis_row
-    FieldElementInst
+    ark_interopFieldElementInst
   forward_rows := subspace.Subspace.Insts.Ark_transformsDomain.forward_rows
-    FieldElementInst
+    ark_interopFieldElementInst
   inverse_rows := subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows
-    FieldElementInst
+    ark_interopFieldElementInst
 }
 
 /-- [ark_transforms::subspace::{ark_transforms::subspace::Subspace<E>}::twiddle]:
-    Source: 'crates/transforms/src/subspace.rs', lines 262:4-268:5
+    Source: 'crates/transforms/src/subspace.rs', lines 264:4-270:5
     Visibility: public -/
 def subspace.Subspace.twiddle
-  {E : Type} (FieldElementInst : FieldElement E) (self : subspace.Subspace E)
-  (layer : Std.Usize) (block : Std.Usize) :
+  {E : Type} (ark_interopFieldElementInst : ark_interop.FieldElement E)
+  (self : subspace.Subspace E) (layer : Std.Usize) (block : Std.Usize) :
   RustM (core.option.Option E)
   := do
   let dimension ← alloc.vec.Vec.len self.basis
@@ -945,7 +968,9 @@ def subspace.Subspace.twiddle
     else
       let i3 ← layer + 1#usize
       let i4 ← block <<< i3
-      let t ← subspace.Subspace.normalized_at FieldElementInst self layer i4
+      let t ←
+        subspace.Subspace.normalized_at ark_interopFieldElementInst self layer
+          i4
       ok (core.option.Option.Some t)
 
 end ark_transforms

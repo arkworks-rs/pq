@@ -16,6 +16,12 @@ name = "hax"
 git = "https://github.com/cryspen/hax-lean"
 rev = "v0.3.42"
 
+# The element traits, `RingElement` and `FieldElement`, extracted from
+# ark-interop (crates/interop/hax.toml, scenario `interop`).
+[[require]]
+name = "Interop"
+path = "../../../../interop/proofs/interop/lean"
+
 # z-lean: the Reed–Solomon code definitions.
 [[require]]
 name = "sumcheck"

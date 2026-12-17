@@ -16,6 +16,13 @@ the private `has_order`, `powers`, `points`, `root_power`, `point_at`,
 mistranslates it). No external function is assumed: `TwoAdic/Assumptions/`
 is empty and the extraction has no axiom.
 
+`RingElement` and `FieldElement` are in ark-interop and are extracted there
+(`cargo hax extract -p ark-interop interop`, to
+`crates/interop/proofs/interop/lean`). `lakefile.toml` requires that project
+by path, and `TwoAdic/Assumptions/TypesExternal.lean` imports
+`Interop.Extraction.Types`, so the names `ark_interop.RingElement` and
+`ark_interop.FieldElement` resolve.
+
 This project does not depend on the subspace project
 (`../subspace/lean`); it has its own copy of `check_shape` and of a few
 slice lemmas.

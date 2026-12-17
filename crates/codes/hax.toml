@@ -7,11 +7,13 @@ lean = "leanprover/lean4:v4.35.0"
 hax-lean-lib = "v0.3.42"
 
 # `ReedSolomon<D>` over any `Domain`: `new`, `encode`, and the `Code`,
-# `Encoder`, `LinearCode`, `Distance` and `Decoder` impls. The ark-transforms
-# items it calls (`Domain`, `RingElement`, `Error`, and `Subspace` for the
-# proofs) are not extracted here: Charon only sees optimized MIR for
-# dependencies, so they stay external, and the Lean project takes them from
-# the `subspace` scenario of crates/transforms/hax.toml (a path dependency).
+# `Encoder`, `LinearCode`, `Distance` and `Decoder` impls. The items it
+# calls from other crates (`Domain`, `Error` and `Subspace` from
+# ark-transforms, `RingElement` from ark-interop) are not extracted here:
+# Charon only sees optimized MIR for dependencies, so they stay external, and
+# the Lean project takes them from the `subspace` scenario of
+# crates/transforms/hax.toml (a path dependency), which in turn requires the
+# `interop` scenario of crates/interop/hax.toml.
 # The derived `Debug` impl is excluded, as in that scenario.
 [scenario.reed-solomon]
 backend = "lean"

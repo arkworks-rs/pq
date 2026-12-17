@@ -34,7 +34,7 @@ theorem idx_lt {R N x k : ℕ} (hx : x < N) (hk : k < R) : x * R + k < N * R := 
 
 /-- The inner loop of `scale_entries`: the `rows` entries from `start` on are
 multiplied by `power`. -/
-theorem scale_inner_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem scale_inner_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (rows : Std.Usize) (data0 : Slice E) (power : E) (start : Std.Usize)
     (hfit : start.val + rows.val ≤ data0.val.length) :
     two_adic.scale_entries_loop0_loop0 inst rows data0 start power 0#usize ⦃ r =>
@@ -82,7 +82,7 @@ theorem scale_inner_spec (inst : RingElement E) (hl : RingLawful inst)
 /-- `scale_entries(rows, data, table)` with `rows > 0`, `data.len() = N * rows`
 and at least `N` table entries: entry `x * rows + k` is multiplied by
 `table[x]`. -/
-theorem scale_entries_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem scale_entries_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (rows : Std.Usize) (data table : Slice E) (N : ℕ) (hrows : 0 < rows.val)
     (hlen : data.val.length = N * rows.val) (htab : N ≤ table.val.length) :
     two_adic.scale_entries inst rows data table ⦃ r =>
@@ -143,7 +143,7 @@ theorem scale_entries_spec (inst : RingElement E) (hl : RingLawful inst)
     rw [if_neg (by omega)]
 
 /-- The loop of `inverse_rows`: every entry is multiplied by `c`. -/
-theorem inverse_rows_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem inverse_rows_loop_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (c : E) (data : Slice E) :
     two_adic.TwoAdic.Insts.Ark_transformsDomain.inverse_rows_loop inst c data 0#usize ⦃ r =>
       r.val.length = data.val.length ∧ ∀ m < data.val.length, fn r m = fn data m * c ⦄ := by

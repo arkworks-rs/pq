@@ -22,27 +22,8 @@ set_option maxRecDepth 2048
 
 namespace ark_transforms
 
-/-- Trait declaration: [ark_transforms::RingElement]
-    Source: 'crates/transforms/src/lib.rs', lines 23:0-40:1
-    Visibility: public -/
-structure RingElement (Self : Type) where
-  ZERO : RustM Self
-  ONE : RustM Self
-  coremarkerCopyInst : core.marker.Copy Self
-  corecmpEqInst : core.cmp.Eq Self
-  add : Self → Self → RustM Self
-  sub : Self → Self → RustM Self
-  mul : Self → Self → RustM Self
-
-/-- Trait declaration: [ark_transforms::FieldElement]
-    Source: 'crates/transforms/src/lib.rs', lines 45:0-48:1
-    Visibility: public -/
-structure FieldElement (Self : Type) where
-  RingElementInst : RingElement Self
-  inverse : Self → RustM (core.option.Option Self)
-
 /-- [ark_transforms::Error]
-    Source: 'crates/transforms/src/lib.rs', lines 115:0-136:1
+    Source: 'crates/transforms/src/lib.rs', lines 82:0-103:1
     Visibility: public -/
 @[discriminant isize]
 inductive Error where
@@ -56,10 +37,10 @@ inductive Error where
 | Basis : Error
 
 /-- Trait declaration: [ark_transforms::Domain]
-    Source: 'crates/transforms/src/lib.rs', lines 71:0-110:1
+    Source: 'crates/transforms/src/lib.rs', lines 38:0-77:1
     Visibility: public -/
 structure Domain (Self : Type) (Self_Elt : Type) where
-  RingElementInst : RingElement Self_Elt
+  ark_interopRingElementInst : ark_interop.RingElement Self_Elt
   log_size : Self → RustM Std.U32
   size : Self → RustM Std.Usize
   point : Self → Std.Usize → RustM (core.option.Option Self_Elt)
@@ -71,7 +52,7 @@ structure Domain (Self : Type) (Self_Elt : Type) where
     ((core.result.Result Unit Error) × (Slice Self_Elt))
 
 /-- [ark_transforms::two_adic::TwoAdic]
-    Source: 'crates/transforms/src/two_adic.rs', lines 13:0-31:1
+    Source: 'crates/transforms/src/two_adic.rs', lines 15:0-33:1
     Visibility: public -/
 structure two_adic.TwoAdic (E : Type) where
   log_size : Std.U32

@@ -40,7 +40,7 @@ def Distance.unique_decoding_radius.default
   i1 / 2#usize
 
 /-- [ark_codes::reed_solomon::{impl core::clone::Clone for ark_codes::reed_solomon::ReedSolomon<D>}::clone]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 19:16-19:21
+    Source: 'crates/codes/src/reed_solomon.rs', lines 20:16-20:21
     Visibility: public -/
 def reed_solomon.ReedSolomon.Insts.CoreCloneClone.clone
   {D : Type} (corecloneCloneInst : core.clone.Clone D)
@@ -52,7 +52,7 @@ def reed_solomon.ReedSolomon.Insts.CoreCloneClone.clone
   ok { domain := t, dimension := i }
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl core::clone::Clone for ark_codes::reed_solomon::ReedSolomon<D>}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 19:16-19:21 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 20:16-20:21 -/
 @[reducible]
 impl_def reed_solomon.ReedSolomon.Insts.CoreCloneClone {D : Type}
   (corecloneCloneInst : core.clone.Clone D) : core.clone.Clone
@@ -64,7 +64,7 @@ impl_def reed_solomon.ReedSolomon.Insts.CoreCloneClone {D : Type}
 }
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl core::marker::StructuralPartialEq for ark_codes::reed_solomon::ReedSolomon<D>}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 19:23-19:32 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 20:23-20:32 -/
 @[reducible]
 def reed_solomon.ReedSolomon.Insts.CoreMarkerStructuralPartialEq {D : Type}
   (corecmpPartialEqInst : core.cmp.PartialEq D D) :
@@ -72,7 +72,7 @@ def reed_solomon.ReedSolomon.Insts.CoreMarkerStructuralPartialEq {D : Type}
 }
 
 /-- [ark_codes::reed_solomon::{impl core::cmp::PartialEq<ark_codes::reed_solomon::ReedSolomon<D>> for ark_codes::reed_solomon::ReedSolomon<D>}::eq]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 19:23-19:32
+    Source: 'crates/codes/src/reed_solomon.rs', lines 20:23-20:32
     Visibility: public -/
 def reed_solomon.ReedSolomon.Insts.CoreCmpPartialEqReedSolomon.eq
   {D : Type} (corecmpPartialEqInst : core.cmp.PartialEq D D)
@@ -85,7 +85,7 @@ def reed_solomon.ReedSolomon.Insts.CoreCmpPartialEqReedSolomon.eq
   else ok false
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl core::cmp::PartialEq<ark_codes::reed_solomon::ReedSolomon<D>> for ark_codes::reed_solomon::ReedSolomon<D>}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 19:23-19:32 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 20:23-20:32 -/
 @[reducible]
 impl_def reed_solomon.ReedSolomon.Insts.CoreCmpPartialEqReedSolomon {D : Type}
   (corecmpPartialEqInst : core.cmp.PartialEq D D) : core.cmp.PartialEq
@@ -98,7 +98,7 @@ impl_def reed_solomon.ReedSolomon.Insts.CoreCmpPartialEqReedSolomon {D : Type}
 }
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl core::cmp::Eq for ark_codes::reed_solomon::ReedSolomon<D>}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 19:34-19:36 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 20:34-20:36 -/
 @[reducible]
 def reed_solomon.ReedSolomon.Insts.CoreCmpEq {D : Type} (corecmpEqInst :
   core.cmp.Eq D) : core.cmp.Eq (reed_solomon.ReedSolomon D) := {
@@ -107,7 +107,7 @@ def reed_solomon.ReedSolomon.Insts.CoreCmpEq {D : Type} (corecmpEqInst :
 }
 
 /-- [ark_codes::reed_solomon::{ark_codes::reed_solomon::ReedSolomon<D>}::new]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 32:4-37:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 33:4-38:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.new
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -123,7 +123,7 @@ def reed_solomon.ReedSolomon.new
     else ok (core.result.Result.Ok { domain, dimension })
 
 /-- [ark_codes::reed_solomon::{ark_codes::reed_solomon::ReedSolomon<D>}::domain]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 40:4-42:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 41:4-43:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.impl.domain
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -133,7 +133,7 @@ def reed_solomon.ReedSolomon.impl.domain
   ok self.domain
 
 /-- [ark_codes::reed_solomon::padded]: loop body 0:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 147:4-154:5 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 148:4-155:5 -/
 @[rust_loop_body]
 def reed_solomon.padded_loop.body
   {E : Type} (slice : Slice E) (len : Std.Usize) (fill : E)
@@ -154,7 +154,7 @@ def reed_solomon.padded_loop.body
   else ok (done out)
 
 /-- [ark_codes::reed_solomon::padded]: loop 0:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 147:4-154:5 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 148:4-155:5 -/
 @[rust_loop]
 def reed_solomon.padded_loop
   {E : Type} (slice : Slice E) (len : Std.Usize) (fill : E)
@@ -166,7 +166,7 @@ def reed_solomon.padded_loop
     (out, i)
 
 /-- [ark_codes::reed_solomon::padded]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 144:0-156:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 145:0-157:1 -/
 def reed_solomon.padded
   {E : Type} (coremarkerCopyInst : core.marker.Copy E) (slice : Slice E)
   (len : Std.Usize) (fill : E) :
@@ -176,7 +176,7 @@ def reed_solomon.padded
   reed_solomon.padded_loop slice len fill out 0#usize
 
 /-- [ark_codes::reed_solomon::shape_error]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 131:0-137:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 132:0-138:1 -/
 def reed_solomon.shape_error (error : ark_transforms.Error) : RustM Error := do
   match error with
   | ark_transforms.Error.Length => ok Error.Length
@@ -189,7 +189,7 @@ def reed_solomon.shape_error (error : ark_transforms.Error) : RustM Error := do
   | ark_transforms.Error.Basis => ok Error.Length
 
 /-- [ark_codes::reed_solomon::{impl core::ops::function::FnOnce<(ark_transforms::Error,), ark_codes::Error> for ark_codes::reed_solomon::shape_error}::call_once]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 131:0-137:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 132:0-138:1 -/
 def P.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (state : ark_transforms.Error → RustM Error) (args : ark_transforms.Error)
   :
@@ -198,7 +198,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   reed_solomon.shape_error args
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl core::ops::function::FnOnce<(ark_transforms::Error,), ark_codes::Error> for ark_codes::reed_solomon::shape_error}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 131:0-137:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 132:0-138:1 -/
 @[reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleErrorError : core.ops.function.FnOnce
   (ark_transforms.Error → RustM Error) ark_transforms.Error Error := {
@@ -206,7 +206,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleErrorError : core.ops.function.FnOnce
 }
 
 /-- [ark_codes::reed_solomon::{ark_codes::reed_solomon::ReedSolomon<D>}::encode]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 49:4-58:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 50:4-59:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.encode
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -219,11 +219,11 @@ def reed_solomon.ReedSolomon.encode
   then ok (core.result.Result.Err Error.Length)
   else
     let i1 ← ark_transformsDomainInst.size self.domain
-    let t ← ark_transformsDomainInst.RingElementInst.ZERO
+    let t ← ark_transformsDomainInst.ark_interopRingElementInst.ZERO
     let word ←
       reed_solomon.padded
-        ark_transformsDomainInst.RingElementInst.coremarkerCopyInst message i1
-        t
+        ark_transformsDomainInst.ark_interopRingElementInst.coremarkerCopyInst
+        message i1 t
     let (s, deref_mut_back) ←
       alloc.vec.Vec.Insts.CoreOpsDerefDerefMutSlice.deref_mut word
     let (r, s1) ← ark_transformsDomainInst.forward_rows self.domain 1#usize s
@@ -240,7 +240,7 @@ def reed_solomon.ReedSolomon.encode
         (alloc.vec.Vec Clause0_Elt) (core.convert.From.Blanket Error) residual
 
 /-- [ark_codes::reed_solomon::{impl ark_codes::Code<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}::length]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 68:4-70:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 69:4-71:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.Insts.Ark_codesCode.length
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -250,7 +250,7 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesCode.length
   ark_transformsDomainInst.size self.domain
 
 /-- [ark_codes::reed_solomon::{impl ark_codes::Code<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}::dimension]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 64:4-66:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 65:4-67:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.Insts.Ark_codesCode.dimension
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -260,14 +260,15 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesCode.dimension
   ok self.dimension
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl ark_codes::Code<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 61:0-71:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 62:0-72:1 -/
 @[reducible]
 def reed_solomon.ReedSolomon.Insts.Ark_codesCode {D : Type} {Clause0_Elt :
   Type} (ark_transformsDomainInst : ark_transforms.Domain D Clause0_Elt) : Code
   (reed_solomon.ReedSolomon D) Clause0_Elt := {
   coremarkerCopyInst :=
-    ark_transformsDomainInst.RingElementInst.coremarkerCopyInst
-  corecmpEqInst := ark_transformsDomainInst.RingElementInst.corecmpEqInst
+    ark_transformsDomainInst.ark_interopRingElementInst.coremarkerCopyInst
+  corecmpEqInst :=
+    ark_transformsDomainInst.ark_interopRingElementInst.corecmpEqInst
   dimension := reed_solomon.ReedSolomon.Insts.Ark_codesCode.dimension
     ark_transformsDomainInst
   length := reed_solomon.ReedSolomon.Insts.Ark_codesCode.length
@@ -275,7 +276,7 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesCode {D : Type} {Clause0_Elt :
 }
 
 /-- [ark_codes::reed_solomon::fill_from]: loop body 0:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 161:4-164:5 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 162:4-165:5 -/
 @[rust_loop_body]
 def reed_solomon.fill_from_loop.body
   {E : Type} (value : E) (buf : Slice E) (i : Std.Usize) :
@@ -290,7 +291,7 @@ def reed_solomon.fill_from_loop.body
   else ok (done buf)
 
 /-- [ark_codes::reed_solomon::fill_from]: loop 0:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 161:4-164:5 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 162:4-165:5 -/
 @[rust_loop]
 def reed_solomon.fill_from_loop
   {E : Type} (buf : Slice E) (value : E) (i : Std.Usize) :
@@ -301,7 +302,7 @@ def reed_solomon.fill_from_loop
     (buf, i)
 
 /-- [ark_codes::reed_solomon::fill_from]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 159:0-165:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 160:0-166:1 -/
 @[reducible]
 def reed_solomon.fill_from
   {E : Type} (coremarkerCopyInst : core.marker.Copy E) (buf : Slice E)
@@ -311,7 +312,7 @@ def reed_solomon.fill_from
   reed_solomon.fill_from_loop buf value «from»
 
 /-- [ark_codes::reed_solomon::{impl ark_codes::Encoder<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}::encode_rows_in_place]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 74:4-84:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 75:4-85:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.Insts.Ark_codesEncoder.encode_rows_in_place
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -333,10 +334,11 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesEncoder.encode_rows_in_place
     then ok (core.result.Result.Err Error.Length, buf)
     else
       let i2 ← self.dimension * rows
-      let t ← ark_transformsDomainInst.RingElementInst.ZERO
+      let t ← ark_transformsDomainInst.ark_interopRingElementInst.ZERO
       let buf1 ←
         reed_solomon.fill_from
-          ark_transformsDomainInst.RingElementInst.coremarkerCopyInst buf i2 t
+          ark_transformsDomainInst.ark_interopRingElementInst.coremarkerCopyInst
+          buf i2 t
       let (r, buf2) ←
         ark_transformsDomainInst.forward_rows self.domain rows buf1
       let r1 ←
@@ -345,7 +347,7 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesEncoder.encode_rows_in_place
       ok (r1, buf2)
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl ark_codes::Encoder<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 73:0-85:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 74:0-86:1 -/
 @[reducible]
 def reed_solomon.ReedSolomon.Insts.Ark_codesEncoder {D : Type} {Clause0_Elt :
   Type} (ark_transformsDomainInst : ark_transforms.Domain D Clause0_Elt) :
@@ -358,7 +360,7 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesEncoder {D : Type} {Clause0_Elt :
 }
 
 /-- [ark_codes::reed_solomon::{impl ark_codes::LinearCode<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}::generator_row]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 88:4-96:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 89:4-97:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.Insts.Ark_codesLinearCode.generator_row
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -382,7 +384,7 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesLinearCode.generator_row
       ok (r1, out1)
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl ark_codes::LinearCode<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 87:0-97:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 88:0-98:1 -/
 @[reducible]
 def reed_solomon.ReedSolomon.Insts.Ark_codesLinearCode {D : Type} {Clause0_Elt
   : Type} (ark_transformsDomainInst : ark_transforms.Domain D Clause0_Elt) :
@@ -395,7 +397,7 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesLinearCode {D : Type} {Clause0_Elt
 }
 
 /-- [ark_codes::reed_solomon::{impl ark_codes::Distance<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}::min_distance]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 101:4-103:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 102:4-104:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.Insts.Ark_codesDistance.min_distance
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -407,7 +409,7 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesDistance.min_distance
   i1 + 1#usize
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl ark_codes::Distance<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 99:0-104:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 100:0-105:1 -/
 @[reducible]
 impl_def reed_solomon.ReedSolomon.Insts.Ark_codesDistance {D : Type}
   {Clause0_Elt : Type} (ark_transformsDomainInst : ark_transforms.Domain D
@@ -421,7 +423,7 @@ impl_def reed_solomon.ReedSolomon.Insts.Ark_codesDistance {D : Type}
 }
 
 /-- [ark_codes::reed_solomon::all_equal_from]: loop body 0:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 170:4-177:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 171:4-178:1 -/
 @[rust_loop_body]
 def reed_solomon.all_equal_from_loop.body
   {E : Type} (coremarkerCopyInst : core.marker.Copy E) (corecmpEqInst :
@@ -440,7 +442,7 @@ def reed_solomon.all_equal_from_loop.body
   else ok (done true)
 
 /-- [ark_codes::reed_solomon::all_equal_from]: loop 0:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 170:4-177:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 171:4-178:1 -/
 @[rust_loop]
 def reed_solomon.all_equal_from_loop
   {E : Type} (coremarkerCopyInst : core.marker.Copy E) (corecmpEqInst :
@@ -453,7 +455,7 @@ def reed_solomon.all_equal_from_loop
     i
 
 /-- [ark_codes::reed_solomon::all_equal_from]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 168:0-177:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 169:0-178:1 -/
 @[reducible]
 def reed_solomon.all_equal_from
   {E : Type} (coremarkerCopyInst : core.marker.Copy E) (corecmpEqInst :
@@ -464,7 +466,7 @@ def reed_solomon.all_equal_from
     «from»
 
 /-- [ark_codes::reed_solomon::{impl ark_codes::Decoder<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}::decode]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 113:4-125:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 114:4-126:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.Insts.Ark_codesDecoder.decode
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -478,10 +480,11 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesDecoder.decode
   if i != i1
   then ok (core.result.Result.Err Error.Length)
   else
-    let t ← ark_transformsDomainInst.RingElementInst.ZERO
+    let t ← ark_transformsDomainInst.ark_interopRingElementInst.ZERO
     let coefficients ←
       reed_solomon.padded
-        ark_transformsDomainInst.RingElementInst.coremarkerCopyInst word i t
+        ark_transformsDomainInst.ark_interopRingElementInst.coremarkerCopyInst
+        word i t
     let (s, deref_mut_back) ←
       alloc.vec.Vec.Insts.CoreOpsDerefDerefMutSlice.deref_mut coefficients
     let (r, s1) ← ark_transformsDomainInst.inverse_rows self.domain 1#usize s
@@ -495,15 +498,15 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesDecoder.decode
       let s2 ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref coefficients1
       let b ←
         reed_solomon.all_equal_from
-          ark_transformsDomainInst.RingElementInst.coremarkerCopyInst
-          ark_transformsDomainInst.RingElementInst.corecmpEqInst s2
+          ark_transformsDomainInst.ark_interopRingElementInst.coremarkerCopyInst
+          ark_transformsDomainInst.ark_interopRingElementInst.corecmpEqInst s2
           self.dimension t
       if b
       then
         let v ←
           reed_solomon.padded
-            ark_transformsDomainInst.RingElementInst.coremarkerCopyInst s2
-            self.dimension t
+            ark_transformsDomainInst.ark_interopRingElementInst.coremarkerCopyInst
+            s2 self.dimension t
         ok (core.result.Result.Ok (core.option.Option.Some v))
       else ok (core.result.Result.Ok core.option.Option.None)
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -512,7 +515,7 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesDecoder.decode
         (core.convert.From.Blanket Error) residual
 
 /-- [ark_codes::reed_solomon::{impl ark_codes::Decoder<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}::radius]:
-    Source: 'crates/codes/src/reed_solomon.rs', lines 109:4-111:5
+    Source: 'crates/codes/src/reed_solomon.rs', lines 110:4-112:5
     Visibility: public -/
 def reed_solomon.ReedSolomon.Insts.Ark_codesDecoder.radius
   {D : Type} {Clause0_Elt : Type} (ark_transformsDomainInst :
@@ -522,7 +525,7 @@ def reed_solomon.ReedSolomon.Insts.Ark_codesDecoder.radius
   ok 0#usize
 
 /-- Trait implementation: [ark_codes::reed_solomon::{impl ark_codes::Decoder<Clause0_Elt> for ark_codes::reed_solomon::ReedSolomon<D>}]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 108:0-126:1 -/
+    Source: 'crates/codes/src/reed_solomon.rs', lines 109:0-127:1 -/
 @[reducible]
 def reed_solomon.ReedSolomon.Insts.Ark_codesDecoder {D : Type} {Clause0_Elt :
   Type} (ark_transformsDomainInst : ark_transforms.Domain D Clause0_Elt) :

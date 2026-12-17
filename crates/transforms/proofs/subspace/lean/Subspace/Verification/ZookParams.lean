@@ -170,7 +170,7 @@ theorem len_fits (m R : ℕ) (hm : m ≤ 21) (hR : R ≤ 32) : 2 ^ m * R ≤ Std
 `h · R + row`), it returns `Ok`, and entry `i` of row `row` is the
 novel-basis encoding of `c row` at the point `i` of the subspace with basis
 `β`, offset `offset`, dimension `m`. -/
-def EncodesRows (inst : FieldElement E) (s : subspace.Subspace E) (β : ℕ → E) (offset : E)
+def EncodesRows (inst : ark_interop.FieldElement E) (s : subspace.Subspace E) (β : ℕ → E) (offset : E)
     (m k R : ℕ) : Prop :=
   ∀ (rows : Std.Usize), rows.val = R → ∀ (data : Slice E), data.val.length = 2 ^ m * R →
     ∀ (c : ℕ → Fin k → E),
@@ -184,7 +184,7 @@ def EncodesRows (inst : FieldElement E) (s : subspace.Subspace E) (β : ℕ → 
 /-- **One Zook level, generic.** If `x^0, …, x^(m-1)` are GF(2)-independent,
 `affine` on the slice of those powers returns `Ok(s)`, and `forward_rows` on
 `s` encodes every row (`EncodesRows`), for any `k ≤ 2^m` and `R ≥ 1`. -/
-theorem zook_level_of_independent [CharP E 2] (inst : FieldElement E) (hf : LawfulField inst)
+theorem zook_level_of_independent [CharP E 2] (inst : ark_interop.FieldElement E) (hf : LawfulField inst)
     (x : E) (m : ℕ) (hm : m ≤ 21) (hx : SubsetSumIndependent (fun j => x ^ j) m)
     (offset : E) (basis : Slice E) (hbasis : basis.val = (List.range m).map (fun j => x ^ j))
     (k R : ℕ) (hk : k ≤ 2 ^ m) (hR : 0 < R) :
@@ -218,7 +218,7 @@ theorem zook_level_of_independent [CharP E 2] (inst : FieldElement E) (hf : Lawf
 
 /-- **One Zook level, generic**, with the field hypothesis as the degree of
 `x` over GF(2). -/
-theorem zook_level [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
+theorem zook_level [CharP E 2] [Algebra (ZMod 2) E] (inst : ark_interop.FieldElement E)
     (hf : LawfulField inst) (x : E) (hx : 21 ≤ (minpoly (ZMod 2) x).natDegree)
     (m : ℕ) (hm : m ≤ 21)
     (offset : E) (basis : Slice E) (hbasis : basis.val = (List.range m).map (fun j => x ^ j))
@@ -229,7 +229,7 @@ theorem zook_level [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
     hbasis k R hk hR
 
 /-- **Level 0**: dimension 21, offset 0, `k = 786,761`, 32 rows. -/
-theorem zook_level0 [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
+theorem zook_level0 [CharP E 2] [Algebra (ZMod 2) E] (inst : ark_interop.FieldElement E)
     (hf : LawfulField inst) (x : E) (hx : 21 ≤ (minpoly (ZMod 2) x).natDegree)
     (basis : Slice E) (hbasis : basis.val = (List.range 21).map (fun j => x ^ j)) :
     subspace.Subspace.affine inst basis 0 ⦃ r =>
@@ -237,7 +237,7 @@ theorem zook_level0 [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
   zook_level inst hf x hx 21 le_rfl 0 basis hbasis 786761 32 (by norm_num) (by norm_num)
 
 /-- **Level 1**: dimension 17, offset `x^17`, `k = 49,329`, 16 rows. -/
-theorem zook_level1 [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
+theorem zook_level1 [CharP E 2] [Algebra (ZMod 2) E] (inst : ark_interop.FieldElement E)
     (hf : LawfulField inst) (x : E) (hx : 21 ≤ (minpoly (ZMod 2) x).natDegree)
     (basis : Slice E) (hbasis : basis.val = (List.range 17).map (fun j => x ^ j)) :
     subspace.Subspace.affine inst basis (x ^ 17) ⦃ r =>
@@ -246,7 +246,7 @@ theorem zook_level1 [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
   zook_level inst hf x hx 17 (by norm_num) _ basis hbasis 49329 16 (by norm_num) (by norm_num)
 
 /-- **Level 2**: dimension 14, offset `x^14`, `k = 3,198`, 16 rows. -/
-theorem zook_level2 [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
+theorem zook_level2 [CharP E 2] [Algebra (ZMod 2) E] (inst : ark_interop.FieldElement E)
     (hf : LawfulField inst) (x : E) (hx : 21 ≤ (minpoly (ZMod 2) x).natDegree)
     (basis : Slice E) (hbasis : basis.val = (List.range 14).map (fun j => x ^ j)) :
     subspace.Subspace.affine inst basis (x ^ 14) ⦃ r =>
@@ -255,7 +255,7 @@ theorem zook_level2 [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
   zook_level inst hf x hx 14 (by norm_num) _ basis hbasis 3198 16 (by norm_num) (by norm_num)
 
 /-- **Level 3**: dimension 11, offset `x^11`, `k = 367`, 17 rows. -/
-theorem zook_level3 [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
+theorem zook_level3 [CharP E 2] [Algebra (ZMod 2) E] (inst : ark_interop.FieldElement E)
     (hf : LawfulField inst) (x : E) (hx : 21 ≤ (minpoly (ZMod 2) x).natDegree)
     (basis : Slice E) (hbasis : basis.val = (List.range 11).map (fun j => x ^ j)) :
     subspace.Subspace.affine inst basis (x ^ 11) ⦃ r =>
@@ -265,7 +265,7 @@ theorem zook_level3 [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
 
 /-- **The W2 code**: dimension 11, offset `x^11` (the upper half of
 dimension 12), `k = 265`, 2 rows. -/
-theorem zook_w2 [CharP E 2] [Algebra (ZMod 2) E] (inst : FieldElement E)
+theorem zook_w2 [CharP E 2] [Algebra (ZMod 2) E] (inst : ark_interop.FieldElement E)
     (hf : LawfulField inst) (x : E) (hx : 21 ≤ (minpoly (ZMod 2) x).natDegree)
     (basis : Slice E) (hbasis : basis.val = (List.range 11).map (fun j => x ^ j)) :
     subspace.Subspace.affine inst basis (x ^ 11) ⦃ r =>

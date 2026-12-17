@@ -2,8 +2,14 @@
 -- Seeded by hax from Extraction/TypesExternal_Template.lean: fill the holes.
 -- hax never modifies this file; after re-extraction, compare it against the
 -- regenerated template to see what changed.
+--
+-- The external types are the element traits `RingElement` and
+-- `FieldElement`. They come from the extraction of ark-interop
+-- (crates/interop/proofs/interop), whose names (`ark_interop.*`) are the
+-- ones this extraction refers to.
 import Aeneas
 import CoreModels
+import Interop.Extraction.Types
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
 open RustM ControlFlow Error

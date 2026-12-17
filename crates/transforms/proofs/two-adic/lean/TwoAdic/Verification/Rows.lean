@@ -61,7 +61,7 @@ theorem check_shape_ok' (size rows len : Std.Usize) (hrows : 0 < rows.val)
 open Classical in
 /-- `forward_rows` runs the scaling by `shift^j` and the transform with the
 powers of `ω`, row by row in the model's terms. -/
-theorem forward_rows_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem forward_rows_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data : Slice E)
     (hlen : data.val.length = 2 ^ n * rows.val) :
@@ -129,7 +129,7 @@ theorem forward_rows_spec (inst : FieldElement E) (hl : RingLawful inst.RingElem
 shift)` built, with `rows ≥ 1` and `2^n · rows` entries, `forward_rows`
 returns `Ok`, and entry `i` of row `k` becomes `∑_{j < 2^n} c_j · (shift ·
 ω^i)^j`, where `c` is row `k` of the input. -/
-theorem forward_rows_eval (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem forward_rows_eval (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data : Slice E)
     (hlen : data.val.length = 2 ^ n * rows.val) :
@@ -150,7 +150,7 @@ length `k ≤ 2^n` padded with zeros: row `r` of the output is the model's
 `evalCode n ω shift c_r`, the evaluations of the polynomial `∑_j c_r j X^j`
 at the points `shift · ω^i` (z-lean's `reedSolomonLinearMap` by
 `evalCode_eq_linearMap`). -/
-theorem forward_rows_evalCode (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem forward_rows_evalCode (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data : Slice E)
     (hlen : data.val.length = 2 ^ n * rows.val) (k : ℕ) (hk : k ≤ 2 ^ n)
@@ -170,7 +170,7 @@ theorem forward_rows_evalCode (inst : FieldElement E) (hl : RingLawful inst.Ring
 open Classical in
 /-- `inverse_rows` runs the transform with the powers of `ω⁻¹`, then the
 scaling by `(2^n)⁻¹ · shift⁻¹^j`, row by row in the model's terms. -/
-theorem inverse_rows_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem inverse_rows_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data : Slice E)
     (hlen : data.val.length = 2 ^ n * rows.val) :
@@ -243,7 +243,7 @@ theorem inverse_rows_spec (inst : FieldElement E) (hl : RingLawful inst.RingElem
 /-- **`inverse_rows` interpolates.** It returns `Ok(c)` whose rows evaluate
 back to the input rows: `∑_{j < 2^n} c_j (shift · ω^i)^j` is entry `i` of the
 row. -/
-theorem inverse_rows_interpolate (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem inverse_rows_interpolate (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data : Slice E)
     (hlen : data.val.length = 2 ^ n * rows.val) :
@@ -262,7 +262,7 @@ theorem inverse_rows_interpolate (inst : FieldElement E) (hl : RingLawful inst.R
 /-- **`inverse_rows` returns the coefficients.** If row `k` of the input is
 the evaluation of the polynomial `∑_j c_j X^j` at the points, the output row
 is `c`. -/
-theorem inverse_rows_eval (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem inverse_rows_eval (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data : Slice E)
     (hlen : data.val.length = 2 ^ n * rows.val) (c : ℕ → ℕ → E)
@@ -281,7 +281,7 @@ theorem inverse_rows_eval (inst : FieldElement E) (hl : RingLawful inst.RingElem
 
 /-- **`inverse_rows` undoes `forward_rows`.** Both return `Ok` and the data
 comes back unchanged. -/
-theorem inverse_rows_forward_rows (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem inverse_rows_forward_rows (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data : Slice E)
     (hlen : data.val.length = 2 ^ n * rows.val) :
@@ -301,7 +301,7 @@ theorem inverse_rows_forward_rows (inst : FieldElement E) (hl : RingLawful inst.
 
 /-- **`forward_rows` undoes `inverse_rows`.** Both return `Ok` and the data
 comes back unchanged. -/
-theorem forward_rows_inverse_rows (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem forward_rows_inverse_rows (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data : Slice E)
     (hlen : data.val.length = 2 ^ n * rows.val) :
@@ -321,7 +321,7 @@ theorem forward_rows_inverse_rows (inst : FieldElement E) (hl : RingLawful inst.
 
 /-! ## Error paths -/
 
-theorem forward_rows_err (inst : FieldElement E)
+theorem forward_rows_err (inst : ark_interop.FieldElement E)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (data : Slice E) (e : Error)
     (hc : ∀ pts : Std.Usize, pts.val = 2 ^ n →
@@ -338,7 +338,7 @@ theorem forward_rows_err (inst : FieldElement E)
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResultInfallibleE.from_residual,
     core.convert.From.Blanket, core.convert.From.Blanket.from, WP.spec_ok]
 
-theorem inverse_rows_err (inst : FieldElement E)
+theorem inverse_rows_err (inst : ark_interop.FieldElement E)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (data : Slice E) (e : Error)
     (hc : ∀ pts : Std.Usize, pts.val = 2 ^ n →
@@ -368,7 +368,7 @@ theorem check_shape_bad (size rows len : Std.Usize) :
 /-- **The error paths of `forward_rows`**: zero rows give `Err(Rows)`; rows
 but a length other than `2^n · rows` give `Err(Length)`; `data` is returned
 unchanged. -/
-theorem forward_rows_error_spec (inst : FieldElement E)
+theorem forward_rows_error_spec (inst : ark_interop.FieldElement E)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (data : Slice E) :
     (rows.val = 0 →
@@ -384,7 +384,7 @@ theorem forward_rows_error_spec (inst : FieldElement E)
         (fun r hr => hr.2 h0 (by rw [hpts]; simpa using Ne.symm hm)))⟩
 
 /-- **The error paths of `inverse_rows`**, as for `forward_rows`. -/
-theorem inverse_rows_error_spec (inst : FieldElement E)
+theorem inverse_rows_error_spec (inst : ark_interop.FieldElement E)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (data : Slice E) :
     (rows.val = 0 →

@@ -19,7 +19,7 @@ namespace ark_transforms.refine
 variable {E : Type} [Field E]
 
 /-- The trait methods of `RingElement` are the operations of the field `E`. -/
-structure RingLawful (inst : RingElement E) : Prop where
+structure RingLawful (inst : ark_interop.RingElement E) : Prop where
   add : ∀ a b : E, inst.add a b = ok (a + b)
   sub : ∀ a b : E, inst.sub a b = ok (a - b)
   mul : ∀ a b : E, inst.mul a b = ok (a * b)
@@ -32,13 +32,13 @@ structure RingLawful (inst : RingElement E) : Prop where
 
 /-- `RingLawful`, and `inverse` returns `None` on zero and `Some a⁻¹`
 otherwise. -/
-structure FieldLawful (inst : FieldElement E) : Prop where
+structure FieldLawful (inst : ark_interop.FieldElement E) : Prop where
   ring : RingLawful inst.RingElementInst
   inv_zero : inst.inverse 0 = ok core.option.Option.None
   inv : ∀ a : E, a ≠ 0 → inst.inverse a = ok (core.option.Option.Some a⁻¹)
 
 open Classical in
-theorem RingLawful.eq_spec {inst : RingElement E} (hl : RingLawful inst) (a b : E) :
+theorem RingLawful.eq_spec {inst : ark_interop.RingElement E} (hl : RingLawful inst) (a b : E) :
     inst.corecmpEqInst.PartialEqInst.eq a b = ok (decide (a = b)) := by
   obtain ⟨r, hr, hiff⟩ := hl.eq a b
   rw [hr]
@@ -46,7 +46,7 @@ theorem RingLawful.eq_spec {inst : RingElement E} (hl : RingLawful inst) (a b : 
   cases r <;> simp_all
 
 open Classical in
-theorem RingLawful.ne_spec {inst : RingElement E} (hl : RingLawful inst) (a b : E) :
+theorem RingLawful.ne_spec {inst : ark_interop.RingElement E} (hl : RingLawful inst) (a b : E) :
     inst.corecmpEqInst.PartialEqInst.ne a b = ok (decide (a ≠ b)) := by
   obtain ⟨r, hr, hiff⟩ := hl.ne a b
   rw [hr]
@@ -54,7 +54,7 @@ theorem RingLawful.ne_spec {inst : RingElement E} (hl : RingLawful inst) (a b : 
   cases r <;> simp_all
 
 open Classical in
-theorem FieldLawful.inverse_spec {inst : FieldElement E} (hf : FieldLawful inst) (a : E) :
+theorem FieldLawful.inverse_spec {inst : ark_interop.FieldElement E} (hf : FieldLawful inst) (a : E) :
     inst.inverse a =
       ok (if a = 0 then core.option.Option.None else core.option.Option.Some a⁻¹) := by
   by_cases h : a = 0

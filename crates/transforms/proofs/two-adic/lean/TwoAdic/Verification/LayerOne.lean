@@ -34,7 +34,7 @@ theorem fn_drop (l : Slice E) (k n : ℕ) (s : Slice E) (hs : s.val = l.val.drop
 
 /-- **`butterfly_halves`** on halves of length `H`, with at least `H`
 twiddles. -/
-theorem butterfly_halves_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem butterfly_halves_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (low high twiddles : Slice E) (H : ℕ) (hlow : low.length = H) (hhigh : high.length = H)
     (htw : H ≤ twiddles.length) :
     two_adic.butterfly_halves inst (low, high) twiddles ⦃ low' high' =>
@@ -110,7 +110,7 @@ theorem butterfly_halves_spec (inst : RingElement E) (hl : RingLawful inst)
 /-- **`butterfly_block`**: the butterflies of the block of `2 · half` entries
 at `base`, with twiddle `table[half - 1 + m]` at offset `m`; the entries
 outside the block are unchanged. -/
-theorem block_halves_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem block_halves_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (data0 : Slice E) (base half : Std.Usize) (table : Slice E) (hpos : 0 < half.val)
     (hfit : base.val + 2 * half.val ≤ data0.val.length)
     (htab : 2 * half.val - 1 ≤ table.val.length) :
@@ -192,7 +192,7 @@ theorem block_halves_spec (inst : RingElement E) (hl : RingLawful inst)
 
 /-- **One butterfly layer on a single row** is `IsLayer2` with `H = half`,
 `B = stride` and the twiddle `table[half - 1 + j]` at offset `j`. -/
-theorem butterfly_layer_one_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem butterfly_layer_one_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (half stride : Std.Usize) (data table : Slice E)
     (hstride : 0 < stride.val) (hpos : 0 < half.val)
     (hlen : data.val.length = 2 * half.val * stride.val)
@@ -256,7 +256,7 @@ theorem butterfly_layer_one_spec (inst : RingElement E) (hl : RingLawful inst)
 
 /-- **`butterfly_first`**: on `2 · B` entries, the layer `half = 1` with
 twiddle one. -/
-theorem butterfly_first_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem butterfly_first_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (data : Slice E) (B : ℕ) (hlen : data.val.length = 2 * B)
     (hmax : data.val.length < Std.Usize.max) :
     two_adic.butterfly_first inst data ⦃ r =>

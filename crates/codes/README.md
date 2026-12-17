@@ -15,9 +15,12 @@ Error-correcting codes. The crate has two parts:
 ```toml
 # The traits alone, no dependency:
 ark-codes = "0.1"
-# With Reed-Solomon (adds ark-transforms):
+# With Reed-Solomon (adds ark-transforms and ark-interop):
 ark-codes = { version = "0.1", features = ["reed-solomon"] }
 ```
+
+Reed-Solomon takes your field through `RingElement` and `FieldElement`, which
+live in `ark-interop`: depend on it too and import them from there.
 
 | Trait | Who calls it | What it gives |
 |---|---|---|
@@ -62,7 +65,8 @@ Needs the feature `reed-solomon`.
 
 ```rust
 use ark_codes::{Code, Distance, Encoder, Error, LinearCode, ReedSolomon};
-use ark_transforms::{FieldElement, RingElement, TwoAdic};
+use ark_interop::{FieldElement, RingElement};
+use ark_transforms::TwoAdic;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct F17(u8);
