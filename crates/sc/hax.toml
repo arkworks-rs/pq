@@ -1,0 +1,15 @@
+[tools]
+aeneas = "nightly-2026.09.03-6852e64"
+charon = "nightly-2026.09.02"
+
+[versions]
+lean = "leanprover/lean4:v4.35.0"
+hax-lean-lib = "v0.3.42"
+
+# The verifier core: `verify_step`, `verify_step_outputs`,
+# `verify_step_masked`, `mask`, the rule `Round`, and the traits they use;
+# and the prover `Vsbw` with the composition `Product`.
+[scenario.sc-verifier]
+backend = "lean"
+include = ["ark_sc::core_fns", "ark_sc::round", "ark_sc::vsbw", "ark_sc::composition", "ark_sc::Composition", "ark_sc::Strategy", "ark_sc::Order", "ark_sc::StepRule", "ark_sc::Transcript", "ark_sc::Claim", "ark_sc::Point", "ark_sc::Error"]
+charon-args = ["--exclude", "ark_sc::round::{impl core::fmt::Debug for _}", "--exclude", "ark_sc::vsbw::{impl core::fmt::Debug for _}", "--exclude", "ark_sc::composition::{impl core::fmt::Debug for _}", "--exclude", "ark_sc::{impl core::fmt::Debug for _}"]

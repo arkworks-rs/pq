@@ -101,6 +101,19 @@ directory your change is in.** For work on `ark-mc` that is
   Its Lean project requires the ark-transforms one by path, so a change to
   `subspace.rs` can break the ark-codes proofs too. Proofs and limits:
   `crates/codes/proofs/reed-solomon/NOTES.md`.
+- `crates/sc` (`ark-sc`, sumcheck): its verifier core (`src/core_fns.rs`),
+  `Round` (`src/round.rs`), the prover `Vsbw` (`src/vsbw.rs`) and `Product`
+  (`src/composition.rs`) are extracted
+  (`cargo hax extract -p ark-sc sc-verifier`) and proved against z-lean's
+  `IOPKnowledge/StepRule.lean` and `StepSequence.lean` and its sumcheck
+  protocol (`SumcheckProtocol`); proofs and limits
+  are in `crates/sc/proofs/sc-verifier/NOTES.md`. Keep those files as index
+  `while` loops with no early return inside a loop, and without `min`,
+  `max` or `checked_shl` (Aeneas has no model of them). Its README, with a
+  compiling example, is `crates/sc/README.md`; its changes go in
+  `crates/sc/CHANGELOG.md`. Every rule must work in characteristic 2: no
+  points `2, 3, …`, no division by 2; tests run over GF(2^128) as well as a
+  prime field.
 - Digests are frozen by `tests/vectors.rs`. A change that moves them is a
   breaking change.
 - Benchmarks live in `benches/`, a separate workspace. `your_shape` is the

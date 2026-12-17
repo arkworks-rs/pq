@@ -68,6 +68,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-sc"
+version = "0.1.0"
+dependencies = [
+ "ark-interop",
+ "ark-transforms",
+]
+
+[[package]]
 name = "ark-transforms"
 version = "0.1.0"
 dependencies = [

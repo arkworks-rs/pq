@@ -1,0 +1,19 @@
+[package]
+name = "ark-sc"
+description = "Sumcheck as a sequence of reduction steps: the rules a verifier applies, the strategies a prover runs, any field, characteristic 2 included."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The field traits (`RingElement`, `FieldElement`). That crate has no
+# dependency of its own.
+ark-interop = { version = "0.1.0", path = "../interop" }
+
+[dev-dependencies]
+# GF(2^128) for the characteristic-2 tests.
+ark-transforms = { version = "0.1.0", path = "../transforms", features = ["hardware"] }

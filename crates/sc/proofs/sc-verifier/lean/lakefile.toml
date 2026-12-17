@@ -1,0 +1,34 @@
+name = "ScVerifier"
+version = "0.1.0"
+defaultTargets = ["ScVerifier"]
+
+[[lean_lib]]
+name = "ScVerifier"
+
+[[require]]
+name = "aeneas"
+git = "https://github.com/pereq-dev/aeneas"
+rev = "2b9e3ea4662b48c19262be759dbb704f20c24364"
+subDir = "backends/lean"
+
+[[require]]
+name = "hax"
+git = "https://github.com/cryspen/hax-lean"
+rev = "v0.3.42"
+
+# The element traits, `RingElement` and `FieldElement`, extracted from
+# ark-interop (crates/interop/hax.toml, scenario `interop`).
+[[require]]
+name = "Interop"
+path = "../../../../interop/proofs/interop/lean"
+
+# The specification: `IOPKnowledge.StepRule` and `IOPKnowledge.StepSequence`.
+[[require]]
+name = "sumcheck"
+git = "https://github.com/z-tech/z-lean"
+rev = "534328c84f8f71588cfc640dfb897747f661a3d2"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.35.0"

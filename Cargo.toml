@@ -6,6 +6,7 @@ members = [
     "crates/transforms",
     "crates/codes",
     "crates/interop",
+    "crates/sc",
 ]
 resolver = "2"
 
