@@ -81,6 +81,34 @@ impl Element {
     }
 }
 
+/// The field's addition, subtraction (the same as addition) and multiplication.
+impl ark_interop::RingElement for Element {
+    const ZERO: Self = Element(0);
+    const ONE: Self = Element(1);
+
+    #[inline]
+    fn add(self, rhs: Self) -> Self {
+        Element::add(self, rhs)
+    }
+
+    #[inline]
+    fn sub(self, rhs: Self) -> Self {
+        Element::add(self, rhs)
+    }
+
+    #[inline]
+    fn mul(self, rhs: Self) -> Self {
+        Element::mul(self, rhs)
+    }
+}
+
+impl ark_interop::FieldElement for Element {
+    #[inline]
+    fn inverse(self) -> Option<Self> {
+        Element::inverse(self)
+    }
+}
+
 /// `t * x^64` in the field.
 const fn times_x64(t: u128) -> u128 {
     let high = t >> 64;
@@ -699,7 +727,8 @@ mod tests {
     extern crate std;
     use std::vec::Vec;
 
-    use ark_transforms::{Domain, FieldElement, RingElement, Subspace};
+    use ark_interop::{FieldElement, RingElement};
+    use ark_transforms::{Domain, Subspace};
 
     use super::*;
 

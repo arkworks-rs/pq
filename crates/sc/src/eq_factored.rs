@@ -4,7 +4,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::vsbw::{at, fold, live_pairs, pair};
-use crate::{Composition, Error, FieldElement, Order, Round, StepRule, Strategy};
+use ark_interop::FieldElement;
+
+use crate::{Composition, Error, Order, Round, StepRule, Strategy};
 
 /// What [`EqFactored`] leaves: each table's value at the challenge point
 /// `r`, and `eq(w, r)`. The final claim is `eq · g(values)`.

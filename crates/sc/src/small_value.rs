@@ -6,7 +6,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::vsbw::{fold_all, live_pairs, pair, round_coefficients};
-use crate::{Composition, Error, FieldElement, Order, Product, Round, StepRule, Strategy};
+use ark_interop::FieldElement;
+
+use crate::{Composition, Error, Order, Product, Round, StepRule, Strategy};
 
 /// A small value (a machine integer, a bit of GF(2), …) that a field `F`
 /// contains, with an accumulator for sums of products of such values.

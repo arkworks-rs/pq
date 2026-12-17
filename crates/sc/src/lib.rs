@@ -4,6 +4,8 @@
 
 extern crate alloc;
 
+use ark_interop::{FieldElement, RingElement};
+
 mod affine;
 mod blendy;
 mod composition;
@@ -14,7 +16,6 @@ mod small_value;
 mod vsbw;
 
 pub use affine::Affine;
-pub use ark_transforms::{FieldElement, RingElement};
 pub use blendy::Blendy;
 pub use composition::Product;
 pub use core_fns::{mask, prove_step, verify_step, verify_step_masked, verify_step_outputs};

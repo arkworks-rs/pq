@@ -22,7 +22,7 @@ and never owns the loop.
 
 | Piece | Trait or type | Who supplies it |
 |---|---|---|
-| The field | `RingElement`, `FieldElement` (re-exported from `ark-transforms`) | you |
+| The field | `RingElement`, `FieldElement` from [`ark-interop`](https://github.com/arkworks-rs/pq/blob/main/crates/interop/README.md): depend on it directly | you |
 | Fiat–Shamir | `Transcript` | you |
 | The rule of one step: message layout, challenge, next claim as a linear form | `StepRule`; `Round` implements it | the crate, or you |
 | The value a claim holds | `Claim`: `F` itself, or `Affine` (linear in hidden pads) | the crate, or you |
@@ -37,9 +37,9 @@ else, before sampling that step's challenge.
 ## Example
 
 ```rust
+use ark_interop::{FieldElement, RingElement};
 use ark_sc::{
-    prove_step, verify_step, Error, FieldElement, Order, Product, RingElement, Round, StepRule,
-    Strategy, Transcript, Vsbw,
+    prove_step, verify_step, Error, Order, Product, Round, StepRule, Strategy, Transcript, Vsbw,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

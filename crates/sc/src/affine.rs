@@ -3,7 +3,9 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::{Claim, RingElement};
+use ark_interop::RingElement;
+
+use crate::Claim;
 
 /// `constant + ∑ coef · hidden[index]`: a claim about values the verifier
 /// does not see (pads, masks, committed cells), as a zero-knowledge

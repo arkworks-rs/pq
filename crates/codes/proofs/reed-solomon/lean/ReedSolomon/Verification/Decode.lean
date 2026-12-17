@@ -83,7 +83,7 @@ with dimension `k ≤ 2 ^ m`, and a word of `2 ^ m` symbols: if the word is a
 codeword (in the range of `encode β m k (2 ^ m) pt`), `decode` returns
 `Ok(Some(v))` with `v` of length `k`, `v` encodes to the word, and every
 message that encodes to the word is `v`; otherwise it returns `Ok(None)`. -/
-theorem decode_spec [CharP E 2] (finst : ark_transforms.FieldElement E) (hf : LawfulField finst)
+theorem decode_spec [CharP E 2] (finst : ark_interop.FieldElement E) (hf : LawfulField finst)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self.domain β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0)
@@ -162,7 +162,7 @@ theorem decode_spec [CharP E 2] (finst : ark_transforms.FieldElement E) (hf : La
     exact absurd (hzero.mpr (hiff.mpr hin)) hbt
 
 /-- `decode` refuses a word whose length is not `2 ^ m`. -/
-theorem decode_length_error (finst : ark_transforms.FieldElement E)
+theorem decode_length_error (finst : ark_interop.FieldElement E)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self.domain β offset m)
     (word : Slice E) (hlen : word.val.length ≠ 2 ^ m) :
@@ -185,7 +185,7 @@ theorem decode_length_error (finst : ark_transforms.FieldElement E)
 dimension `m` over a linearly independent basis, with `0 < k ≤ 2 ^ m` (what
 `new` checks), `min_distance()` returns `2 ^ m - k + 1`, and that number is
 the least Hamming distance between the encodings of two distinct messages. -/
-theorem min_distance_spec [CharP E 2] [DecidableEq E] (finst : ark_transforms.FieldElement E)
+theorem min_distance_spec [CharP E 2] [DecidableEq E] (finst : ark_interop.FieldElement E)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self.domain β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0)
@@ -224,7 +224,7 @@ theorem radius_spec {D : Type} (dinst : ark_transforms.Domain D E)
 /-- The error paths of `generator_row`: a position `≥ 2 ^ m` gives
 `Err(Position)`, an output of a length other than `k` gives `Err(Length)`,
 and in both cases `out` is returned unchanged. -/
-theorem generator_row_error_spec (finst : ark_transforms.FieldElement E)
+theorem generator_row_error_spec (finst : ark_interop.FieldElement E)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self.domain β offset m)
     (position : Std.Usize) (out : Slice E)
@@ -257,7 +257,7 @@ theorem generator_row_error_spec (finst : ark_transforms.FieldElement E)
 /-! ## Codes over a domain that `affine` returned -/
 
 /-- `encode_spec` for a domain that `Subspace::affine(basis, offset)` returned. -/
-theorem encode_spec_of_affine [CharP E 2] (finst : ark_transforms.FieldElement E)
+theorem encode_spec_of_affine [CharP E 2] (finst : ark_interop.FieldElement E)
     (hf : LawfulField finst) (basis : Slice E) (offset : E)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (h : AffinePost basis offset (core.result.Result.Ok self.domain))
@@ -275,7 +275,7 @@ theorem encode_spec_of_affine [CharP E 2] (finst : ark_transforms.FieldElement E
 
 /-- `encode_rows_in_place_spec` for a domain that `Subspace::affine(basis,
 offset)` returned. -/
-theorem encode_rows_in_place_spec_of_affine [CharP E 2] (finst : ark_transforms.FieldElement E)
+theorem encode_rows_in_place_spec_of_affine [CharP E 2] (finst : ark_interop.FieldElement E)
     (hf : LawfulField finst) (basis : Slice E) (offset : E)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (h : AffinePost basis offset (core.result.Result.Ok self.domain))
@@ -296,7 +296,7 @@ theorem encode_rows_in_place_spec_of_affine [CharP E 2] (finst : ark_transforms.
       rows hrows buf hlen
 
 /-- `decode_spec` for a domain that `Subspace::affine(basis, offset)` returned. -/
-theorem decode_spec_of_affine [CharP E 2] (finst : ark_transforms.FieldElement E)
+theorem decode_spec_of_affine [CharP E 2] (finst : ark_interop.FieldElement E)
     (hf : LawfulField finst) (basis : Slice E) (offset : E)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (h : AffinePost basis offset (core.result.Result.Ok self.domain))
