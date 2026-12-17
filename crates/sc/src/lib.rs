@@ -43,7 +43,9 @@ pub use small_value::{Small, SmallValue};
 pub use table::{fold_high, Bits, Smalls, Table, Values};
 pub use vsbw::Vsbw;
 pub use window::{memory_round, window_round, WindowPass, MAX_WINDOW};
-pub use zero_check::{ZeroCheck, ZeroCheckConfig, ZeroCheckOutput, ZeroCheckRule};
+pub use zero_check::{
+    ZeroCheck, ZeroCheckBuffers, ZeroCheckConfig, ZeroCheckOutput, ZeroCheckRule,
+};
 
 /// The Fiat–Shamir transcript, supplied by the caller.
 ///

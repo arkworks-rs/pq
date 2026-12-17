@@ -195,15 +195,24 @@ impl<F: FieldElement> WindowPass<F> {
         if e_lo.len() > self.block || acc.len() != n3 {
             return Err(Error::Length);
         }
-        let live = max3(a.len(), b.len(), c.len());
+        // A block past the stored entries of `a` or of `b` has a zero product.
+        let ab_live = if a.len() < b.len() { a.len() } else { b.len() };
+        let live = if ab_live > c.len() { ab_live } else { c.len() };
         let slots = self.slots;
         let per = self.per;
         let map = &self.map[..1usize << w];
         let max_window = self.max_window;
         let block = self.block;
+        // The slots share the blocks that hold stored entries; the rest add
+        // nothing.
+        let raw = (1usize << w)
+            .saturating_mul(e_lo.len())
+            .saturating_mul(prefix.len());
+        let hl = live.div_ceil(raw);
+        let hl = if hl < e_hi.len() { hl } else { e_hi.len() };
         for_slots(&mut self.scratch, per, slots, self.parallel, |s, buf| {
-            let h0 = s * e_hi.len() / slots;
-            let h1 = (s + 1) * e_hi.len() / slots;
+            let h0 = s * hl / slots;
+            let h1 = (s + 1) * hl / slots;
             let job = Job {
                 a,
                 b,
@@ -214,6 +223,7 @@ impl<F: FieldElement> WindowPass<F> {
                 e_hi,
                 map,
                 live,
+                ab_live,
                 cap: (1usize << max_window) * block,
                 cap3: pow3(max_window),
             };
@@ -239,15 +249,6 @@ impl<F: FieldElement> WindowPass<F> {
     }
 }
 
-fn max3(a: usize, b: usize, c: usize) -> usize {
-    let m = if a > b { a } else { b };
-    if m > c {
-        m
-    } else {
-        c
-    }
-}
-
 /// What one slot of a window pass reads.
 struct Job<'j, F, T: ?Sized> {
     a: &'j T,
@@ -258,7 +259,11 @@ struct Job<'j, F, T: ?Sized> {
     e_lo: &'j [F],
     e_hi: &'j [F],
     map: &'j [usize],
+    /// The entries past which every table is zero, the product `a · b`
+    /// included.
     live: usize,
+    /// The entries past which `a` or `b` is zero.
+    ab_live: usize,
     /// The capacity of one fold buffer, `2^max_window · block`.
     cap: usize,
     /// `3^max_window`.
@@ -288,10 +293,10 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
             if j0.saturating_mul(self.prefix.len()) >= self.live {
                 break;
             }
-            self.a.fold_low(self.prefix, j0, &mut fa[..span]);
-            self.b.fold_low(self.prefix, j0, &mut fb[..span]);
-            // A block past the stored entries of `c` folds to zero.
-            let c_here = j0.saturating_mul(self.prefix.len()) < self.c.len();
+            // A block past the stored entries of a table folds to zero:
+            // past `a`'s or `b`'s the products vanish, past `c`'s its term.
+            let at = j0.saturating_mul(self.prefix.len());
+            let c_here = at < self.c.len();
             if c_here {
                 self.c.fold_low(self.prefix, j0, &mut fc[..span]);
             }
@@ -300,13 +305,17 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
                 inner[v] = F::ZERO;
                 v += 1;
             }
-            K::window_products(
-                self.w,
-                &fa[..span],
-                &fb[..span],
-                self.e_lo,
-                &mut inner[..n3],
-            );
+            if at < self.ab_live {
+                self.a.fold_low(self.prefix, j0, &mut fa[..span]);
+                self.b.fold_low(self.prefix, j0, &mut fb[..span]);
+                K::window_products(
+                    self.w,
+                    &fa[..span],
+                    &fb[..span],
+                    self.e_lo,
+                    &mut inner[..n3],
+                );
+            }
             let mut l = 0;
             while c_here && l < bl {
                 let base = l * nw;

@@ -9,7 +9,7 @@ mod common;
 use ark_sc::{
     memory_round, prove_step, verify_step, window_round, Bits, EqFactored, EqPoint, Error, Kernels,
     MulSub, Order, Portable, Product, RsSkip, Small, Smalls, StepRule, Strategy, Table, Values,
-    WindowPass, ZeroCheck, ZeroCheckConfig, ZeroCheckOutput,
+    WindowPass, ZeroCheck, ZeroCheckBuffers, ZeroCheckConfig, ZeroCheckOutput,
 };
 use ark_transforms::gf2_128::Element;
 use common::{eq_at, horner, mle, Rng, TestField, Toy, F61};
@@ -452,6 +452,145 @@ fn against_mle_prime() {
 #[test]
 fn against_mle_gf2_128() {
     against_mle::<Element>();
+}
+
+/// `a` stored for only an eighth of the entries and `c` empty: the window
+/// passes skip the blocks with a zero product; the run still matches the
+/// multilinear extensions.
+fn short_a_against_mle<F: TestField>() {
+    let mut rng = Rng(0x5a);
+    let n = 6u32;
+    for cfg in configs::<F>() {
+        let a: Vec<F> = rand_vec(&mut rng, 8);
+        let b: Vec<F> = rand_vec(&mut rng, 64);
+        let c: Vec<F> = vec![];
+        let r: Vec<F> = rand_vec(&mut rng, n as usize);
+        let claim = zc_sum(&a, &b, &c, &r);
+        let (ta, tb, tc) = (Values(&a, n), Values(&b, n), Values(&c, n));
+        let zc = ZeroCheck::new(&ta, &tb, &tc, EqPoint::free(r.clone()), claim, cfg).unwrap();
+        let zr = run(zc, claim).unwrap();
+        for j in 0..n as usize {
+            let h = decode(&zr.msgs[j], zr.claims[j]);
+            let x = F::random(&mut rng);
+            let want = direct_round([&a, &b, &c], n as usize, &r, &zr.chals[..j], x);
+            assert_eq!(horner(&h, x), want, "round {j} {cfg:?}");
+        }
+        let pt = &zr.chals;
+        let vals = [mle(&a, 6, pt), mle(&b, 6, pt), F::ZERO];
+        assert_eq!(zr.out.values, vals);
+        assert!(final_holds(&zr));
+    }
+}
+
+#[test]
+fn short_a_against_mle_prime() {
+    short_a_against_mle::<F61>();
+}
+
+#[test]
+fn short_a_against_mle_gf2_128() {
+    short_a_against_mle::<Element>();
+}
+
+/// Tables materialized in several chunks (`2^15` entries, some of `a` and
+/// `c` not stored): the verifier's chain holds and ends at the multilinear
+/// extensions; serial and parallel agree.
+fn materialize_in_chunks<F: TestField>() {
+    let mut rng = Rng(0xc4);
+    let n = 15u32;
+    let a: Vec<F> = rand_vec(&mut rng, (1 << n) - 5000);
+    let b: Vec<F> = rand_vec(&mut rng, 1 << n);
+    let c: Vec<F> = rand_vec(&mut rng, 3 << 13);
+    let r: Vec<F> = rand_vec(&mut rng, n as usize);
+    let claim = zc_sum(&a, &b, &c, &r);
+    let (ta, tb, tc) = (Values(&a, n), Values(&b, n), Values(&c, n));
+    let mut runs = vec![];
+    for (window, memory) in [(1, usize::MAX), (2, 3 << 18)] {
+        for parallel in [false, true] {
+            let cfg = ZeroCheckConfig {
+                window,
+                memory,
+                parallel,
+            };
+            let zc = ZeroCheck::new(&ta, &tb, &tc, EqPoint::free(r.clone()), claim, cfg).unwrap();
+            let zr = run(zc, claim).unwrap();
+            let pt = &zr.chals;
+            let n = n as usize;
+            assert_eq!(
+                zr.out.values,
+                [mle(&a, n, pt), mle(&b, n, pt), mle(&c, n, pt)]
+            );
+            assert!(final_holds(&zr));
+            runs.push(zr);
+        }
+    }
+    same(&runs[0], &runs[1]);
+    same(&runs[2], &runs[3]);
+}
+
+#[test]
+fn materialize_in_chunks_prime() {
+    materialize_in_chunks::<F61>();
+}
+
+#[test]
+fn materialize_in_chunks_gf2_128() {
+    materialize_in_chunks::<Element>();
+}
+
+/// Runs to the end through `finish_in`; the messages and the output.
+fn run_in<F: TestField>(
+    mut p: ZeroCheck<'_, F, Values<'_, F>>,
+) -> (Vec<Vec<F>>, ZeroCheckOutput<F>, ZeroCheckBuffers<F>) {
+    let mut t = Toy::<F>::new();
+    let mut msgs = vec![];
+    for _ in 0..p.steps() {
+        let mut buf = vec![F::ZERO; p.rule().message_len()];
+        prove_step(&mut p, &mut t, &mut buf).unwrap();
+        msgs.push(buf);
+    }
+    let (out, bufs) = p.finish_in().unwrap();
+    (msgs, out, bufs)
+}
+
+/// Buffers handed from one zero-check to the next (shorter, equal, longer
+/// and holding the last run's values) give the run of fresh ones.
+fn buffers_reused<F: TestField>() {
+    let mut rng = Rng(0xb0f);
+    let cfg = ZeroCheckConfig {
+        window: 2,
+        memory: 3 * 16 * core::mem::size_of::<F>(),
+        parallel: false,
+    };
+    let mut bufs = ZeroCheckBuffers::default();
+    for n in [6u32, 8, 8, 5, 7] {
+        let len = 1usize << n;
+        let a: Vec<F> = rand_vec(&mut rng, len);
+        let b: Vec<F> = rand_vec(&mut rng, len);
+        let c: Vec<F> = rand_vec(&mut rng, len - 3);
+        let r: Vec<F> = rand_vec(&mut rng, n as usize);
+        let claim = zc_sum(&a, &b, &c, &r);
+        let (ta, tb, tc) = (Values(&a, n), Values(&b, n), Values(&c, n));
+        let point = EqPoint::free(r.clone());
+        let fresh = ZeroCheck::new(&ta, &tb, &tc, point.clone(), claim, cfg).unwrap();
+        let (m0, o0, _) = run_in(fresh);
+        let again: ZeroCheck<'_, F, Values<'_, F>> =
+            ZeroCheck::build_in(&ta, &tb, &tc, point, claim, None, cfg, bufs).unwrap();
+        let (m1, o1, back) = run_in(again);
+        assert_eq!(m0, m1, "n = {n}");
+        assert_eq!(o0, o1, "n = {n}");
+        bufs = back;
+    }
+}
+
+#[test]
+fn buffers_reused_prime() {
+    buffers_reused::<F61>();
+}
+
+#[test]
+fn buffers_reused_gf2_128() {
+    buffers_reused::<Element>();
 }
 
 /// Marking coordinates fixed changes nothing.

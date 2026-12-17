@@ -65,6 +65,13 @@
   `K`. `ZeroCheck`'s in-memory rounds bind from one set of buffers into
   another (no compaction after a split pass) and skip a `c` with no stored
   entries.
+- `ZeroCheckBuffers`, `ZeroCheck::build_in` and `ZeroCheck::finish_in`: the
+  in-memory buffers handed from one zero-check to the next, reused without
+  zeroing when long enough.
+- `ZeroCheck` materializes the tables and takes the first in-memory round's
+  sums in one pass, chunk by chunk. A window pass skips the blocks past the
+  stored entries of `a` or of `b` (a zero product) and splits only the
+  remaining blocks over the threads.
 - Feature `hardware` (optional dependency `ark-hardware` with `gf2-128`):
   `Hw`, the `Kernels` of GF(2^128) (`ark-hardware`'s `Element`) on
   `ark-hardware`'s AVX-512 zero-check kernels, equal to `Portable` bit for

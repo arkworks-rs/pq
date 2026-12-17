@@ -115,6 +115,7 @@ fn main() -> Result<(), Error> {
 | `G(1)`, `G(∞)` and the claim of a degree-2 eq-factored round, want the round polynomial | `eq_round(claim, scale, r_j, g1, ginf)` → `[c0, c1, c2, c3]` |
 | Your own zero-check driver | `WindowPass::new(max_window, block, parallel)` + `run` (or `run_with::<T, K>`), `window_round`, `memory_round::<F, Portable>` |
 | A zero-check over GF(2^128) on AVX-512 | feature `hardware`; `ZeroCheck::<Element, T, NoSkip, Hw>::build(..)` with `ark-hardware`'s `Element` |
+| Many zero-checks of one size, without reallocating | `ZeroCheck::build_in(.., buffers)`, then `finish_in()` returns the output and the `ZeroCheckBuffers` for the next |
 | `a · b − c` in memory with eq | `EqFactored::new(vec![a, b, c], w, order, MulSub, omit)` |
 
 Rules: claim, message and next claim.
@@ -321,10 +322,12 @@ weights (the skip's, then the eq tables of the challenges); at the first
 window boundary where `3 · 2^m · size_of::<F>() ≤ config.memory`, one pass
 materializes three field tables of `2^m` and the remaining `m` rounds run in
 memory through kernels `K`, binding lazily in the next round's pass: the
-round after materialization reads the tables (`eq_round_pass` without a
-binding), each later one binds from one set of buffers into the other
+materializing pass also takes that round's sums (`eq_round_pass` without a
+binding), chunk by chunk while each chunk is in cache; each later round binds from one set of buffers into the other
 (`eq_round_into`, so a split pass needs no compaction); the eq table of
-`2^(m−1)` is halved in place. A `c` with no stored entries is skipped. Every non-skip round
+`2^(m−1)` is halved in place. A `c` with no stored entries is skipped; a
+window pass skips the blocks past the stored entries of `a` or of `b` (their
+products are zero) and shares only the others among the threads. Every non-skip round
 has the rule `Round::coefficients(3, Some(1))` (message `c0, c2, c3` of
 `h`); the strategy tracks its claim itself (from `claim`, then the skip
 rule's next claim, then `h(ρ)`). Its rule type `ZeroCheckRule` dispatches
@@ -336,7 +339,11 @@ materialized. Memory: the borrowed tables, `2^p` prefix weights (`p` the
 variables bound at materialization; `2^n` with `memory = 0`), the window
 buffers, `3 · 2^m + 3 · 2^(m−1) + 2^(m−1)` field elements for the in-memory
 phase (two sets of buffers and the eq table; without `c`'s when it is empty); all
-allocated in the constructor, so `message` and `bind` do not allocate
+allocated in the constructor, so `message` and `bind` do not allocate. The
+in-memory buffers can be handed from one zero-check to the next:
+`build_in(.., buffers)` reuses a `ZeroCheckBuffers` from an earlier
+`finish_in()` (each buffer long enough is used as it is, unzeroed: every
+entry the zero-check reads it writes first)
 (rayon's own bookkeeping aside, with `parallel`). Passes over the tables: the
 skip's `2^k` (one read, `2^k − 1` folds), one per window, one to
 materialize. `capture(table, k_low, weights_high, out)` (after the skip)

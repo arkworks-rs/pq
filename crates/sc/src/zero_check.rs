@@ -11,7 +11,11 @@ use crate::eq_point::EqPoint;
 use crate::gruen::{eq1, eval2, inner_poly, times_eq};
 use crate::kernels::{odd_into, odd_pass};
 use crate::kernels::{Kernels, Portable};
-use crate::par::fold_low_split;
+use crate::par::{fold_low_split, pair_chunks};
+
+/// The `e` entries of a chunk of the materializing pass (`2·` that of each
+/// table): two tables of 2^13 GF(2^128) entries are 256 KiB.
+const MATERIALIZE_CHUNK: usize = 1 << 12;
 use crate::skip::{NoSkip, SkipKernel};
 use crate::table::Table;
 use crate::window::{pow3, window_round, WindowPass, MAX_WINDOW};
@@ -139,8 +143,9 @@ pub struct ZeroCheckOutput<F> {
 /// Memory: the borrowed tables; `2^p` prefix weights, `p` the variables
 /// bound when the tables are materialized (`2^n` if never); the window pass
 /// buffers; three field tables of `2^m` and an eq table of `2^(m−1)` for the
-/// in-memory phase. All allocated in the constructor; `message` and `bind`
-/// do not allocate. Passes over the tables: the skip's (one read plus
+/// in-memory phase. All allocated in the constructor (the in-memory ones
+/// reused from [`ZeroCheckBuffers`] with [`build_in`](Self::build_in));
+/// `message` and `bind` do not allocate. Passes over the tables: the skip's (one read plus
 /// `2^k − 1` folds), one per window, one to materialize.
 ///
 /// Coordinates of `point` marked fixed have `1 − r_v` inverted in the
@@ -254,6 +259,53 @@ where
     }
 }
 
+/// The buffers of the in-memory phase: three tables of `2^m`, three of
+/// `2^(m−1)` and an eq table of `2^(m−1)` (see [`ZeroCheck`]). Hand them
+/// from one zero-check to the next with [`ZeroCheck::build_in`] and
+/// [`ZeroCheck::finish_in`]: a buffer long enough is reused as it is (every
+/// entry the zero-check reads it writes first), a shorter one grows.
+/// [`Default`] is empty.
+pub struct ZeroCheckBuffers<F> {
+    mem: [Vec<F>; 3],
+    mem2: [Vec<F>; 3],
+    e: Vec<F>,
+}
+
+impl<F> Default for ZeroCheckBuffers<F> {
+    fn default() -> Self {
+        Self {
+            mem: [Vec::new(), Vec::new(), Vec::new()],
+            mem2: [Vec::new(), Vec::new(), Vec::new()],
+            e: Vec::new(),
+        }
+    }
+}
+
+impl<F> core::fmt::Debug for ZeroCheckBuffers<F> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ZeroCheckBuffers")
+            .field(
+                "mem",
+                &[self.mem[0].len(), self.mem[1].len(), self.mem[2].len()],
+            )
+            .field(
+                "mem2",
+                &[self.mem2[0].len(), self.mem2[1].len(), self.mem2[2].len()],
+            )
+            .field("e", &self.e.len())
+            .finish()
+    }
+}
+
+/// `v` with at least `len` entries: kept as it is if long enough, else
+/// grown with zeros.
+fn at_least<F: FieldElement>(mut v: Vec<F>, len: usize) -> Vec<F> {
+    if v.len() < len {
+        v.resize(len, F::ZERO);
+    }
+    v
+}
+
 /// `3 · 2^m · size_of::<F>() ≤ memory`.
 fn fits<F>(m: u32, memory: usize) -> bool {
     match 1usize
@@ -298,6 +350,36 @@ where
         claim: F,
         skip: Option<(S, u32)>,
         config: ZeroCheckConfig,
+    ) -> Result<Self, Error> {
+        Self::build_in(
+            a,
+            b,
+            c,
+            point,
+            claim,
+            skip,
+            config,
+            ZeroCheckBuffers::default(),
+        )
+    }
+
+    /// As [`build`](Self::build), with the in-memory phase in `buffers`
+    /// (from an earlier [`finish_in`](Self::finish_in), or empty): no
+    /// allocation for a buffer that is long enough.
+    ///
+    /// # Errors
+    ///
+    /// As for [`build`](Self::build).
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_in(
+        a: &'a T,
+        b: &'a T,
+        c: &'a T,
+        point: EqPoint<F>,
+        claim: F,
+        skip: Option<(S, u32)>,
+        config: ZeroCheckConfig,
+        buffers: ZeroCheckBuffers<F>,
     ) -> Result<Self, Error> {
         let n = a.num_vars();
         // With a skip of k variables the point may leave them out (n - k coordinates): the skipped variables then carry
@@ -406,27 +488,22 @@ where
         let round = Round::coefficients(3, Some(1))?;
         let m = (n - mem_start) as usize;
         let c_live = !c.is_empty();
+        let ZeroCheckBuffers { mem, mem2, e } = buffers;
         let (mem, mem2, e) = if mem_start < n {
             let cm = if c_live { 1 << m } else { 0 };
+            let [m0, m1, m2] = mem;
+            let [h0, h1, h2] = mem2;
             (
+                [at_least(m0, 1 << m), at_least(m1, 1 << m), at_least(m2, cm)],
                 [
-                    vec![F::ZERO; 1 << m],
-                    vec![F::ZERO; 1 << m],
-                    vec![F::ZERO; cm],
+                    at_least(h0, 1 << (m - 1)),
+                    at_least(h1, 1 << (m - 1)),
+                    at_least(h2, cm / 2),
                 ],
-                [
-                    vec![F::ZERO; 1 << (m - 1)],
-                    vec![F::ZERO; 1 << (m - 1)],
-                    vec![F::ZERO; cm / 2],
-                ],
-                vec![F::ZERO; 1 << (m - 1)],
+                at_least(e, 1 << (m - 1)),
             )
         } else {
-            (
-                [Vec::new(), Vec::new(), Vec::new()],
-                [Vec::new(), Vec::new(), Vec::new()],
-                Vec::new(),
-            )
+            (mem, mem2, e)
         };
         let mut wts = vec![F::ZERO; 1usize << mem_start];
         wts[0] = F::ONE;
@@ -592,25 +669,41 @@ where
         let m = (self.n - self.p) as usize;
         let ntab = if self.c_live { 3 } else { 2 };
         if !self.materialized {
+            // Materialize and take this round's sums chunk by chunk, each
+            // chunk of `a` and `b` summed while it is in cache.
             let len = 1usize << m;
-            let mut t = 0;
-            while t < ntab {
-                fold_low_split(
-                    self.tables[t],
-                    &self.wts[..self.wlen],
-                    0,
-                    &mut self.mem[t][..len],
-                    self.parallel,
-                );
-                t += 1;
-            }
-            self.mem_len = len;
             self.e_len = len / 2;
             self.point
                 .fill(self.p as usize + 1, m - 1, &mut self.e[..self.e_len])?;
+            let [ta, tb, tc] = self.tables;
+            let wts = &self.wts[..self.wlen];
+            let e = &self.e[..self.e_len];
+            let par = self.parallel;
+            let [ma, mb, mc] = &mut self.mem;
+            let (g1, ginf) = pair_chunks(
+                &mut ma[..len],
+                &mut mb[..len],
+                e,
+                MATERIALIZE_CHUNK,
+                par,
+                |i, xa, xb, ec| {
+                    let start = 2 * i * MATERIALIZE_CHUNK;
+                    ta.fold_low(wts, start, xa);
+                    tb.fold_low(wts, start, xb);
+                    K::eq_round_pass(xa, xb, ec, None)
+                },
+            );
+            let c1 = if ntab == 3 {
+                fold_low_split(tc, wts, 0, &mut mc[..len], par);
+                odd_pass(&mut mc[..len], e, None, par)
+            } else {
+                F::ZERO
+            };
+            self.mem_len = len;
             self.materialized = true;
             self.cur = 0;
             self.r_prev = None;
+            return Ok((g1.sub(c1), ginf));
         } else {
             // Drop the variable just bound from the eq table: the two
             // weights of a coordinate sum to one.
@@ -811,6 +904,25 @@ where
     }
 
     fn finish(self) -> Result<ZeroCheckOutput<F>, Error> {
+        self.finish_in().map(|(out, _)| out)
+    }
+}
+
+impl<F, T, S, K> ZeroCheck<'_, F, T, S, K>
+where
+    F: FieldElement,
+    T: Table<F> + ?Sized,
+    S: SkipKernel<F>,
+    S::Rule: StepRule<F, Challenge = F> + Clone,
+    K: Kernels<F>,
+{
+    /// As [`Strategy::finish`], also returning the in-memory buffers for
+    /// the next [`build_in`](Self::build_in).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Sequence`] before every step has been bound.
+    pub fn finish_in(self) -> Result<(ZeroCheckOutput<F>, ZeroCheckBuffers<F>), Error> {
         if self.pending || self.step != self.steps {
             return Err(Error::Sequence);
         }
@@ -833,10 +945,17 @@ where
                 t += 1;
             }
         }
-        Ok(ZeroCheckOutput {
-            values,
-            eq: self.scale,
-            challenges: self.challenges,
-        })
+        Ok((
+            ZeroCheckOutput {
+                values,
+                eq: self.scale,
+                challenges: self.challenges,
+            },
+            ZeroCheckBuffers {
+                mem: self.mem,
+                mem2: self.mem2,
+                e: self.e,
+            },
+        ))
     }
 }

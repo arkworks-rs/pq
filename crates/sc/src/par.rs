@@ -91,3 +91,50 @@ pub(crate) fn chunk_len(len: usize) -> usize {
         c
     }
 }
+
+/// `f(i, a_i, b_i, e_i)` over chunk `i` of `ce` entries of `e` and the
+/// `2 ce` entries of `a` and `b` beside them (`a`, `b` twice as long as
+/// `e`), on rayon's threads when `par`; the sum of the results.
+pub(crate) fn pair_chunks<F, G>(
+    a: &mut [F],
+    b: &mut [F],
+    e: &[F],
+    ce: usize,
+    par: bool,
+    f: G,
+) -> (F, F)
+where
+    F: FieldElement,
+    G: Fn(usize, &mut [F], &mut [F], &[F]) -> (F, F) + Sync,
+{
+    let ce = if ce == 0 { 1 } else { ce };
+    #[cfg(feature = "parallel")]
+    if par && e.len() > ce {
+        use rayon::prelude::*;
+        return a
+            .par_chunks_mut(2 * ce)
+            .zip(b.par_chunks_mut(2 * ce))
+            .zip(e.par_chunks(ce))
+            .enumerate()
+            .map(|(i, ((x, y), ec))| f(i, x, y, ec))
+            .reduce(|| (F::ZERO, F::ZERO), |p, q| (p.0.add(q.0), p.1.add(q.1)));
+    }
+    let _ = par;
+    let (mut s1, mut s2) = (F::ZERO, F::ZERO);
+    let (mut ra, mut rb, mut re) = (a, b, e);
+    let mut i = 0;
+    while !re.is_empty() {
+        let k = if re.len() < ce { re.len() } else { ce };
+        let (xa, ta) = ra.split_at_mut(2 * k);
+        let (xb, tb) = rb.split_at_mut(2 * k);
+        let (xe, te) = re.split_at(k);
+        let (p, q) = f(i, xa, xb, xe);
+        s1 = s1.add(p);
+        s2 = s2.add(q);
+        ra = ta;
+        rb = tb;
+        re = te;
+        i += 1;
+    }
+    (s1, s2)
+}
