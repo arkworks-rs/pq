@@ -104,6 +104,11 @@ directory your change is in.** For work on `ark-mc` that is
   `crates/sc/CHANGELOG.md`. Every rule must work in characteristic 2: no
   points `2, 3, …`, no division by 2; tests run over GF(2^128) as well as a
   prime field.
+- `crates/gkr` (`ark-gkr`, layered GKR) depends on `ark-sc` and uses only
+  its public API; never reach into `ark-sc` internals from it. Its README is
+  `crates/gkr/README.md`; its changes go in `crates/gkr/CHANGELOG.md`. The
+  same characteristic-2 rule holds: the second message point is caller
+  supplied (`2` only in odd characteristic).
 - Digests are frozen by `tests/vectors.rs`. A change that moves them is a
   breaking change.
 - Benchmarks live in `benches/`, a separate workspace. `your_shape` is the

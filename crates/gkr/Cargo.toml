@@ -1,0 +1,16 @@
+[package]
+name = "ark-gkr"
+description = "Layered GKR on ark-sc: sparse quadratic layers, claim merging, plain and masked (zero-knowledge) proofs, any field."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ark-sc = { version = "0.1.0", path = "../sc" }
+
+[dev-dependencies]
+ark-transforms = { version = "0.1.0", path = "../transforms", features = ["hardware"] }
