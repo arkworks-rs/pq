@@ -9,6 +9,24 @@ are not dependencies of `ark-mc`. Run every command from this directory.
 `--features lib-hardware` turns on `ark-mc`'s SIMD paths; leave it out to
 measure the portable code.
 
+## Is `ark-transforms` as fast as the NTT I would write? `ntt_shape`
+
+```sh
+LOG=18 SHIFT=7 cargo bench --bench ntt_shape
+```
+
+Times a hand-written radix-2 NTT (`naive`, about fifty lines) and
+`TwoAdic` of `ark-transforms` in the same process, forward and inverse, on
+one full buffer of random Goldilocks elements, one thread. Both use the field
+arithmetic defined in the benchmark.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `LOG` | log2 of the number of points | 18 |
+| `SHIFT` | the coset shift; `1` is the group itself | 7 |
+| `TRIALS`, `WARM` | timed runs and warm-up runs | 15, 2 |
+| `GATE` | fail if `ark-transforms` takes more than this percentage of the naive time | off |
+
 ## Is `ark-mc` faster than the tree I would write? `your_shape`
 
 ```sh
@@ -49,3 +67,5 @@ CI runs it with `GATE=85` on x86-64 and AArch64.
 `ark-mc`'s own criterion benchmarks of `commit`, for comparing a change with
 a saved baseline, are in
 [`crates/merkle-commitment/benches`](../crates/merkle-commitment/benches/README.md).
+
+If you depend on this repository, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).

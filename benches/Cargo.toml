@@ -13,6 +13,8 @@ ark-mc = { path = "../crates/merkle-commitment", features = ["sha256", "blake3",
 ark-hardware = { path = "../crates/hardware", features = ["std"], optional = true }
 rayon = "1.10"
 ark-hashers = { path = "../crates/hashers" }
+ark-interop = { path = "../crates/interop" }
+ark-transforms = { path = "../crates/transforms" }
 sha2 = "0.11"
 blake3 = "1"
 ark-crypto-primitives = { version = "0.6", features = ["merkle_tree", "crh"] }
@@ -45,6 +47,10 @@ harness = false
 
 [[bench]]
 name = "your_shape"
+harness = false
+
+[[bench]]
+name = "ntt_shape"
 harness = false
 
 [[bench]]

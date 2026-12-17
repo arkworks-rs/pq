@@ -52,7 +52,7 @@ structure Domain (Self : Type) (Self_Elt : Type) where
     ((core.result.Result Unit Error) × (Slice Self_Elt))
 
 /-- [ark_transforms::two_adic::TwoAdic]
-    Source: 'crates/transforms/src/two_adic.rs', lines 15:0-24:1
+    Source: 'crates/transforms/src/two_adic.rs', lines 15:0-33:1
     Visibility: public -/
 structure two_adic.TwoAdic (E : Type) where
   log_size : Std.U32
@@ -60,6 +60,9 @@ structure two_adic.TwoAdic (E : Type) where
   shift_inverse : E
   size_inverse : E
   powers : alloc.vec.Vec E
-  inverse_powers : alloc.vec.Vec E
+  layers : alloc.vec.Vec E
+  inverse_layers : alloc.vec.Vec E
+  shift_powers : alloc.vec.Vec E
+  inverse_scale : alloc.vec.Vec E
 
 end ark_transforms

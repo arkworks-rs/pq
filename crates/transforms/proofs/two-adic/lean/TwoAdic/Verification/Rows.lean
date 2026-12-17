@@ -85,7 +85,9 @@ theorem forward_rows_spec (inst : ark_interop.FieldElement E) (hl : RingLawful i
   simp only [bind_ok]
   -- After the optional scaling, row `k` holds `c_j · shift^j`.
   have hscaled : (if decide (self.shift ≠ 1) = true then
-      two_adic.scale_entries inst.RingElementInst rows data self.shift else ok data) ⦃ d1 =>
+      (do
+        let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref self.shift_powers
+        two_adic.scale_entries inst.RingElementInst rows data s) else ok data) ⦃ d1 =>
       d1.val.length = data.val.length ∧ ∀ k < rows.val, ∀ x < 2 ^ n,
         row d1 rows.val k x = fn data (x * rows.val + k) * shift ^ x ⦄ := by
     by_cases hs : self.shift = 1
@@ -97,13 +99,26 @@ theorem forward_rows_spec (inst : ark_interop.FieldElement E) (hl : RingLawful i
       rfl
     · have : decide (self.shift ≠ 1) = true := by simp [hs]
       rw [this, if_pos rfl]
-      refine WP.spec_mono (scale_entries_spec inst.RingElementInst hl rows data self.shift (2 ^ n)
-        hrows hlen) ?_
+      have hne : shift ≠ 1 := by rw [← wf.shift_eq]; exact hs
+      step with vec_deref_spec as ⟨ t, ht ⟩
+      have htl : t.val.length = 2 ^ n := by rw [ht]; exact wf.len_shift_powers hne
+      refine WP.spec_mono (scale_entries_spec inst.RingElementInst hl rows data t (2 ^ n)
+        hrows hlen (by rw [htl])) ?_
       rintro d1 ⟨h1, h2⟩
-      exact ⟨h1, fun k hk x hx => by rw [row, h2 x hx k hk, wf.shift_eq]⟩
+      refine ⟨h1, fun k hk x hx => ?_⟩
+      rw [row, h2 x hx k hk]
+      congr 1
+      unfold fn
+      rw [ht]
+      exact wf.shift_powers x (by rw [wf.len_shift_powers hne]; exact hx)
   step with hscaled as ⟨ d1, hd1l, hd1 ⟩
   step with vec_deref_spec as ⟨ s, hs ⟩
-  obtain ⟨htabl, htab⟩ := table_fn self.powers s hs (2 ^ n / 2) ω wf.len_powers wf.powers
+  have htabl : 2 ^ n - 1 ≤ s.val.length := by rw [hs]; exact wf.len_layers
+  have htab : ∀ s' < n, ∀ j < 2 ^ s', fn s (2 ^ s' - 1 + j) = ω ^ (j * 2 ^ (n - s' - 1)) := by
+    intro s' hs' j hj
+    unfold fn
+    rw [hs]
+    exact wf.layers s' hs' j hj
   step with transform_spec inst hl self ω shift n wf rows hrows d1 s (by rw [hd1l, hlen]) ω
     htabl htab as ⟨ d2, hd2l, hd2 ⟩
   refine ⟨hd2l.trans hd1l, fun k hk => ?_⟩
@@ -154,7 +169,7 @@ theorem forward_rows_evalCode (inst : ark_interop.FieldElement E) (hl : RingLawf
 
 open Classical in
 /-- `inverse_rows` runs the transform with the powers of `ω⁻¹`, then the
-scalings by `(2^n)⁻¹` and `shift⁻¹^j`, row by row in the model's terms. -/
+scaling by `(2^n)⁻¹ · shift⁻¹^j`, row by row in the model's terms. -/
 theorem inverse_rows_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data : Slice E)
@@ -174,25 +189,21 @@ theorem inverse_rows_spec (inst : ark_interop.FieldElement E) (hl : RingLawful i
   simp only [core.result.Result.Insts.CoreOpsTry_traitTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok, bind_ok]
   step with vec_deref_spec as ⟨ s, hs ⟩
-  obtain ⟨htabl, htab⟩ := table_fn self.inverse_powers s hs (2 ^ n / 2) ω⁻¹
-    wf.len_inverse_powers wf.inverse_powers
+  have htabl : 2 ^ n - 1 ≤ s.val.length := by rw [hs]; exact wf.len_inverse_layers
+  have htab : ∀ s' < n, ∀ j < 2 ^ s', fn s (2 ^ s' - 1 + j) = ω⁻¹ ^ (j * 2 ^ (n - s' - 1)) := by
+    intro s' hs' j hj
+    unfold fn
+    rw [hs]
+    exact wf.inverse_layers s' hs' j hj
   step with transform_spec inst hl self ω shift n wf rows hrows data s hlen ω⁻¹
     htabl htab as ⟨ d1, hd1l, hd1 ⟩
-  step with inverse_rows_loop_spec inst hl self.size_inverse d1 as ⟨ d2, hd2l, hd2 ⟩
   rw [hl.one]
   simp only [bind_ok]
   rw [hl.ne_spec]
   simp only [bind_ok]
-  have hsz : self.size_inverse = ((2 : E) ^ n)⁻¹ := wf.size_inverse
-  -- the entries of `d2`
-  have hd2' : ∀ k < rows.val, ∀ i < 2 ^ n,
-      fn d2 (i * rows.val + k) = fn d1 (i * rows.val + k) * ((2 : E) ^ n)⁻¹ := by
-    intro k hk i hi
-    rw [hd2 _ (by rw [hd1l, hlen]; exact idx_lt hi hk), hsz]
-  have hlen2 : d2.val.length = 2 ^ n * rows.val := by rw [hd2l, hd1l, hlen]
   have finish : ∀ d3 : Slice E, d3.val.length = data.val.length →
       (∀ k < rows.val, ∀ i < 2 ^ n,
-        fn d3 (i * rows.val + k) = fn d2 (i * rows.val + k) * shift⁻¹ ^ i) →
+        fn d3 (i * rows.val + k) = fn d1 (i * rows.val + k) * (((2 : E) ^ n)⁻¹ * shift⁻¹ ^ i)) →
       ∀ k < rows.val, ∃ D : ℕ → ℕ → E,
         IsBitRevPerm n (row data rows.val k) (D 0) ∧
         (∀ s < n, IsLayer2 (2 ^ s) (2 ^ (n - s - 1)) (fun j => ω⁻¹ ^ (j * 2 ^ (n - s - 1)))
@@ -201,22 +212,33 @@ theorem inverse_rows_spec (inst : ark_interop.FieldElement E) (hl : RingLawful i
     intro d3 _ h3 k hk
     obtain ⟨D, h0, hn, hD⟩ := hd1 k hk
     refine ⟨D, h0, hD, fun i hi => ?_⟩
-    rw [h3 k hk i hi, hd2' k hk i hi, hn]
+    rw [h3 k hk i hi, hn, mul_assoc]
     rfl
   by_cases hs1 : self.shift = 1
-  · have : decide (self.shift ≠ 1) = false := by simp [hs1]
+  · -- No shift: one multiplication by `size_inverse`.
+    have : decide (self.shift ≠ 1) = false := by simp [hs1]
     rw [this]
     simp only [Bool.false_eq_true, if_false]
-    refine (WP.spec_ok _).mpr ⟨rfl, hd2l.trans hd1l, finish d2 (hd2l.trans hd1l) ?_⟩
+    step with inverse_rows_loop_spec inst hl self.size_inverse d1 as ⟨ d2, hd2l, hd2 ⟩
+    refine ⟨hd2l.trans hd1l, finish d2 (hd2l.trans hd1l) ?_⟩
     intro k hk i hi
-    rw [← wf.shift_eq, hs1, inv_one, one_pow, mul_one]
-  · have : decide (self.shift ≠ 1) = true := by simp [hs1]
+    rw [hd2 _ (by rw [hd1l, hlen]; exact idx_lt hi hk), wf.size_inverse, ← wf.shift_eq, hs1,
+      inv_one, one_pow, mul_one]
+  · -- A shift: the table holds `size_inverse · shift⁻¹^i`.
+    have : decide (self.shift ≠ 1) = true := by simp [hs1]
     rw [this, if_pos rfl]
-    step with scale_entries_spec inst.RingElementInst hl rows d2 self.shift_inverse (2 ^ n)
-      hrows hlen2 as ⟨ d3, hd3l, hd3 ⟩
-    refine ⟨hd3l.trans (hd2l.trans hd1l), finish d3 (hd3l.trans (hd2l.trans hd1l)) ?_⟩
+    have hne : shift ≠ 1 := by rw [← wf.shift_eq]; exact hs1
+    step with vec_deref_spec as ⟨ t, ht ⟩
+    have htl : t.val.length = 2 ^ n := by rw [ht]; exact wf.len_inverse_scale hne
+    step with scale_entries_spec inst.RingElementInst hl rows d1 t (2 ^ n)
+      hrows (by rw [hd1l, hlen]) (by rw [htl]) as ⟨ d3, hd3l, hd3 ⟩
+    refine ⟨hd3l.trans hd1l, finish d3 (hd3l.trans hd1l) ?_⟩
     intro k hk i hi
-    rw [hd3 i hi k hk, wf.shift_inverse]
+    rw [hd3 i hi k hk]
+    congr 1
+    unfold fn
+    rw [ht]
+    exact wf.inverse_scale i (by rw [wf.len_inverse_scale hne]; exact hi)
 
 /-- **`inverse_rows` interpolates.** It returns `Ok(c)` whose rows evaluate
 back to the input rows: `∑_{j < 2^n} c_j (shift · ω^i)^j` is entry `i` of the

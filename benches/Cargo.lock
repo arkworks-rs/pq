@@ -162,6 +162,10 @@ name = "ark-hashers"
 version = "0.1.0"
 
 [[package]]
+name = "ark-interop"
+version = "0.1.0"
+
+[[package]]
 name = "ark-mc"
 version = "0.1.0"
 dependencies = [
@@ -263,6 +267,13 @@ checksum = "367c9c827ed431bff6868b7aa926e05b16eb46603cc8b6e768e4a5553fa1d155"
 dependencies = [
  "num-traits",
  "rand 0.8.8",
+]
+
+[[package]]
+name = "ark-transforms"
+version = "0.1.0"
+dependencies = [
+ "ark-interop",
 ]
 
 [[package]]
@@ -1029,8 +1040,10 @@ dependencies = [
  "ark-crypto-primitives",
  "ark-hardware",
  "ark-hashers",
+ "ark-interop",
  "ark-mc",
  "ark-serialize",
+ "ark-transforms",
  "blake3",
  "criterion",
  "p3-baby-bear",

@@ -42,3 +42,5 @@ the [BLAKE3 specification](https://github.com/BLAKE3-team/BLAKE3-specs/blob/mast
 Tested against the `blake3` crate for every input length and against the
 official empty-input vector. **Unverified**: there is no formal specification
 or proof.
+
+If you depend on `ark-hashers`, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).

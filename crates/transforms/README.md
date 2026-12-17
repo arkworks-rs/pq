@@ -17,9 +17,48 @@ Use it when you need to evaluate or interpolate many polynomials over one of
 these domains. For Reed–Solomon codes use `ark-codes`, which calls this crate.
 
 **Do not use it** for a field without either structure (no large power-of-two
-root of unity and odd characteristic), or when you need the fastest transform
-for one CPU and field other than GF(2^128): the code here is portable, and
-the only fast path is the one under [Feature `hardware`](#feature-hardware).
+root of unity and odd characteristic).
+
+**Speed.** The code is portable; the only CPU-specific path is the one under
+[Feature `hardware`](#feature-hardware). `TwoAdic` against a hand-written
+radix-2 NTT with the same field arithmetic, Goldilocks elements, one row,
+forward transform on a coset:
+
+| Points | Hand-written | `TwoAdic` |
+|---|---|---|
+| 2^18 | 6.1 ms | 5.7 ms |
+| 2^22 | 193 ms | 110 ms |
+
+Apple M1 Pro, one thread, best of 15. On the GitHub runners at 2^18,
+`TwoAdic` takes 95% of the hand-written time on ARM (Neoverse-N2) and 87%
+on x86 (Xeon 6975P). The twiddles are stored layer by layer, so each layer
+reads its own in order; that is what the large sizes gain from. Measure
+your own size:
+
+```sh
+cd benches
+LOG=18 SHIFT=7 cargo bench --bench ntt_shape
+```
+
+A `TwoAdic` of `2^k` points holds about `2.5 · 2^k` field elements of
+tables, and `4.5 · 2^k` if it has a shift other than `ONE`.
+
+## Why use it instead of writing your own transform
+
+- **A hand-written NTT accepts a wrong domain.** A root of the wrong order,
+  a zero shift, or a linearly dependent basis gives wrong values and no
+  error. Here each is a named `Error` from the constructor, and Lean proves
+  the constructors accept exactly the valid domains.
+- **It is as fast.** See the table above; CI fails if `TwoAdic` takes
+  longer than the hand-written NTT at 2^18 points.
+- **The values are proved.** Lean proves both transforms equal direct
+  evaluation of the polynomial at every point, and that each inverse undoes
+  its forward transform: see
+  [What is tested, what is proved](#what-is-tested-what-is-proved).
+- **No call panics.** A wrong length or zero rows is an `Error`, and the
+  buffer is left unchanged.
+- **Several rows in one call.** `forward_rows(rows, data)` transforms
+  interleaved rows together, which is how `ark-codes` encodes many messages.
 
 ## The field is yours
 
@@ -195,3 +234,5 @@ extraction with the committed one: after changing one of them run
 `cargo hax extract -p ark-transforms two-adic` and rebuild the proofs. Both
 files use index `while` loops, not iterator adaptors, because the extraction
 does not translate those.
+
+If you depend on `ark-transforms`, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).

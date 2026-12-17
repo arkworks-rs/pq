@@ -48,6 +48,8 @@ The crate is not on crates.io yet. Depend on the repository:
 ark-mc = { git = "https://github.com/arkworks-rs/pq", features = ["blake3", "hardware", "parallel", "std"] }
 ```
 
+If you depend on `ark-mc`, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
+
 | Feature | Effect |
 |---|---|
 | `blake3`, `sha256` | The built-in hashers. None is on by default; with neither you supply the hashers. |

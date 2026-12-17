@@ -6,10 +6,10 @@ open Std.Do
 
 /-! # `scale_entries` and the scaling loop of `inverse_rows`
 
-`scale_entries(rows, data, factor)` multiplies entry `x` of every row (index
-`x * rows + k`) by `factor^x` (`scale_entries_spec`); the loop of
-`inverse_rows` multiplies every entry by `size_inverse`
-(`inverse_rows_loop_spec`). -/
+`scale_entries(rows, data, table)` multiplies entry `x` of every row (index
+`x * rows + k`) by `table[x]` (`scale_entries_spec`); the loop of
+`inverse_rows`, run when there is no shift, multiplies every entry by
+`size_inverse` (`inverse_rows_loop_spec`). -/
 
 namespace ark_transforms.refine
 
@@ -37,7 +37,7 @@ multiplied by `power`. -/
 theorem scale_inner_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (rows : Std.Usize) (data0 : Slice E) (power : E) (start : Std.Usize)
     (hfit : start.val + rows.val ≤ data0.val.length) :
-    two_adic.scale_entries_loop0_loop0 inst rows data0 power start 0#usize ⦃ r =>
+    two_adic.scale_entries_loop0_loop0 inst rows data0 start power 0#usize ⦃ r =>
       r.val.length = data0.val.length ∧
       ∀ m, fn r m = if start.val ≤ m ∧ m < start.val + rows.val then fn data0 m * power
         else fn data0 m ⦄ := by
@@ -79,25 +79,25 @@ theorem scale_inner_spec (inst : ark_interop.RingElement E) (hl : RingLawful ins
     rw [if_neg]
     intro h; simp at h; omega
 
-/-- `scale_entries(rows, data, factor)` with `rows > 0` and
-`data.len() = N * rows`: entry `x * rows + k` is multiplied by `factor^x`. -/
+/-- `scale_entries(rows, data, table)` with `rows > 0`, `data.len() = N * rows`
+and at least `N` table entries: entry `x * rows + k` is multiplied by
+`table[x]`. -/
 theorem scale_entries_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
-    (rows : Std.Usize) (data : Slice E) (factor : E) (N : ℕ) (hrows : 0 < rows.val)
-    (hlen : data.val.length = N * rows.val) :
-    two_adic.scale_entries inst rows data factor ⦃ r =>
+    (rows : Std.Usize) (data table : Slice E) (N : ℕ) (hrows : 0 < rows.val)
+    (hlen : data.val.length = N * rows.val) (htab : N ≤ table.val.length) :
+    two_adic.scale_entries inst rows data table ⦃ r =>
       r.val.length = data.val.length ∧
-      ∀ x < N, ∀ k < rows.val, fn r (x * rows.val + k) = fn data (x * rows.val + k) * factor ^ x ⦄ := by
+      ∀ x < N, ∀ k < rows.val, fn r (x * rows.val + k) = fn data (x * rows.val + k) * fn table x ⦄ := by
   unfold two_adic.scale_entries
-  rw [hl.one]
-  simp only [bind_ok]
   unfold two_adic.scale_entries_loop0
-  apply loop.spec_decr_nat (fun p : Slice E × E × Std.Usize => data.val.length - p.2.2.val)
-    (fun p => ∃ q, q ≤ N ∧ p.2.2.val = q * rows.val ∧ p.2.1 = factor ^ q ∧
+  apply loop.spec_decr_nat
+    (fun p : Slice E × Std.Usize × Std.Usize => data.val.length - p.2.2.val)
+    (fun p => ∃ q, q ≤ N ∧ p.2.2.val = q * rows.val ∧ p.2.1.val = q ∧
       p.1.val.length = data.val.length ∧
       ∀ x < N, ∀ k < rows.val, fn p.1 (x * rows.val + k) =
-        if x < q then fn data (x * rows.val + k) * factor ^ x else fn data (x * rows.val + k))
-  · rintro ⟨d, pw, st⟩ ⟨q, hq, hst, hpw, hdl, hd⟩
-    simp only at hst hpw hdl hd
+        if x < q then fn data (x * rows.val + k) * fn table x else fn data (x * rows.val + k))
+  · rintro ⟨d, j, st⟩ ⟨q, hq, hst, hj, hdl, hd⟩
+    simp only at hst hj hdl hd
     unfold two_adic.scale_entries_loop0.body
     simp only [core.slice.Slice.len, rust_primitives.slice.slice_length, bind_tc_ok, bind_ok]
     by_cases hlt : st < d.len
@@ -110,11 +110,14 @@ theorem scale_entries_spec (inst : ark_interop.RingElement E) (hl : RingLawful i
         have : (q + 1) * rows.val ≤ N * rows.val := Nat.mul_le_mul_right _ hqN
         rw [Nat.succ_mul] at this
         rw [hst, hdl, hlen]; omega
-      step with scale_inner_spec inst hl rows d pw st hfit as ⟨ d1, hd1l, hd1 ⟩
-      rw [hl.mul]
-      simp only [bind_ok]
+      have hjt : j.val < table.val.length := by omega
+      step as ⟨ factor, hf1, hfac ⟩
+      have hfacv : factor = fn table q := by
+        rw [hfac, fn_eq table _ hjt, hj]
+      step with scale_inner_spec inst hl rows d factor st hfit as ⟨ d1, hd1l, hd1 ⟩
+      step as ⟨ j1, hj1 ⟩
       step as ⟨ st1, hst1 ⟩
-      refine ⟨⟨q + 1, by omega, by rw [hst1, hst, Nat.succ_mul], by rw [hpw, pow_succ],
+      refine ⟨⟨q + 1, by omega, by rw [hst1, hst, Nat.succ_mul], by rw [hj1, hj],
         hd1l.trans hdl, ?_⟩, by scalar_tac⟩
       intro x hx k hk
       rw [hd1, hd x hx k hk, hst]
@@ -123,7 +126,7 @@ theorem scale_entries_spec (inst : ark_interop.RingElement E) (hl : RingLawful i
           have := idx_lt h hk; exact this
         rw [if_neg (by omega), if_pos h, if_pos (by omega)]
       · subst h
-        rw [if_pos (by omega), if_neg (lt_irrefl _), if_pos (by omega), hpw]
+        rw [if_pos (by omega), if_neg (lt_irrefl _), if_pos (by omega), hfacv]
       · have : (q + 1) * rows.val ≤ x * rows.val := Nat.mul_le_mul_right _ h
         rw [Nat.succ_mul] at this
         rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]

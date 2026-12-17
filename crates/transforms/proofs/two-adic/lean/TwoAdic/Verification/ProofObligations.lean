@@ -12,6 +12,7 @@ hax creates this file once and never modifies anything under
 * `Scale.lean`: `scale_entries` and the scaling of `inverse_rows`.
 * `BitRev.lean`: the bit-reversal permutation.
 * `Layer.lean`: one butterfly layer.
+* `LayerOne.lean`: one butterfly layer on a single row.
 * `Transform.lean`: `transform`.
 * `Rows.lean`: `forward_rows` evaluates, `inverse_rows` interpolates, each
   undoes the other, and the error paths.
@@ -24,5 +25,6 @@ import TwoAdic.Verification.Points
 import TwoAdic.Verification.Scale
 import TwoAdic.Verification.BitRev
 import TwoAdic.Verification.Layer
+import TwoAdic.Verification.LayerOne
 import TwoAdic.Verification.Transform
 import TwoAdic.Verification.Rows

@@ -9,8 +9,9 @@ names the file that holds it. Paths are relative to `lean/`.
 `../../hax.toml`) translates all of `src/two_adic.rs` and `check_shape` from
 `src/lib.rs` to `TwoAdic/Extraction/`. That covers `TwoAdic::coset`, `new`,
 the private `has_order`, `powers`, `points`, `root_power`, `point_at`,
-`transform`, `bit_reverse`, `next_reversed`, `butterfly_layer` and
-`scale_entries`, and the `Domain` methods `log_size`, `point`, `basis_row`,
+`transform`, `bit_reverse`, `reverse_bits_u64`, `butterfly_layer`,
+`butterfly_layer_one`, `butterfly_block`, `butterfly_halves`,
+`butterfly_first` and `scale_entries`, and the `Domain` methods `log_size`, `point`, `basis_row`,
 `forward_rows`, `inverse_rows`. The derived `Debug` impl is excluded (Aeneas
 mistranslates it). No external function is assumed: `TwoAdic/Assumptions/`
 is empty and the extraction has no axiom.
@@ -89,15 +90,34 @@ entry `j` of row `r` is at index `j * rows + r`.
 `TwoAdic/Verification/BitRev.lean`, `Layer.lean`, `Transform.lean`,
 `Scale.lean`, the pieces:
 
-- `next_reversed_spec`: `next_reversed(bitrev n i, 2^n)` is
-  `bitrev n (i+1)`. `bit_reverse_spec`: `bit_reverse` permutes every row by
-  `n`-bit reversal.
+- `reverse_bits_u64_spec`: `reverse_bits_u64` is `BitVec.reverse` on 64
+  bits (`swar_eq_reverse`, from `swar_getLsbD`, one `simp` case per bit, so
+  the kernel checks it; `bv_decide` would add axioms). `reversed_index`:
+  shifting the result right by `64 - n` gives `bitrev n i` for `i < 2^n`.
+  `bit_reverse_spec`: `bit_reverse` permutes every row by `n`-bit reversal.
 - `butterfly_layer_spec`: `butterfly_layer`, for any number of rows, returns
   and is one layer of the model (`IsLayer2`) on every row.
+  `butterfly_layer_one_spec` (`LayerOne.lean`): `butterfly_layer_one`, the
+  loop `transform` runs when there is one row and `half > 1`, is the same
+  layer. Each block goes through `block_halves_spec` (the two halves cut
+  with `split_at_mut`, the result glued back by its write-back functions)
+  and `butterfly_halves_spec` (the loop on the two halves).
+  `butterfly_first_spec`: `butterfly_first`, the layer `half = 1` on one
+  row, is `IsLayer2 1 B (fun _ => 1)`; `transform_loop_spec` uses
+  `table[0] = 1` to match it with the table.
 - `transform_spec`: `transform` is the bit reversal followed by the `n`
   layers, on every row.
 - `scale_entries_spec`: `scale_entries` multiplies entry `j` of every row by
-  `factor^j`.
+  `table[j]`. The tables are in the struct: `coset_spec` shows that for a
+  shift other than 1 they hold `shift^j` and `(2^n)⁻¹ · shift⁻¹^j` for
+  `j < 2^n` (the `WF` fields `shift_powers` and `inverse_scale`).
+  `powers_from_spec`: `powers_from(start, base, count)` is `start · base^j`.
+- The twiddles are read from a table laid out layer by layer: entry
+  `2^s - 1 + j`, for `j < 2^s`, is `ω^(j · 2^(n-s-1))`, the twiddle at offset
+  `j` of the layer with `half = 2^s`. `layered_spec` (`Construct.lean`):
+  `layered(table)` builds that layout from a table of `ω^j`;
+  `coset_spec` shows the struct holds it for `ω` and for `ω⁻¹` (the `WF`
+  fields `layers` and `inverse_layers`).
 
 `TwoAdic/Verification/Rows.lean`, the transforms. Each takes `rows ≥ 1` and
 `data.len() = 2^n · rows`:
@@ -162,14 +182,21 @@ requirements in it are added by hand.
 
 - The butterfly moved to a private `butterfly_layer` that indexes
   `data[low + r]` and `data[high + r]`.
-- Aeneas has no model of `usize::reverse_bits`. `bit_reverse` keeps a
-  running reversed counter instead, advanced by `next_reversed`.
+- Aeneas has no model of `usize::reverse_bits` (or `u64::rotate_left`).
+  `bit_reverse` computes `j` with `reverse_bits_u64`, six shift-and-mask
+  swaps, then a shift right by `64 - log_size`.
+- `butterfly_halves` takes the two halves as one pair, not as two `&mut`
+  arguments. Two `&mut` arguments tell LLVM the halves do not overlap; it
+  then vectorizes the loop, which for a 64-bit field is about 60% slower on
+  Neoverse cores than the scalar loop (measured on the GitHub ARM runners).
+  Aeneas rejects a loop over slices cut by `split_at_mut` in the same
+  function ("Could not match the contexts"), so the loop is in its own
+  function, and the cut is in `butterfly_block`.
 - `has_order` squares `log_size − 1` times, then tests the result and its
   square. Aeneas could not find the invariant of the earlier loop. It does
   the same multiplications and accepts the same roots.
 - A private `points()` replaces calls to the trait method `size()` from
   inherent methods.
 
-No public item or behaviour changed. The speed of the rewritten loops has
-not been measured against the earlier ones; the crate has no benchmark of
-`TwoAdic`.
+No public item or behaviour changed. The speed against a hand-written NTT
+is measured by `benches/benches/ntt_shape.rs` and gated in CI.
