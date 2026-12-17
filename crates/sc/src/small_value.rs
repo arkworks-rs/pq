@@ -12,7 +12,7 @@ use crate::{Composition, Error, FieldElement, Order, Product, Round, StepRule, S
 /// contains, with an accumulator for sums of products of such values.
 ///
 /// The accumulator must compute in a ring whose map into `F`
-/// ([`lift_acc`](Self::lift_acc)) respects sums and products for the sums
+/// ([`acc_lift`](Self::acc_lift)) respects sums and products for the sums
 /// a prover forms: at most `2^(n−1)` products of `d` small values each. For
 /// integers that means no overflow (for example `u64` values below `2^16`,
 /// `d = 3`, a `u128` accumulator); for GF(2) bits, AND and XOR are exact.
