@@ -7,6 +7,7 @@ members = [
     "crates/codes",
     "crates/interop",
     "crates/sc",
+    "crates/gkr",
 ]
 resolver = "2"
 
