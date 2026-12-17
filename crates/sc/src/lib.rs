@@ -13,6 +13,8 @@ mod core_fns;
 mod eq_factored;
 mod eq_point;
 mod gruen;
+#[cfg(feature = "hardware")]
+mod hw;
 mod kernels;
 mod mul_sub;
 mod par;
@@ -31,6 +33,8 @@ pub use core_fns::{mask, prove_step, verify_step, verify_step_masked, verify_ste
 pub use eq_factored::{EqFactored, EqFactoredOutput};
 pub use eq_point::EqPoint;
 pub use gruen::eq_round;
+#[cfg(feature = "hardware")]
+pub use hw::Hw;
 pub use kernels::{Kernels, Portable};
 pub use mul_sub::MulSub;
 pub use round::Round;

@@ -7,9 +7,9 @@
 mod common;
 
 use ark_sc::{
-    memory_round, prove_step, verify_step, window_round, Bits, EqFactored, EqPoint, Error, MulSub,
-    Order, Portable, Product, RsSkip, Small, Smalls, StepRule, Strategy, Table, Values, WindowPass,
-    ZeroCheck, ZeroCheckConfig, ZeroCheckOutput,
+    memory_round, prove_step, verify_step, window_round, Bits, EqFactored, EqPoint, Error, Kernels,
+    MulSub, Order, Portable, Product, RsSkip, Small, Smalls, StepRule, Strategy, Table, Values,
+    WindowPass, ZeroCheck, ZeroCheckConfig, ZeroCheckOutput,
 };
 use ark_transforms::gf2_128::Element;
 use common::{eq_at, horner, mle, Rng, TestField, Toy, F61};
@@ -268,6 +268,23 @@ fn memory_round_against_direct<F: TestField>() {
                 gi.add(e[k].mul(a1.sub(a0).mul(b1.sub(b0)))),
             )
         });
+        // Out of place: the same sums and bound tables, the inputs unchanged.
+        let (mut oa, mut ob) = (vec![F::ZERO; 2 * half], vec![F::ZERO; 2 * half]);
+        let g = <Portable as Kernels<F>>::eq_round_into(&t[0], &t[1], &e, r, &mut oa, &mut ob);
+        assert_eq!(
+            g,
+            (
+                want.0.add(
+                    f[2].iter()
+                        .skip(1)
+                        .step_by(2)
+                        .zip(&e)
+                        .fold(F::ZERO, |s, (c, w)| s.add(w.mul(*c)))
+                ),
+                want.1
+            )
+        );
+        assert_eq!((&oa[..], &ob[..]), (&f[0][..], &f[1][..]));
         let (mut a, mut b, mut c) = (t[0].clone(), t[1].clone(), t[2].clone());
         let got = memory_round::<F, Portable>(&mut a, &mut b, &mut c, &e, Some(r)).unwrap();
         assert_eq!(got, want);

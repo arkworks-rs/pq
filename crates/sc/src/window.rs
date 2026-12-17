@@ -26,6 +26,22 @@ pub(crate) fn pow3(w: u32) -> usize {
     p
 }
 
+/// The base-3 index of the Boolean window point `x` (`w` bits): digit `i`
+/// is bit `i` of `x`.
+pub(crate) fn base3(x: usize, w: u32) -> usize {
+    let mut v = 0;
+    let mut p3 = 1;
+    let mut i = 0;
+    while i < w {
+        if (x >> i) & 1 == 1 {
+            v += p3;
+        }
+        p3 *= 3;
+        i += 1;
+    }
+    v
+}
+
 /// `log2(len)` if `len` is a power of two.
 pub(crate) fn log2_exact(len: usize) -> Option<u32> {
     if len.is_power_of_two() {
@@ -118,7 +134,29 @@ impl<F: FieldElement> WindowPass<F> {
         })
     }
 
-    /// Writes the window accumulator (length `3^w`) to `acc`.
+    /// Writes the window accumulator (length `3^w`) to `acc`, with the
+    /// portable kernels ([`run_with`](Self::run_with)).
+    ///
+    /// # Errors
+    ///
+    /// As for [`run_with`](Self::run_with).
+    #[allow(clippy::too_many_arguments)]
+    pub fn run<T: Table<F> + ?Sized>(
+        &mut self,
+        a: &T,
+        b: &T,
+        c: &T,
+        prefix: &[F],
+        w: u32,
+        e_lo: &[F],
+        e_hi: &[F],
+        acc: &mut [F],
+    ) -> Result<(), Error> {
+        self.run_with::<T, crate::Portable>(a, b, c, prefix, w, e_lo, e_hi, acc)
+    }
+
+    /// Writes the window accumulator (length `3^w`) to `acc`; the products
+    /// of each suffix block go through [`Kernels::window_products`] of `K`.
     ///
     /// # Errors
     ///
@@ -128,7 +166,7 @@ impl<F: FieldElement> WindowPass<F> {
     /// [`Error::Length`] if `e_lo` is longer than `block`, a table is longer
     /// than `2^n`, or `acc.len() ≠ 3^w`.
     #[allow(clippy::too_many_arguments)]
-    pub fn run<T: Table<F> + ?Sized>(
+    pub fn run_with<T: Table<F> + ?Sized, K: Kernels<F>>(
         &mut self,
         a: &T,
         b: &T,
@@ -179,7 +217,7 @@ impl<F: FieldElement> WindowPass<F> {
                 cap: (1usize << max_window) * block,
                 cap3: pow3(max_window),
             };
-            job.slot(h0, h1, buf);
+            job.slot::<K>(h0, h1, buf);
         });
         let mut v = 0;
         while v < n3 {
@@ -229,12 +267,11 @@ struct Job<'j, F, T: ?Sized> {
 
 impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
     /// Suffix blocks `h0 .. h1` into the slot's partial accumulator.
-    fn slot(&self, h0: usize, h1: usize, buf: &mut [F]) {
+    fn slot<K: Kernels<F>>(&self, h0: usize, h1: usize, buf: &mut [F]) {
         let (fa, rest) = buf.split_at_mut(self.cap);
         let (fb, rest) = rest.split_at_mut(self.cap);
         let (fc, rest) = rest.split_at_mut(self.cap);
-        let (xa, rest) = rest.split_at_mut(self.cap3);
-        let (xb, rest) = rest.split_at_mut(self.cap3);
+        let (_, rest) = rest.split_at_mut(2 * self.cap3);
         let (inner, part) = rest.split_at_mut(self.cap3);
         let nw = 1usize << self.w;
         let n3 = pow3(self.w);
@@ -253,29 +290,27 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
             }
             self.a.fold_low(self.prefix, j0, &mut fa[..span]);
             self.b.fold_low(self.prefix, j0, &mut fb[..span]);
-            self.c.fold_low(self.prefix, j0, &mut fc[..span]);
+            // A block past the stored entries of `c` folds to zero.
+            let c_here = j0.saturating_mul(self.prefix.len()) < self.c.len();
+            if c_here {
+                self.c.fold_low(self.prefix, j0, &mut fc[..span]);
+            }
             let mut v = 0;
             while v < n3 {
                 inner[v] = F::ZERO;
                 v += 1;
             }
+            K::window_products(
+                self.w,
+                &fa[..span],
+                &fb[..span],
+                self.e_lo,
+                &mut inner[..n3],
+            );
             let mut l = 0;
-            while l < bl {
+            while c_here && l < bl {
                 let base = l * nw;
-                let mut u = 0;
-                while u < nw {
-                    xa[self.map[u]] = fa[base + u];
-                    xb[self.map[u]] = fb[base + u];
-                    u += 1;
-                }
-                extend(&mut xa[..n3], self.w);
-                extend(&mut xb[..n3], self.w);
                 let el = self.e_lo[l];
-                let mut v = 0;
-                while v < n3 {
-                    inner[v] = inner[v].add(el.mul(xa[v].mul(xb[v])));
-                    v += 1;
-                }
                 let mut u = 0;
                 while u < nw {
                     let m = self.map[u];
@@ -298,7 +333,7 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
 /// Fills the entries of `x` (base 3, `w` digits) that have a digit `2`
 /// from those with digits `0`, `1` only: digit `2` of a coordinate is the
 /// value at 1 minus the value at 0.
-fn extend<F: FieldElement>(x: &mut [F], w: u32) {
+pub(crate) fn extend<F: FieldElement>(x: &mut [F], w: u32) {
     let mut s = 1;
     let mut d = 0;
     while d < w {

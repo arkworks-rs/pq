@@ -1,0 +1,156 @@
+//! `Hw` (feature `hardware`) against `Portable`: every kernel on random
+//! inputs, long enough for the split passes, and shapes the hardware
+//! kernels do not take; then whole zero-check runs, which must send the
+//! same messages.
+#![cfg(feature = "hardware")]
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use ark_sc::{
+    prove_step, Bits, EqPoint, Hw, Kernels, NoSkip, Portable, Strategy, ZeroCheck, ZeroCheckConfig,
+};
+use ark_transforms::gf2_128::Element;
+use common::{Rng, TestField, Toy};
+
+fn els(rng: &mut Rng, n: usize) -> Vec<Element> {
+    (0..n).map(|_| Element::random(rng)).collect()
+}
+
+fn words(rng: &mut Rng, n: usize) -> Vec<u64> {
+    (0..n).map(|_| rng.next()).collect()
+}
+
+#[test]
+fn fold_low_bits_equals_portable() {
+    let mut rng = Rng(11);
+    for k in [3u32, 6, 7, 9, 10, 11] {
+        for outs in [0usize, 5, 1 << 15] {
+            let w = els(&mut rng, 1 << k);
+            let x = words(&mut rng, (outs << k).div_ceil(64));
+            let (mut got, mut want) = (vec![Element(0); outs], vec![Element(0); outs]);
+            <Hw as Kernels<Element>>::fold_low_bits(&x, k, &w, &mut got);
+            <Portable as Kernels<Element>>::fold_low_bits(&x, k, &w, &mut want);
+            assert_eq!(got, want, "k = {k}, outs = {outs}");
+        }
+    }
+}
+
+#[test]
+fn fold_high_bits_equals_portable() {
+    let mut rng = Rng(12);
+    for k_low in [6u32, 7, 9, 13] {
+        for rows in [0usize, 1, 9, 600, 1 << 12] {
+            let w = els(&mut rng, rows);
+            let x = words(&mut rng, (rows << k_low).div_ceil(64));
+            let len = 1usize << k_low;
+            let (mut got, mut want) = (els(&mut rng, len), els(&mut rng, len));
+            <Hw as Kernels<Element>>::fold_high_bits(&x, k_low, &w, &mut got);
+            <Portable as Kernels<Element>>::fold_high_bits(&x, k_low, &w, &mut want);
+            assert_eq!(got, want, "k_low = {k_low}, rows = {rows}");
+        }
+    }
+}
+
+#[test]
+fn eq_rounds_equal_portable() {
+    let mut rng = Rng(13);
+    for pairs in [0usize, 1, 3, 13, 1 << 15] {
+        let e = els(&mut rng, pairs);
+        let r = Element::random(&mut rng);
+        let (a, b) = (els(&mut rng, 4 * pairs), els(&mut rng, 4 * pairs));
+        for r_prev in [None, Some(r)] {
+            let f = if r_prev.is_some() { 4 } else { 2 };
+            let (mut x, mut y) = (a[..f * pairs].to_vec(), b[..f * pairs].to_vec());
+            let (mut u, mut v) = (x.clone(), y.clone());
+            let got = <Hw as Kernels<Element>>::eq_round_pass(&mut x, &mut y, &e, r_prev);
+            let want = <Portable as Kernels<Element>>::eq_round_pass(&mut u, &mut v, &e, r_prev);
+            assert_eq!(got, want, "pairs = {pairs}, r = {r_prev:?}");
+            assert_eq!(
+                (&x[..2 * pairs], &y[..2 * pairs]),
+                (&u[..2 * pairs], &v[..2 * pairs])
+            );
+        }
+        let (mut x, mut y) = (vec![Element(0); 2 * pairs], vec![Element(0); 2 * pairs]);
+        let (mut u, mut v) = (x.clone(), y.clone());
+        let got = <Hw as Kernels<Element>>::eq_round_into(&a, &b, &e, r, &mut x, &mut y);
+        let want = <Portable as Kernels<Element>>::eq_round_into(&a, &b, &e, r, &mut u, &mut v);
+        assert_eq!(got, want, "pairs = {pairs}");
+        assert_eq!((x, y), (u, v));
+    }
+}
+
+#[test]
+fn window_products_equal_portable() {
+    let mut rng = Rng(14);
+    for w in 1..=4u32 {
+        for suffixes in [0usize, 1, 7, 64] {
+            let n = suffixes << w;
+            let (u, v, e) = (els(&mut rng, n), els(&mut rng, n), els(&mut rng, suffixes));
+            let start = els(&mut rng, 3usize.pow(w));
+            let (mut got, mut want) = (start.clone(), start);
+            <Hw as Kernels<Element>>::window_products(w, &u, &v, &e, &mut got);
+            <Portable as Kernels<Element>>::window_products(w, &u, &v, &e, &mut want);
+            assert_eq!(got, want, "w = {w}, suffixes = {suffixes}");
+        }
+    }
+}
+
+/// The messages and output of a zero-check run with kernels `K`.
+fn messages<K: Kernels<Element>>(
+    t: [&Bits<'_>; 3],
+    point: &EqPoint<Element>,
+    cfg: ZeroCheckConfig,
+) -> (Vec<Vec<Element>>, ark_sc::ZeroCheckOutput<Element>) {
+    let mut p = ZeroCheck::<Element, Bits<'_>, NoSkip, K>::build(
+        t[0],
+        t[1],
+        t[2],
+        point.clone(),
+        Element(0),
+        None,
+        cfg,
+    )
+    .unwrap();
+    let mut tr = Toy::<Element>::new();
+    let mut msgs = vec![];
+    for _ in 0..p.steps() {
+        let mut buf = vec![Element(0); 3];
+        prove_step(&mut p, &mut tr, &mut buf).unwrap();
+        msgs.push(buf);
+    }
+    (msgs, p.finish().unwrap())
+}
+
+#[test]
+fn zero_check_with_hw_equals_portable() {
+    let mut rng = Rng(15);
+    let n = 16u32;
+    let wa = words(&mut rng, (1 << n) / 64);
+    let wb = words(&mut rng, (1 << n) / 64);
+    let wc: Vec<u64> = wa.iter().zip(&wb).map(|(x, y)| x & y).collect();
+    let (ta, tb, tc) = (Bits(&wa, n), Bits(&wb, n), Bits(&wc, n));
+    let empty = Bits(&[], n);
+    let coords = els(&mut rng, n as usize);
+    let fixed: Vec<bool> = (0..n).map(|i| i < 5).collect();
+    let point = EqPoint::new(coords, fixed).unwrap();
+    for window in 1..=3 {
+        for memory in [(3 * 16) << 12, usize::MAX] {
+            for parallel in [false, true] {
+                let cfg = ZeroCheckConfig {
+                    window,
+                    memory,
+                    parallel,
+                };
+                for c in [&tc, &empty] {
+                    let got = messages::<Hw>([&ta, &tb, c], &point, cfg);
+                    let want = messages::<Portable>([&ta, &tb, c], &point, cfg);
+                    assert_eq!(
+                        got, want,
+                        "window = {window}, memory = {memory}, parallel = {parallel}"
+                    );
+                }
+            }
+        }
+    }
+}

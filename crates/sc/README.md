@@ -29,7 +29,7 @@ and never owns the loop.
 | The prover's tables and how it computes messages | `Strategy`; `Vsbw`, `EqFactored`, `Blendy`, `SmallValue`, `ZeroCheck` implement it | the crate, or you |
 | What is summed | `Composition`; `Product`, `MulSub` implement it | the crate, or you |
 | A table read in bulk and bound by weights (zero-check input) | `Table`; `Values`, `Smalls`, `Bits` implement it | the crate, or you (your own layout) |
-| The zero-check's inner loops | `Kernels`; `Portable` implements it | the crate, or you (a faster field) |
+| The zero-check's inner loops | `Kernels`; `Portable` and, with feature `hardware`, `Hw` (GF(2^128) on AVX-512) implement it | the crate, or you (a faster field) |
 | The loop, phases, commitments, pads, the final check | none | you |
 
 Bind the statement (circuit, public inputs, commitment roots) into the
@@ -113,7 +113,8 @@ fn main() -> Result<(), Error> {
 | Bind the high variables, keep `k_low` low ones | `fold_high(&t, k_low, &weights_high, &mut out)` |
 | After a skip, one table bound by the skip and by your weights on high variables | `zero_check.capture(table, k_low, &weights_high, &mut out)` |
 | `G(1)`, `G(∞)` and the claim of a degree-2 eq-factored round, want the round polynomial | `eq_round(claim, scale, r_j, g1, ginf)` → `[c0, c1, c2, c3]` |
-| Your own zero-check driver | `WindowPass::new(max_window, block, parallel)` + `run`, `window_round`, `memory_round::<F, Portable>` |
+| Your own zero-check driver | `WindowPass::new(max_window, block, parallel)` + `run` (or `run_with::<T, K>`), `window_round`, `memory_round::<F, Portable>` |
+| A zero-check over GF(2^128) on AVX-512 | feature `hardware`; `ZeroCheck::<Element, T, NoSkip, Hw>::build(..)` with `ark-hardware`'s `Element` |
 | `a · b − c` in memory with eq | `EqFactored::new(vec![a, b, c], w, order, MulSub, omit)` |
 
 Rules: claim, message and next claim.
@@ -158,7 +159,7 @@ See `tests/sumcheck.rs`, `masked_run`.
 | `EqFactored` | `∑_x eq(w, x) · g(f(x))` | the tables plus about `2 · 2^(n/2)` for eq | Gruen messages, split eq tables |
 | `Blendy` | `∏_t f_t(x)` from a `Source` | `2^s` eq + `3 (d+1)^k + d · 2^k`, then `d · 2^(n − s_switch)` | stages of `k` rounds, one pass each; then in-memory rounds |
 | `SmallValue` | `∏_t f_t(x)` over `&[S]` | the borrowed tables plus `d · 2^(n−1)` | round one in small-value arithmetic, then as `Vsbw` |
-| `ZeroCheck` | `∑_x eq(r, x) (a b − c)(x)` over `Table`s | `2^p` prefix weights, window buffers, then `3 · 2^m + 2^(m−1)` | optional skip, windows of `w` rounds (one pass each), then in-memory rounds; low variable first only |
+| `ZeroCheck` | `∑_x eq(r, x) (a b − c)(x)` over `Table`s | `2^p` prefix weights, window buffers, then `3 · 2^m + 3 · 2^(m−1) + 2^(m−1)` (`c`'s share left out when `c` is empty) | optional skip, windows of `w` rounds (one pass each), then in-memory rounds; low variable first only |
 
 All take `Order::LowFirst` (variable 0, bit 0 of an index, bound first) or
 `Order::HighFirst`, and tables shorter than `2^n` (missing entries are zero;
@@ -319,8 +320,11 @@ claim`, variable 0 first: the optional skip; windows of `config.window`
 weights (the skip's, then the eq tables of the challenges); at the first
 window boundary where `3 · 2^m · size_of::<F>() ≤ config.memory`, one pass
 materializes three field tables of `2^m` and the remaining `m` rounds run in
-memory (`memory_round` through kernels `K`, binding lazily in the next
-round's pass, eq table of `2^(m−1)` halved in place). Every non-skip round
+memory through kernels `K`, binding lazily in the next round's pass: the
+round after materialization reads the tables (`eq_round_pass` without a
+binding), each later one binds from one set of buffers into the other
+(`eq_round_into`, so a split pass needs no compaction); the eq table of
+`2^(m−1)` is halved in place. A `c` with no stored entries is skipped. Every non-skip round
 has the rule `Round::coefficients(3, Some(1))` (message `c0, c2, c3` of
 `h`); the strategy tracks its claim itself (from `claim`, then the skip
 rule's next claim, then `h(ρ)`). Its rule type `ZeroCheckRule` dispatches
@@ -330,7 +334,8 @@ challenge `F` and one output. `finish` returns `ZeroCheckOutput { values:
 `eq · (a b − c)`. `schedule()` shows the windows and where the tables are
 materialized. Memory: the borrowed tables, `2^p` prefix weights (`p` the
 variables bound at materialization; `2^n` with `memory = 0`), the window
-buffers, `3 · 2^m + 2^(m−1)` field elements for the in-memory phase; all
+buffers, `3 · 2^m + 3 · 2^(m−1) + 2^(m−1)` field elements for the in-memory
+phase (two sets of buffers and the eq table; without `c`'s when it is empty); all
 allocated in the constructor, so `message` and `bind` do not allocate
 (rayon's own bookkeeping aside, with `parallel`). Passes over the tables: the
 skip's `2^k` (one read, `2^k − 1` folds), one per window, one to
@@ -338,15 +343,27 @@ materialize. `capture(table, k_low, weights_high, out)` (after the skip)
 binds one table by the skip's weights and by caller weights on high
 variables, leaving `k_low` free; it allocates `out.len()` with a skip.
 
-**`Kernels`, `Portable`** (`src/kernels.rs`). The inner loops as a type
-parameter of `ZeroCheck` (default `Portable`): `fold_low_bits`,
-`fold_high_bits`, `eq_round_pass` (bind by `r_prev` in place, then `(G(1),
-G(∞))` of `a b`). `Portable` is generic and safe; a field with faster code
+**`Kernels`, `Portable`, `Hw`** (`src/kernels.rs`, `src/hw.rs`). The inner
+loops as a type parameter of `ZeroCheck` (default `Portable`):
+`fold_low_bits`, `fold_high_bits`, `eq_round_pass` (bind by `r_prev` in
+place, then `(G(1), G(∞))` of `a b`), and, with portable defaults,
+`eq_round_into` (bind into separate outputs, inputs unchanged) and
+`window_products` (the `3^w` products of a window, summed over suffixes with
+eq weights). `Portable` is generic and safe; a field with faster code
 supplies its own set, which must give the same results. `ZeroCheck` calls
-`eq_round_pass`; `Bits` uses the portable bit folds.
+`eq_round_pass`, `eq_round_into` and (through `WindowPass::run_with`)
+`window_products`; `Bits` uses the portable bit folds, a caller's own
+`Table` may use `K`'s. `Hw` (feature `hardware`, optional dependency
+`ark-hardware` with `gf2-128`) is the set for `ark-hardware`'s GF(2^128)
+`Element` on that crate's AVX-512 kernels (GFNI, VPCLMULQDQ), detected at
+compile time or, with `ark-hardware`'s `std`, at run time; on other CPUs
+its portable code. Calls outside the shapes those kernels take go to
+`Portable`. `tests/hardware.rs` checks every kernel and whole runs against
+`Portable`, bit for bit.
 
 **Feature `parallel`** (`rayon`, off by default). Every pass (window,
-materialization, skip, `eq_round_pass`, the fold of `c`) splits its index
+materialization, skip, `eq_round_pass`, `eq_round_into`, the fold of `c`,
+and `Hw`'s kernels) splits its index
 range into chunks, accumulates per chunk and merges in chunk order; field
 sums are exact, so the results are those of the serial run
 (`serial_equals_parallel_*`). `ZeroCheckConfig::parallel` and `RsSkip`'s

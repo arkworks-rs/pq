@@ -71,6 +71,7 @@ dependencies = [
 name = "ark-sc"
 version = "0.1.0"
 dependencies = [
+ "ark-hardware",
  "ark-interop",
  "ark-transforms",
  "rayon",

@@ -41,6 +41,7 @@ One module per portable crate, mirroring its types:
 src/ark_hashers/sha256.rs   Sha256SharedPrefix   x86-64 SHA-NI (four streams interleaved), AArch64 SHA2
 src/ark_hashers/blake3.rs   KeyedBlake3          the `blake3` crate's SIMD kernels, 16 inputs per call (feature `blake3`)
 src/ark_transforms/gf2_128.rs   Gf2_128          butterflies of the additive transform over GF(2^128), AVX-512 with VPCLMULQDQ (feature `gf2-128`)
+src/ark_transforms/gf2_128_zero_check.rs   Kernels   zero-check kernels over GF(2^128), AVX-512 with GFNI, VBMI and VPCLMULQDQ, and a portable copy (feature `gf2-128`)
 ```
 
 Both implement `ark_hashers::BatchCompression`, so a caller written against
@@ -93,9 +94,43 @@ directly only when you need your own layer order, threading or element type.
 Rows should start on 64-byte boundaries: the kernels are correct either way,
 but a row that straddles cache lines costs about half the speed.
 
+## `ark_transforms::gf2_128_zero_check`
+
+Kernels of a zero-check prover (`ark-sc`'s `ZeroCheck`) over the same field
+and representation as `gf2_128`. Each exists twice and returns the same bits:
+in `portable` (plain Rust, every target) and as a method of `Kernels`
+(`Kernels::detect()`: x86-64 with AVX-512F, AVX-512BW, AVX-512VBMI, GFNI and
+VPCLMULQDQ). The free functions of the module call `Kernels` where the CPU
+has it and `portable` otherwise. A kernel works on the slices it is given;
+threads are the caller's (split the index range, merge in any order: field
+sums are exact).
+
+| Function | Does |
+|---|---|
+| `fold_low_bits(words: &[u64], k, weights, out)` | `out[j] = sum over c < 2^k of weights[c] * bit c of window j`; a window is `2^(k-6)` words, `k` in 6..=10; `out` overwritten |
+| `fold_high_bits(rows: &[u64], cols_log, weights, out)` | `out[col] += sum over rows of weights[row] * bit(row, col)`; a row is `2^(cols_log-6)` words, `cols_log >= 7` |
+| `eq_round_pass(a, b, e, r: Option<u128>) -> (G1, Ginf)` | with `r`, first `a[k] = a[2k] + r (a[2k+1] + a[2k])` in place (same for `b`); then `G1 = sum e[k] a[2k+1] b[2k+1]`, `Ginf = sum e[k] (a[2k]+a[2k+1]) (b[2k]+b[2k+1])` |
+| `eq_round_into(a, b, e, r, out_a, out_b) -> (G1, Ginf)` | the same with `r`, out of place: `a`, `b` (`4 e.len()` each) are bound into `out_a`, `out_b` (`2 e.len()` each) and left unchanged, so a pass split into chunks needs no compaction |
+| `window_products(w, u, v, e, acc)` | `w` in 1..=3: per suffix `s`, extend `u[s 2^w ..]`, `v[s 2^w ..]` to {0, 1, inf}^w (index `sum d_i 3^i`, digit 2 = inf = value at 1 plus value at 0), `acc[z] += sum e[s] U_s(z) V_s(z)` |
+
+Bit `i` of a `u64` word table is bit `i % 64` of word `i / 64`.
+Each function panics on inconsistent lengths, as its doc comment says.
+
+The CPU kernels: the two bit folds apply each 8 x 8 bit block of the linear
+map with `vgf2p8affineqb`, bytes transposed so that one instruction serves
+eight windows or 64 columns (`fold_high_bits` keeps `out` as 64-column tiles
+of sixteen byte planes during the call, and uses a 32 KiB stack table); the
+round and window kernels multiply with VPCLMULQDQ, four elements per vector,
+and reduce the sums once per call. Tests in the file compare `portable` with
+references written from the formulas, and `Kernels` with both, including
+lengths that leave partial vectors; on a CPU with the instructions,
+`ARK_REQUIRE_GF2_128_ZC_KERNEL` (set when the tests are compiled) makes them fail instead of skip if `Kernels` is
+missing.
+
 ## No fallbacks
 
-This crate has no portable code of its own. `Sha256SharedPrefix::new` returns
+Apart from `gf2_128_zero_check::portable` (above), this crate has no
+portable code of its own. `Sha256SharedPrefix::new` returns
 `None` on a CPU without SHA instructions, and the caller then uses
 `ark-hashers`; `Gf2_128::detect` likewise, and the caller uses `ark-transforms`. (The `blake3` crate chooses among its own kernels, including a
 portable one; that is third-party code and stays on this side of the line.)

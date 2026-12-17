@@ -58,6 +58,10 @@ jobs:
             features: ""
           - package: ark-sc
             features: parallel
+          - package: ark-sc
+            features: hardware
+          - package: ark-sc
+            features: hardware,parallel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -107,6 +111,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --no-fail-fast -p ark-sc
       - run: cargo test --locked --no-fail-fast -p ark-sc --features parallel
+      - run: cargo test --locked --no-fail-fast -p ark-sc --features hardware,parallel
 
   # The SHA-256 kernels need their instructions detected at run time (`std`):
   # the default Linux targets enable none of them at compile time. The job
@@ -152,9 +157,18 @@ jobs:
           else
             echo "::warning::This runner lacks AVX-512F or VPCLMULQDQ: the GF(2^128) butterflies were not tested in this run."
           fi
+          # The zero-check kernels also need AVX-512BW, AVX-512VBMI and GFNI.
+          if grep -q avx512f /proc/cpuinfo && grep -q avx512bw /proc/cpuinfo && grep -q avx512vbmi /proc/cpuinfo \
+            && grep -q gfni /proc/cpuinfo && grep -q vpclmulqdq /proc/cpuinfo; then
+            export ARK_REQUIRE_GF2_128_ZC_KERNEL=1
+          else
+            echo "::warning::This runner lacks one of AVX-512F, AVX-512BW, AVX-512VBMI, GFNI, VPCLMULQDQ: the GF(2^128) zero-check kernels were not tested in this run."
+          fi
           cargo test --locked --no-fail-fast -p ark-hardware --features sha256,blake3,gf2-128,std
           cargo test --locked --no-fail-fast -p ark-transforms --features hardware,std
           cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,std
+          # ark-sc's `Hw` on these kernels (detected at run time) against its portable ones.
+          cargo test --locked --no-fail-fast -p ark-sc --features hardware,parallel,ark-hardware/std
 
   # `ark-hardware` accepts a range of `blake3` releases; the lock file tests
   # the newest, this job the oldest.

@@ -9,11 +9,12 @@ use ark_interop::FieldElement;
 
 use crate::eq_point::EqPoint;
 use crate::gruen::{eq1, eval2, inner_poly, times_eq};
+use crate::kernels::{odd_into, odd_pass};
 use crate::kernels::{Kernels, Portable};
 use crate::par::fold_low_split;
 use crate::skip::{NoSkip, SkipKernel};
 use crate::table::Table;
-use crate::window::{memory_round_with, pow3, window_round, WindowPass, MAX_WINDOW};
+use crate::window::{pow3, window_round, WindowPass, MAX_WINDOW};
 use crate::{Error, Round, StepRule, Strategy, Transcript};
 
 /// How a [`ZeroCheck`] runs.
@@ -191,7 +192,14 @@ pub struct ZeroCheck<
     wpass: Option<WindowPass<F>>,
     e_lo: Vec<F>,
     e_hi: Vec<F>,
+    /// The materialized tables (`2^m` entries) and the second buffers
+    /// (`2^(m−1)`): a bound round reads one set and writes the other.
     mem: [Vec<F>; 3],
+    mem2: [Vec<F>; 3],
+    /// Which set holds the current tables (0: `mem`).
+    cur: usize,
+    /// Whether `c` has stored entries (else it is zero and skipped).
+    c_live: bool,
     mem_len: usize,
     e: Vec<F>,
     e_len: usize,
@@ -397,17 +405,28 @@ where
         };
         let round = Round::coefficients(3, Some(1))?;
         let m = (n - mem_start) as usize;
-        let (mem, e) = if mem_start < n {
+        let c_live = !c.is_empty();
+        let (mem, mem2, e) = if mem_start < n {
+            let cm = if c_live { 1 << m } else { 0 };
             (
                 [
                     vec![F::ZERO; 1 << m],
                     vec![F::ZERO; 1 << m],
-                    vec![F::ZERO; 1 << m],
+                    vec![F::ZERO; cm],
+                ],
+                [
+                    vec![F::ZERO; 1 << (m - 1)],
+                    vec![F::ZERO; 1 << (m - 1)],
+                    vec![F::ZERO; cm / 2],
                 ],
                 vec![F::ZERO; 1 << (m - 1)],
             )
         } else {
-            ([Vec::new(), Vec::new(), Vec::new()], Vec::new())
+            (
+                [Vec::new(), Vec::new(), Vec::new()],
+                [Vec::new(), Vec::new(), Vec::new()],
+                Vec::new(),
+            )
         };
         let mut wts = vec![F::ZERO; 1usize << mem_start];
         wts[0] = F::ONE;
@@ -450,6 +469,9 @@ where
             e_lo: vec![F::ZERO; block],
             e_hi: vec![F::ZERO; hi_max],
             mem,
+            mem2,
+            cur: 0,
+            c_live,
             mem_len: 0,
             e,
             e_len: 0,
@@ -544,7 +566,7 @@ where
                 .fill(s0 + l_lo, ms - l_lo, &mut self.e_hi[..hi_len])?;
             let pass = self.wpass.as_mut().ok_or(Error::Sequence)?;
             let [a, b, c] = self.tables;
-            pass.run(
+            pass.run_with::<T, K>(
                 a,
                 b,
                 c,
@@ -568,10 +590,11 @@ where
     /// `(G(1), G(∞))` of the current round, in memory.
     fn memory_values(&mut self) -> Result<(F, F), Error> {
         let m = (self.n - self.p) as usize;
+        let ntab = if self.c_live { 3 } else { 2 };
         if !self.materialized {
             let len = 1usize << m;
             let mut t = 0;
-            while t < 3 {
+            while t < ntab {
                 fold_low_split(
                     self.tables[t],
                     &self.wts[..self.wlen],
@@ -586,6 +609,7 @@ where
             self.point
                 .fill(self.p as usize + 1, m - 1, &mut self.e[..self.e_len])?;
             self.materialized = true;
+            self.cur = 0;
             self.r_prev = None;
         } else {
             // Drop the variable just bound from the eq table: the two
@@ -598,19 +622,51 @@ where
             }
             self.e_len = half;
         }
-        let [ma, mb, mc] = &mut self.mem;
         let len = self.mem_len;
-        let r = self.r_prev.take();
-        let out = memory_round_with::<F, K>(
-            &mut ma[..len],
-            &mut mb[..len],
-            &mut mc[..len],
-            &self.e[..self.e_len],
-            r,
-            self.parallel,
-        )?;
+        let e = &self.e[..self.e_len];
+        let par = self.parallel;
+        let (g1, ginf, c1) = match self.r_prev.take() {
+            None => {
+                let [ma, mb, mc] = &mut self.mem;
+                let (g1, ginf) = K::eq_round_pass(&mut ma[..len], &mut mb[..len], e, None);
+                let c1 = if self.c_live {
+                    odd_pass(&mut mc[..len], e, None, par)
+                } else {
+                    F::ZERO
+                };
+                (g1, ginf, c1)
+            }
+            Some(r) => {
+                // `len = 4 · e.len()`: bind from the current set into the other.
+                if len != 4 * e.len() {
+                    return Err(Error::Sequence);
+                }
+                let half = len / 2;
+                let (src, dst) = if self.cur == 0 {
+                    (&self.mem, &mut self.mem2)
+                } else {
+                    (&self.mem2, &mut self.mem)
+                };
+                let [da, db, dc] = dst;
+                let (g1, ginf) = K::eq_round_into(
+                    &src[0][..len],
+                    &src[1][..len],
+                    e,
+                    r,
+                    &mut da[..half],
+                    &mut db[..half],
+                );
+                let c1 = if self.c_live {
+                    odd_into(&src[2][..len], e, r, &mut dc[..half], par)
+                } else {
+                    F::ZERO
+                };
+                self.cur ^= 1;
+                (g1, ginf, c1)
+            }
+        };
         self.mem_len = 2 * self.e_len;
-        Ok(out)
+        Ok((g1.sub(c1), ginf))
     }
 }
 
@@ -761,10 +817,12 @@ where
         let mut values = [F::ZERO; 3];
         if self.materialized {
             let r = self.r_prev.ok_or(Error::Sequence)?;
+            let set = if self.cur == 0 { &self.mem } else { &self.mem2 };
+            let ntab = if self.c_live { 3 } else { 2 };
             let mut t = 0;
-            while t < 3 {
-                let x0 = self.mem[t][0];
-                let x1 = self.mem[t][1];
+            while t < ntab {
+                let x0 = set[t][0];
+                let x1 = set[t][1];
                 values[t] = x0.add(r.mul(x1.sub(x0)));
                 t += 1;
             }

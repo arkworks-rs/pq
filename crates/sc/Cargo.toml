@@ -15,11 +15,16 @@ workspace = true
 ark-interop = { version = "0.1.0", path = "../interop" }
 # Splits the zero-check passes over threads; off by default.
 rayon = { version = "1.10", optional = true }
+# `hardware`: the GF(2^128) zero-check kernels behind `Hw`.
+ark-hardware = { version = "0.1.0", path = "../hardware", features = ["gf2-128"], optional = true }
 
 [features]
 # Split the passes of `ZeroCheck`, `RsSkip`, `WindowPass` and the portable
 # kernels over rayon's threads. Results do not change.
 parallel = ["dep:rayon"]
+# `Hw`: `Kernels` for GF(2^128) (`ark-hardware`'s `Element`) on the AVX-512
+# kernels of `ark-hardware` (portable code on other CPUs).
+hardware = ["dep:ark-hardware"]
 
 [dev-dependencies]
 # GF(2^128) for the characteristic-2 tests.

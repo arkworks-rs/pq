@@ -32,6 +32,88 @@ pub trait Kernels<F> {
     /// `a` and `b` hold `4 · e.len()` entries with `r_prev`, `2 · e.len()`
     /// without; pairs that do not fit are left out.
     fn eq_round_pass(a: &mut [F], b: &mut [F], e: &[F], r_prev: Option<F>) -> (F, F);
+
+    /// [`eq_round_pass`](Self::eq_round_pass) with a binding, out of
+    /// place: binds the lowest variable of `a` and `b` (`4 · e.len()`
+    /// entries each) to `r` into `out_a`, `out_b` (`2 · e.len()` entries
+    /// each), `out_a[k] = a[2k] + r · (a[2k+1] − a[2k])`, and returns
+    /// `(G(1), G(∞))` over the pairs of the outputs. The inputs are not
+    /// changed, so a split pass needs no compaction.
+    ///
+    /// The provided version is the portable one (split over rayon's threads
+    /// with the `parallel` feature when long). Pairs that do not fit every
+    /// slice are left out.
+    fn eq_round_into(a: &[F], b: &[F], e: &[F], r: F, out_a: &mut [F], out_b: &mut [F]) -> (F, F)
+    where
+        F: FieldElement,
+    {
+        let mut m = e.len();
+        let fits = [a.len() / 4, b.len() / 4, out_a.len() / 2, out_b.len() / 2];
+        let mut i = 0;
+        while i < 4 {
+            if fits[i] < m {
+                m = fits[i];
+            }
+            i += 1;
+        }
+        ab_into(
+            &a[..4 * m],
+            &b[..4 * m],
+            &e[..m],
+            r,
+            &mut out_a[..2 * m],
+            &mut out_b[..2 * m],
+            true,
+        )
+    }
+
+    /// The products of a window of `w` rounds of two tables: suffix `s`
+    /// has the `2^w` values `u[s · 2^w + x]` and `v[s · 2^w + x]` (bit `i` of
+    /// `x` for window variable `i`); each is extended to `{0, 1, ∞}^w`
+    /// (index `∑ d_i 3^i`, digit 2 for `∞`, the value at 1 minus the value
+    /// at 0), and `acc[z] += ∑_s e[s] · U_s(z) · V_s(z)`.
+    ///
+    /// The provided version is the portable one. Suffixes that do not fit
+    /// `u`, `v` or `e` are left out; `acc` holds `3^w` entries (`w ≤ 4`).
+    fn window_products(w: u32, u: &[F], v: &[F], e: &[F], acc: &mut [F])
+    where
+        F: FieldElement,
+    {
+        window_products_portable(w, u, v, e, acc);
+    }
+}
+
+/// [`Kernels::window_products`] in plain Rust.
+fn window_products_portable<F: FieldElement>(w: u32, u: &[F], v: &[F], e: &[F], acc: &mut [F]) {
+    if w == 0 || w > crate::window::MAX_WINDOW {
+        return;
+    }
+    let nw = 1usize << w;
+    let n3 = crate::window::pow3(w);
+    if acc.len() < n3 {
+        return;
+    }
+    let mut xa = [F::ZERO; 81];
+    let mut xb = [F::ZERO; 81];
+    let mut s = 0;
+    while s < e.len() && (s + 1) * nw <= u.len() && (s + 1) * nw <= v.len() {
+        let mut x = 0;
+        while x < nw {
+            let z = crate::window::base3(x, w);
+            xa[z] = u[s * nw + x];
+            xb[z] = v[s * nw + x];
+            x += 1;
+        }
+        crate::window::extend(&mut xa[..n3], w);
+        crate::window::extend(&mut xb[..n3], w);
+        let es = e[s];
+        let mut z = 0;
+        while z < n3 {
+            acc[z] = acc[z].add(es.mul(xa[z].mul(xb[z])));
+            z += 1;
+        }
+        s += 1;
+    }
 }
 
 /// The generic kernels: any field, no `unsafe`. With the `parallel` feature
@@ -255,6 +337,94 @@ fn ab_run<F: FieldElement>(a: &mut [F], b: &mut [F], e: &[F], r: Option<F>) -> (
         k += 1;
     }
     (g1, ginf)
+}
+
+/// [`Kernels::eq_round_into`] on one contiguous run.
+fn ab_into_run<F: FieldElement>(
+    a: &[F],
+    b: &[F],
+    e: &[F],
+    r: F,
+    oa: &mut [F],
+    ob: &mut [F],
+) -> (F, F) {
+    let mut g1 = F::ZERO;
+    let mut ginf = F::ZERO;
+    let mut k = 0;
+    while k < e.len() {
+        let a0 = a[4 * k].add(r.mul(a[4 * k + 1].sub(a[4 * k])));
+        let a1 = a[4 * k + 2].add(r.mul(a[4 * k + 3].sub(a[4 * k + 2])));
+        let b0 = b[4 * k].add(r.mul(b[4 * k + 1].sub(b[4 * k])));
+        let b1 = b[4 * k + 2].add(r.mul(b[4 * k + 3].sub(b[4 * k + 2])));
+        oa[2 * k] = a0;
+        oa[2 * k + 1] = a1;
+        ob[2 * k] = b0;
+        ob[2 * k + 1] = b1;
+        let ek = e[k];
+        g1 = g1.add(ek.mul(a1.mul(b1)));
+        ginf = ginf.add(ek.mul(a1.sub(a0).mul(b1.sub(b0))));
+        k += 1;
+    }
+    (g1, ginf)
+}
+
+/// [`ab_into_run`] over the whole run, split over threads when `par`, the
+/// feature is on and the run is long. The chunks are independent.
+pub(crate) fn ab_into<F: FieldElement>(
+    a: &[F],
+    b: &[F],
+    e: &[F],
+    r: F,
+    oa: &mut [F],
+    ob: &mut [F],
+    par: bool,
+) -> (F, F) {
+    #[cfg(feature = "parallel")]
+    if par && e.len() >= 2 * crate::par::MIN_SPLIT {
+        use rayon::prelude::*;
+        let cp = crate::par::chunk_len(e.len());
+        return oa
+            .par_chunks_mut(2 * cp)
+            .zip(ob.par_chunks_mut(2 * cp))
+            .zip(a.par_chunks(4 * cp).zip(b.par_chunks(4 * cp)))
+            .zip(e.par_chunks(cp))
+            .map(|(((xa, xb), (ac, bc)), ec)| ab_into_run(ac, bc, ec, r, xa, xb))
+            .reduce(|| (F::ZERO, F::ZERO), |x, y| (x.0.add(y.0), x.1.add(y.1)));
+    }
+    let _ = par;
+    ab_into_run(a, b, e, r, oa, ob)
+}
+
+/// `out[k] = c[2k] + r · (c[2k+1] − c[2k])` for `k < 2 · e.len()` (`c` holds
+/// `4 · e.len()` entries), then `∑_k e[k] out[2k+1]`.
+pub(crate) fn odd_into<F: FieldElement>(c: &[F], e: &[F], r: F, out: &mut [F], par: bool) -> F {
+    #[cfg(feature = "parallel")]
+    if par && e.len() >= 2 * crate::par::MIN_SPLIT {
+        use rayon::prelude::*;
+        let cp = crate::par::chunk_len(e.len());
+        return out
+            .par_chunks_mut(2 * cp)
+            .zip(c.par_chunks(4 * cp))
+            .zip(e.par_chunks(cp))
+            .map(|((o, cc), ec)| odd_into_run(cc, ec, r, o))
+            .reduce(|| F::ZERO, |x, y| x.add(y));
+    }
+    let _ = par;
+    odd_into_run(c, e, r, out)
+}
+
+fn odd_into_run<F: FieldElement>(c: &[F], e: &[F], r: F, out: &mut [F]) -> F {
+    let mut s = F::ZERO;
+    let mut k = 0;
+    while k < e.len() {
+        let c0 = c[4 * k].add(r.mul(c[4 * k + 1].sub(c[4 * k])));
+        let c1 = c[4 * k + 2].add(r.mul(c[4 * k + 3].sub(c[4 * k + 2])));
+        out[2 * k] = c0;
+        out[2 * k + 1] = c1;
+        s = s.add(e[k].mul(c1));
+        k += 1;
+    }
+    s
 }
 
 /// [`ab_run`] over the whole of `a`, `b`, split over threads when `par`,

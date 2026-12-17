@@ -59,3 +59,13 @@
 - The trait `Kernels` and its generic implementation `Portable`.
 - Feature `parallel` (optional dependency `rayon`): the zero-check passes
   split over threads with results equal to the serial ones.
+- `Kernels::eq_round_into` (bind into separate outputs) and
+  `Kernels::window_products` (the products of a window), both with portable
+  defaults; `WindowPass::run_with::<T, K>` takes the window products from
+  `K`. `ZeroCheck`'s in-memory rounds bind from one set of buffers into
+  another (no compaction after a split pass) and skip a `c` with no stored
+  entries.
+- Feature `hardware` (optional dependency `ark-hardware` with `gf2-128`):
+  `Hw`, the `Kernels` of GF(2^128) (`ark-hardware`'s `Element`) on
+  `ark-hardware`'s AVX-512 zero-check kernels, equal to `Portable` bit for
+  bit.
