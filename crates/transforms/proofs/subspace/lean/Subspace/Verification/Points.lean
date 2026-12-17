@@ -18,7 +18,7 @@ open ArkTransforms.SubspaceModel LinearCodes.NovelBasis Polynomial
 
 variable {E : Type} [Field E]
 
-theorem point_loop_spec (inst : FieldElement E) (hl : Lawful inst)
+theorem point_loop_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (v : alloc.vec.Vec E) (β : ℕ → E) (m : ℕ) (index : Std.Usize) (offset : E)
     (hlen : v.val.length = m) (hbits : m < System.Platform.numBits)
     (hb : ∀ s < m, v.val.getD s 0 = β s) :
@@ -72,7 +72,7 @@ theorem point_loop_spec (inst : FieldElement E) (hl : Lawful inst)
 
 /-- **`point` returns the point `pt β offset m index`**, and `None` past the
 end of the domain. Only the basis, the offset and the dimension are used. -/
-theorem point_spec (inst : FieldElement E) (hl : Lawful inst)
+theorem point_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ)
     (hbits : m < System.Platform.numBits) (hlb : self.basis.val.length = m)
     (hb : ∀ s < m, self.basis.val.getD s 0 = β s) (hoff : self.offset = offset)
@@ -99,7 +99,7 @@ theorem point_spec (inst : FieldElement E) (hl : Lawful inst)
     rw [if_pos (by scalar_tac), hp, hoff]
 
 /-- `point_spec` for a struct satisfying `WF`. -/
-theorem point_spec_of_wf (inst : FieldElement E) (hl : Lawful inst)
+theorem point_spec_of_wf (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (index : Std.Usize) :
     subspace.Subspace.Insts.Ark_transformsDomain.point inst self index ⦃ r =>
@@ -109,7 +109,7 @@ theorem point_spec_of_wf (inst : FieldElement E) (hl : Lawful inst)
   exact point_spec inst hl self β offset m hbits hlb hb hoff index
 
 /-- `point_spec` for any struct that `affine(basis, offset)` returned. -/
-theorem point_spec_of_affine (inst : FieldElement E) (hl : Lawful inst)
+theorem point_spec_of_affine (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (basis : Slice E) (offset : E) (self : subspace.Subspace E)
     (h : AffinePost basis offset (core.result.Result.Ok self)) (index : Std.Usize) :
     subspace.Subspace.Insts.Ark_transformsDomain.point inst self index ⦃ r =>
@@ -122,7 +122,7 @@ theorem point_spec_of_affine (inst : FieldElement E) (hl : Lawful inst)
     exact point_spec_of_wf inst hl self (fn basis) offset basis.val.length wf index
 
 /-- `log_size` returns the dimension. -/
-theorem log_size_spec (inst : FieldElement E) (self : subspace.Subspace E) (m : ℕ)
+theorem log_size_spec (inst : ark_interop.FieldElement E) (self : subspace.Subspace E) (m : ℕ)
     (hbits : m < System.Platform.numBits) (hlb : self.basis.val.length = m) :
     subspace.Subspace.Insts.Ark_transformsDomain.log_size inst self ⦃ r => r.val = m ⦄ := by
   have hnb : System.Platform.numBits ≤ 64 := by
@@ -133,7 +133,7 @@ theorem log_size_spec (inst : FieldElement E) (self : subspace.Subspace E) (m : 
   exact Nat.mod_eq_of_lt (by simp; omega)
 
 /-- `log_size` for any struct that `affine(basis, offset)` returned. -/
-theorem log_size_spec_of_affine (inst : FieldElement E) (basis : Slice E) (offset : E)
+theorem log_size_spec_of_affine (inst : ark_interop.FieldElement E) (basis : Slice E) (offset : E)
     (self : subspace.Subspace E) (h : AffinePost basis offset (core.result.Result.Ok self)) :
     subspace.Subspace.Insts.Ark_transformsDomain.log_size inst self ⦃ r =>
       r.val = basis.val.length ⦄ := by

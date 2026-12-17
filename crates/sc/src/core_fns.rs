@@ -2,7 +2,9 @@
 
 use alloc::vec;
 
-use crate::{Claim, Error, FieldElement, StepRule, Strategy, Transcript};
+use ark_interop::FieldElement;
+
+use crate::{Claim, Error, StepRule, Strategy, Transcript};
 
 fn dot<F: FieldElement>(a: &[F], b: &[F]) -> F {
     let mut s = F::ZERO;

@@ -119,7 +119,7 @@ open ArkTransforms.SubspaceModel LinearCodes.NovelBasis Polynomial
 variable {E : Type} [Field E]
 
 /-- One block of one inverse layer. -/
-theorem inverse_block_spec (inst : FieldElement E) (hl : Lawful inst)
+theorem inverse_block_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (data0 : Slice E) (half : Std.Usize) (tw : E) (base : Std.Usize)
     (hfit : base.val + 2 * half.val ≤ data0.val.length) :
     subspace.Subspace.inverse_layer_loop0_loop0 inst data0 half tw base 0#usize ⦃ r =>
@@ -196,7 +196,7 @@ theorem inverse_block_spec (inst : FieldElement E) (hl : Lawful inst)
     intro k hk; simp at hk
 
 /-- One inverse layer, with the twiddles given by any `t`. -/
-theorem inverse_layer_loop_spec (inst : FieldElement E) (hl : Lawful inst)
+theorem inverse_layer_loop_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (layer : Std.Usize) (data0 : Slice E)
     (half blocks : Std.Usize) (t : ℕ → E)
     (hshift : blocks.val * 2 ^ (layer.val + 1) ≤ Std.Usize.size)
@@ -274,7 +274,7 @@ theorem inverse_layer_loop_spec (inst : FieldElement E) (hl : Lawful inst)
 /-- **One inverse layer.** For any number of rows, `inverse_layer` returns and
 is the inverse butterfly of the same layer as `forward_layer_spec`: the same
 blocks and the same twiddles. -/
-theorem inverse_layer_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem inverse_layer_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (layer rows : Std.Usize) (data : Slice E) (hlayer : layer.val < m)
     (hlen : data.val.length = 2 ^ m * rows.val) :
@@ -399,7 +399,7 @@ theorem invChain_step (β : ℕ → E) (offset : E) (m rows : ℕ) (c : ℕ → 
       exact hD L' h
 
 /-- The layer loop of `forward_rows`, for any number of rows. -/
-theorem forward_rows_loop_rows_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_rows_loop_rows_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (data : Slice E) (layer : Std.Usize) (hlayer : layer.val = m)
     (hlen : data.val.length = 2 ^ m * rows.val) :
@@ -437,7 +437,7 @@ theorem forward_rows_loop_rows_spec [CharP E 2] (inst : FieldElement E) (hl : La
     exact ⟨fun _ => fn data, rfl, rfl, fun L' h1 h2 => by omega⟩
 
 /-- The layer loop of `inverse_rows`, for any number of rows. -/
-theorem inverse_rows_loop_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem inverse_rows_loop_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (data : Slice E) (hlen : data.val.length = 2 ^ m * rows.val) :
     subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows_loop inst self rows data
@@ -481,7 +481,7 @@ theorem slice_ext_fn (a b : Slice E) (hl : a.val.length = b.val.length)
 
 /-- `forward_rows` with any number `rows ≥ 1` of rows on `2^m · rows` entries
 returns `Ok` and runs the forward layers `m - 1, …, 0`. -/
-theorem forward_rows_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_rows_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (hrows : 0 < rows.val)
     (data : Slice E) (hlen : data.val.length = 2 ^ m * rows.val) :
@@ -506,7 +506,7 @@ theorem forward_rows_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
 
 /-- `inverse_rows` with any number `rows ≥ 1` of rows on `2^m · rows` entries
 returns `Ok` and runs the inverse layers `0, …, m - 1`. -/
-theorem inverse_rows_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem inverse_rows_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (hrows : 0 < rows.val)
     (data : Slice E) (hlen : data.val.length = 2 ^ m * rows.val) :
@@ -584,7 +584,7 @@ theorem fwdChain_invChain [CharP E 2] (β : ℕ → E) (offset : E) (m rows : �
 /-- **`inverse_rows` undoes `forward_rows`.** For any number `rows ≥ 1` of
 rows on `2^m · rows` entries, both calls return `Ok` and the data comes back
 unchanged. -/
-theorem inverse_rows_forward_rows [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem inverse_rows_forward_rows [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (hrows : 0 < rows.val)
     (data : Slice E) (hlen : data.val.length = 2 ^ m * rows.val) :
@@ -605,7 +605,7 @@ theorem inverse_rows_forward_rows [CharP E 2] (inst : FieldElement E) (hl : Lawf
 /-- **`forward_rows` undoes `inverse_rows`.** For any number `rows ≥ 1` of
 rows on `2^m · rows` entries, both calls return `Ok` and the data comes back
 unchanged. -/
-theorem forward_rows_inverse_rows [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_rows_inverse_rows [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (hrows : 0 < rows.val)
     (data : Slice E) (hlen : data.val.length = 2 ^ m * rows.val) :
@@ -628,7 +628,7 @@ over a linearly independent basis, `inverse_rows(1, data)` on `2^m` entries
 returns `Ok(c)`, and the novel-basis encoding of `c` is `data`: entry `i` of
 `data` is the value at point `i` of the polynomial with novel-basis
 coefficients `c`. -/
-theorem inverse_rows_decode [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem inverse_rows_decode [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0)
     (data : Slice E) (hlen : data.val.length = 2 ^ m) :
@@ -686,7 +686,7 @@ theorem check_shape_length (size rows len : Std.Usize) (hrows : rows.val ≠ 0)
       rw [Nat.mod_eq_of_lt]
       simpa using ov
 
-theorem forward_rows_err (inst : FieldElement E)
+theorem forward_rows_err (inst : ark_interop.FieldElement E)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (data : Slice E) (e : Error)
     (hc : ∀ pts : Std.Usize, pts.val = 2 ^ m →
@@ -703,7 +703,7 @@ theorem forward_rows_err (inst : FieldElement E)
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResultInfallibleE.from_residual,
     core.convert.From.Blanket, core.convert.From.Blanket.from, WP.spec_ok]
 
-theorem inverse_rows_err (inst : FieldElement E)
+theorem inverse_rows_err (inst : ark_interop.FieldElement E)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (data : Slice E) (e : Error)
     (hc : ∀ pts : Std.Usize, pts.val = 2 ^ m →
@@ -721,7 +721,7 @@ theorem inverse_rows_err (inst : FieldElement E)
     core.convert.From.Blanket, core.convert.From.Blanket.from, WP.spec_ok]
 
 /-- `forward_rows` with zero rows returns `Err(Rows)` and leaves `data` as it was. -/
-theorem forward_rows_rows_zero (inst : FieldElement E)
+theorem forward_rows_rows_zero (inst : ark_interop.FieldElement E)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (hrows : rows.val = 0) (data : Slice E) :
     subspace.Subspace.Insts.Ark_transformsDomain.forward_rows inst self rows data ⦃ r =>
@@ -731,7 +731,7 @@ theorem forward_rows_rows_zero (inst : FieldElement E)
 
 /-- `forward_rows` with rows but a length other than `2^m · rows` returns
 `Err(Length)` and leaves `data` as it was. -/
-theorem forward_rows_length (inst : FieldElement E)
+theorem forward_rows_length (inst : ark_interop.FieldElement E)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (hrows : rows.val ≠ 0) (data : Slice E)
     (hlen : data.val.length ≠ 2 ^ m * rows.val) :
@@ -742,7 +742,7 @@ theorem forward_rows_length (inst : FieldElement E)
       (by rw [hpts]; simpa using Ne.symm hlen))
 
 /-- `inverse_rows` with zero rows returns `Err(Rows)` and leaves `data` as it was. -/
-theorem inverse_rows_rows_zero (inst : FieldElement E)
+theorem inverse_rows_rows_zero (inst : ark_interop.FieldElement E)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (hrows : rows.val = 0) (data : Slice E) :
     subspace.Subspace.Insts.Ark_transformsDomain.inverse_rows inst self rows data ⦃ r =>
@@ -752,7 +752,7 @@ theorem inverse_rows_rows_zero (inst : FieldElement E)
 
 /-- `inverse_rows` with rows but a length other than `2^m · rows` returns
 `Err(Length)` and leaves `data` as it was. -/
-theorem inverse_rows_length (inst : FieldElement E)
+theorem inverse_rows_length (inst : ark_interop.FieldElement E)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (hrows : rows.val ≠ 0) (data : Slice E)
     (hlen : data.val.length ≠ 2 ^ m * rows.val) :

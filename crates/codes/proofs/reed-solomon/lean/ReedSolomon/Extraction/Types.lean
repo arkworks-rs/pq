@@ -75,7 +75,7 @@ structure Decoder (Self : Type) (Self_Clause0_Symbol : Type) where
     (core.option.Option (alloc.vec.Vec Self_Clause0_Symbol)) Error)
 
 /-- [ark_codes::reed_solomon::ReedSolomon]
-    Source: 'crates/codes/src/reed_solomon.rs', lines 20:0-23:1
+    Source: 'crates/codes/src/reed_solomon.rs', lines 21:0-24:1
     Visibility: public -/
 structure reed_solomon.ReedSolomon (D : Type) where
   domain : D

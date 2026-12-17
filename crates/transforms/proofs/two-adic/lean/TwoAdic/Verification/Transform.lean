@@ -59,7 +59,7 @@ theorem two_pow_split (n s : ℕ) (hs : s < n) : 2 ^ n = 2 * 2 ^ s * 2 ^ (n - s 
   congr 1; omega
 
 /-- The layers loop of `transform`. -/
-theorem transform_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem transform_loop_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (n : ℕ) (hn : n < System.Platform.numBits) (rows : Std.Usize) (hrows : 0 < rows.val)
     (data table : Slice E) (size : Std.Usize) (hsize : size.val = 2 ^ n)
     (hlen : data.val.length = 2 ^ n * rows.val) (htab : 2 ^ n / 2 ≤ table.val.length) :
@@ -146,7 +146,7 @@ theorem chain_row (n R : ℕ) (hR : 0 < R) (ω : E) (tw f g : ℕ → E)
 
 /-- **`transform`**, row by row: the bit-reversal permutation of the row,
 then the layers with twiddles `ω^(j · 2^(n-s-1))`, where `table[j] = ω^j`. -/
-theorem transform_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem transform_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω₀ shift : E) (n : ℕ) (wf : WF self ω₀ shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data table : Slice E)
     (hlen : data.val.length = 2 ^ n * rows.val) (ω : E) (htabl : 2 ^ n / 2 ≤ table.val.length)

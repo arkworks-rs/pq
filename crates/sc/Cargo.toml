@@ -10,9 +10,9 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-# The field traits only (`RingElement`, `FieldElement`). That crate has no
+# The field traits (`RingElement`, `FieldElement`). That crate has no
 # dependency of its own.
-ark-transforms = { version = "0.1.0", path = "../transforms" }
+ark-interop = { version = "0.1.0", path = "../interop" }
 
 [dev-dependencies]
 # GF(2^128) for the characteristic-2 tests.

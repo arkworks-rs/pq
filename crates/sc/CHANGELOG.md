@@ -6,6 +6,9 @@
 
 - The crate. Traits `StepRule`, `Strategy`, `Claim`, `Transcript`,
   `Composition`, `Source`, `Unreduced`; `Point`, `Order`, `Error`.
+- The field is any type implementing `RingElement` and `FieldElement` of
+  `ark-interop`; depend on that crate for them (ark-sc does not re-export
+  them).
 - `Round`: Boolean rounds in coefficient and value form, Gruen's
   eq-factored form (`coefficients_eq`, `values_eq`, `with_eq`), and the
   domain sum of a univariate skip; any entry may be left out and derived

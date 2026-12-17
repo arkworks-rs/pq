@@ -12,14 +12,16 @@ feature `reed-solomon`) translates all of `src/reed_solomon.rs` to
 `padded`, `fill_from`, `all_equal_from` and `shape_error`. The derived `Debug`
 impl is excluded.
 
-The ark-transforms items the code calls (`Domain`, `RingElement`,
-`FieldElement`, `Error`, and `Subspace` for the proofs) are not extracted
-here: Charon sees them as foreign and Aeneas writes nothing for them. The
-generated names are the ones the `subspace` scenario of ark-transforms
-produces, so `ReedSolomon/Assumptions/TypesExternal.lean` imports
-`Subspace.Extraction.Types`, and `lakefile.toml` requires the ark-transforms
-project by path (`../../../../transforms/proofs/subspace/lean`), as ark-mc
-requires ark-hashers. No external function is assumed.
+The items the code calls from other crates (`Domain`, `Error` and
+`Subspace` from ark-transforms; `RingElement` and `FieldElement` from
+ark-interop) are not extracted here: Charon sees them as foreign and Aeneas
+writes nothing for them. The generated names are the ones the `subspace`
+scenario of ark-transforms and the `interop` scenario of ark-interop
+produce, so `ReedSolomon/Assumptions/TypesExternal.lean` imports
+`Subspace.Extraction.Types` (which imports `Interop.Extraction.Types`), and
+`lakefile.toml` requires the ark-transforms project by path
+(`../../../../transforms/proofs/subspace/lean`), as ark-mc requires
+ark-hashers. No external function is assumed.
 
 ## What is proved
 

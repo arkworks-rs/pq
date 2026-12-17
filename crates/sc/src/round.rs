@@ -2,7 +2,9 @@
 
 use alloc::vec::Vec;
 
-use crate::{Error, FieldElement, Point, StepRule, Transcript};
+use ark_interop::FieldElement;
+
+use crate::{Error, Point, StepRule, Transcript};
 
 /// A step whose message is one polynomial `q` of one variable, sent as
 /// coefficients or as values at caller-given points, with one entry

@@ -10,7 +10,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::vsbw::{at, fold_all, round_coefficients};
-use crate::{Composition, Error, FieldElement, Order, Product, Round, Source, StepRule, Strategy};
+use ark_interop::FieldElement;
+
+use crate::{Composition, Error, Order, Product, Round, Source, StepRule, Strategy};
 
 /// Proves `∑_{x ∈ {0,1}^n} f_1(x) · … · f_d(x)` for tables read from a
 /// [`Source`], in stages of `k` rounds.

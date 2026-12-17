@@ -25,10 +25,12 @@ the only fast path is the one under [Feature `hardware`](#feature-hardware).
 
 The crate ships no field. Implement `RingElement` for your type: two constants,
 `add`, `sub`, `mul`. Then `FieldElement` on top of it: `inverse`. Only building a
-domain needs the second; the transforms do not divide.
+domain needs the second; the transforms do not divide. Both traits are in
+[`ark-interop`](https://github.com/arkworks-rs/pq/blob/main/crates/interop/README.md): depend on it and import them from there.
 
 ```rust
-use ark_transforms::{Domain, Error, FieldElement, RingElement, TwoAdic};
+use ark_interop::{FieldElement, RingElement};
+use ark_transforms::{Domain, Error, TwoAdic};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct F17(u8);

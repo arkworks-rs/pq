@@ -4,7 +4,9 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::{Composition, Error, FieldElement, Order, Round, StepRule, Strategy};
+use ark_interop::FieldElement;
+
+use crate::{Composition, Error, Order, Round, StepRule, Strategy};
 
 /// Entry `i` of `t`, or zero past its end (tables shorter than `2^n` are
 /// padded with zeros).

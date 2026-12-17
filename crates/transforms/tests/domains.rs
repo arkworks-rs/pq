@@ -3,7 +3,8 @@
 
 mod common;
 
-use ark_transforms::{Domain, Error, FieldElement, RingElement, Subspace, TwoAdic};
+use ark_interop::{FieldElement, RingElement};
+use ark_transforms::{Domain, Error, Subspace, TwoAdic};
 use common::{dot, row, Fp, Rng, B128};
 
 /// `forward_rows` gives `∑_j c_j · b_j(point(i))`, `inverse_rows` undoes it,

@@ -37,7 +37,7 @@ structure WF (t : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) : Prop where
   inverse_powers : ∀ j < 2 ^ n / 2, t.inverse_powers.val.getD j 0 = ω⁻¹ ^ j
 
 /-- `powers(base, count)` is `base^0, …, base^(count-1)`. -/
-theorem powers_spec (inst : RingElement E) (hl : RingLawful inst) (base : E)
+theorem powers_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst) (base : E)
     (count : Std.Usize) :
     two_adic.powers inst base count ⦃ r =>
       r.val.length = count.val ∧ ∀ j < count.val, r.val.getD j 0 = base ^ j ⦄ := by
@@ -77,7 +77,7 @@ theorem powers_spec (inst : RingElement E) (hl : RingLawful inst) (base : E)
   · exact ⟨by scalar_tac, by simp [hout], fun j hj => by simp at hj, by simp⟩
 
 /-- The loop of `has_order`: `before` squared up to `root^(2^(n-1))`. -/
-theorem has_order_loop_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem has_order_loop_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (log_size : Std.U32) (root : E) (hn : 0 < log_size.val) :
     two_adic.has_order_loop inst log_size root 1#u32 ⦃ r =>
       r = root ^ (2 ^ (log_size.val - 1)) ⦄ := by
@@ -106,7 +106,7 @@ theorem has_order_loop_spec (inst : RingElement E) (hl : RingLawful inst)
 
 open Classical in
 /-- `has_order(root, n)` is the order check. -/
-theorem has_order_spec (inst : RingElement E) (hl : RingLawful inst) (root : E)
+theorem has_order_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst) (root : E)
     (log_size : Std.U32) :
     two_adic.has_order inst root log_size ⦃ r => (r = true ↔ HasOrder root log_size.val) ⦄ := by
   unfold two_adic.has_order HasOrder
@@ -150,7 +150,7 @@ theorem has_order_spec (inst : RingElement E) (hl : RingLawful inst) (root : E)
       simp [hb]
 
 /-- The second loop of `coset`: `size = 2^n` in the field. -/
-theorem coset_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem coset_loop_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (log_size : Std.U32) :
     two_adic.TwoAdic.coset_loop inst log_size (1 + 1) 1 0#u32 ⦃ r =>
       r = (2 : E) ^ log_size.val ⦄ := by
@@ -183,7 +183,7 @@ open Classical in
 /-- **`coset` accepts exactly a root of order `2^n`, a nonzero shift and an
 invertible `2^n`**, checked in that order, and then returns a struct with
 the tables `WF` describes. -/
-theorem coset_spec (inst : FieldElement E) (hf : FieldLawful inst) (root : E)
+theorem coset_spec (inst : ark_interop.FieldElement E) (hf : FieldLawful inst) (root : E)
     (log_size : Std.U32) (shift : E) :
     two_adic.TwoAdic.coset inst root log_size shift ⦃ r =>
       if System.Platform.numBits ≤ log_size.val then r = core.result.Result.Err Error.TooLarge
@@ -250,7 +250,7 @@ theorem coset_spec (inst : FieldElement E) (hf : FieldLawful inst) (root : E)
 
 open Classical in
 /-- `new(root, n)` is `coset(root, n, 1)`. -/
-theorem new_spec (inst : FieldElement E) (hf : FieldLawful inst) (root : E)
+theorem new_spec (inst : ark_interop.FieldElement E) (hf : FieldLawful inst) (root : E)
     (log_size : Std.U32) :
     two_adic.TwoAdic.new inst root log_size ⦃ r =>
       if System.Platform.numBits ≤ log_size.val then r = core.result.Result.Err Error.TooLarge

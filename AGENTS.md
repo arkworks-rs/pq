@@ -37,7 +37,7 @@ directory your change is in.** For work on `ark-mc` that is
 | `README.md` (root) | Index of the repository. | What each crate is, a link to its README, a few headline numbers. | How to call anything. |
 | `crates/merkle-commitment/README.md` | The front door of `ark-mc`. It is also the crate's rustdoc front page (`#![doc = include_str!]` in `lib.rs`) and what crates.io shows. | Whether to depend on it, the dependency line, a compiling example, "you have X, call Y", mistakes to avoid, the bench command, benchmark tables, the scope of the proofs, guarantees and limits. | How to work on the repository. |
 | `crates/merkle-commitment/HUMANS.md`, `crates/codes/HUMANS.md`, `crates/transforms/HUMANS.md` | The maintainer's own text for people. | Motivation and background. | **Never edit it** unless the user asks for that file by name. Link to it freely. |
-| `crates/hashers/README.md`, `crates/hardware/README.md` | The front door of each supporting crate. | What the crate provides, what is tested and proved. | `ark-mc` usage. |
+| `crates/hashers/README.md`, `crates/hardware/README.md`, `crates/interop/README.md` | The front door of each supporting crate. | What the crate provides, what is tested and proved. | `ark-mc` usage. |
 | `benches/README.md` | How to run and read the comparison benchmarks. | One command per benchmark, its variables, how to report numbers. | Results (those are in the `ark-mc` README). |
 | `crates/merkle-commitment/benches/README.md` | The crate's own criterion benchmarks. | Baseline and comparison commands. | |
 | `crates/merkle-commitment/docs/tex/README.md` | How to build the PDFs. | Build commands. | |
@@ -83,6 +83,11 @@ directory your change is in.** For work on `ark-mc` that is
   (`tree/`, `core/`, `hashers/staging.rs`, the SHA-256 hashers) needs the
   extraction and possibly the proofs updated. `blake3_byte_layout.rs` is not
   extracted.
+- `RingElement` and `FieldElement` live in `ark-interop`. A crate that needs
+  them depends on `ark-interop` directly; no crate re-exports them. They are
+  extracted on their own (`cargo hax extract -p ark-interop interop`), and the
+  Lean projects that use them require `crates/interop/proofs/interop/lean` by
+  path.
 - `crates/transforms/src/subspace.rs` is extracted the same way
   (`cargo hax extract -p ark-transforms subspace`); its proofs and their
   limits are in `crates/transforms/proofs/subspace/NOTES.md`.

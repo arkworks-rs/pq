@@ -1,6 +1,8 @@
 //! Compositions shipped with the crate.
 
-use crate::{Composition, Error, RingElement};
+use ark_interop::RingElement;
+
+use crate::{Composition, Error};
 
 /// The largest arity (and degree) a [`Product`] accepts.
 const MAX: usize = 32;
