@@ -19,6 +19,10 @@ pub struct TwoAdic<E> {
     powers: Vec<E>,
     /// `ω^-j` for `j < size / 2`.
     inverse_powers: Vec<E>,
+    /// `shift^j` for `j < size`; empty if `shift` is `ONE`.
+    shift_powers: Vec<E>,
+    /// `shift^-j / size` for `j < size`; empty if `shift` is `ONE`.
+    inverse_scale: Vec<E>,
 }
 
 impl<E: FieldElement> TwoAdic<E> {
@@ -67,7 +71,10 @@ impl<E: FieldElement> TwoAdic<E> {
             None => return Err(Error::Characteristic),
         };
 
-        let half = (1usize << log_size) / 2;
+        let points = 1usize << log_size;
+        let half = points / 2;
+        // The group itself needs no table of shift powers.
+        let scaled = if shift != E::ONE { points } else { 0 };
         Ok(Self {
             log_size,
             shift,
@@ -75,6 +82,8 @@ impl<E: FieldElement> TwoAdic<E> {
             size_inverse,
             powers: powers(root, half),
             inverse_powers: powers(root_inverse, half),
+            shift_powers: powers_from(E::ONE, shift, scaled),
+            inverse_scale: powers_from(size_inverse, shift_inverse, scaled),
         })
     }
 
@@ -118,7 +127,11 @@ impl<E: FieldElement> TwoAdic<E> {
         bit_reverse(size, rows, data);
         let mut half = 1usize;
         while half < size {
-            butterfly_layer(half, size / (2 * half), rows, data, table);
+            if rows == 1 {
+                butterfly_layer_one(half, size / (2 * half), data, table);
+            } else {
+                butterfly_layer(half, size / (2 * half), rows, data, table);
+            }
             half *= 2;
         }
     }
@@ -157,7 +170,7 @@ impl<E: FieldElement> Domain for TwoAdic<E> {
         check_shape(self.points(), rows, data.len())?;
         if self.shift != E::ONE {
             // `p(shift · x) = ∑ (c_j · shift^j) x^j`.
-            scale_entries(rows, data, self.shift);
+            scale_entries(rows, data, &self.shift_powers);
         }
         self.transform(rows, data, &self.powers);
         Ok(())
@@ -166,13 +179,15 @@ impl<E: FieldElement> Domain for TwoAdic<E> {
     fn inverse_rows(&self, rows: usize, data: &mut [E]) -> Result<(), Error> {
         check_shape(self.points(), rows, data.len())?;
         self.transform(rows, data, &self.inverse_powers);
-        let mut i = 0usize;
-        while i < data.len() {
-            data[i] = data[i].mul(self.size_inverse);
-            i += 1;
-        }
         if self.shift != E::ONE {
-            scale_entries(rows, data, self.shift_inverse);
+            // `inverse_scale[j]` is `shift^-j / size`.
+            scale_entries(rows, data, &self.inverse_scale);
+        } else {
+            let mut i = 0usize;
+            while i < data.len() {
+                data[i] = data[i].mul(self.size_inverse);
+                i += 1;
+            }
         }
         Ok(())
     }
@@ -247,6 +262,26 @@ fn butterfly_layer<E: RingElement>(
     }
 }
 
+/// [`butterfly_layer`] for one row, without the loop over rows.
+fn butterfly_layer_one<E: RingElement>(half: usize, stride: usize, data: &mut [E], table: &[E]) {
+    let mut block = 0usize;
+    while block < stride {
+        let base = block * 2 * half;
+        let mut j = 0usize;
+        while j < half {
+            let twiddle = table[j * stride];
+            let low = base + j;
+            let high = low + half;
+            let u = data[low];
+            let t = data[high].mul(twiddle);
+            data[high] = u.sub(t);
+            data[low] = u.add(t);
+            j += 1;
+        }
+        block += 1;
+    }
+}
+
 /// Whether `root` has order exactly `2^log_size`: `root^(2^log_size) = 1`
 /// and, if `log_size > 0`, `root^(2^(log_size - 1)) != 1`.
 fn has_order<E: RingElement>(root: E, log_size: u32) -> bool {
@@ -276,17 +311,32 @@ fn powers<E: RingElement>(base: E, count: usize) -> Vec<E> {
     out
 }
 
-/// Multiplies entry `j` of every row by `factor^j`.
-fn scale_entries<E: RingElement>(rows: usize, data: &mut [E], factor: E) {
-    let mut power = E::ONE;
+/// `start · base^0, start · base^1, …`, `count` of them.
+fn powers_from<E: RingElement>(start: E, base: E, count: usize) -> Vec<E> {
+    let mut out = Vec::with_capacity(count);
+    let mut power = start;
+    let mut i = 0usize;
+    while i < count {
+        out.push(power);
+        power = power.mul(base);
+        i += 1;
+    }
+    out
+}
+
+/// Multiplies entry `j` of every row by `table[j]`. `table` has an entry for
+/// each of the `data.len() / rows` entries of a row.
+fn scale_entries<E: RingElement>(rows: usize, data: &mut [E], table: &[E]) {
+    let mut j = 0usize;
     let mut start = 0usize;
     while start < data.len() {
+        let factor = table[j];
         let mut r = 0usize;
         while r < rows {
-            data[start + r] = data[start + r].mul(power);
+            data[start + r] = data[start + r].mul(factor);
             r += 1;
         }
-        power = power.mul(factor);
+        j += 1;
         start += rows;
     }
 }

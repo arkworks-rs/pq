@@ -17,9 +17,22 @@ Use it when you need to evaluate or interpolate many polynomials over one of
 these domains. For Reed–Solomon codes use `ark-codes`, which calls this crate.
 
 **Do not use it** for a field without either structure (no large power-of-two
-root of unity and odd characteristic), or when you need the fastest transform
-for one CPU and field other than GF(2^128): the code here is portable, and
-the only fast path is the one under [Feature `hardware`](#feature-hardware).
+root of unity and odd characteristic).
+
+**Speed.** The code is portable; the only CPU-specific path is the one under
+[Feature `hardware`](#feature-hardware). `TwoAdic` takes about 107% of the
+time of a hand-written radix-2 NTT with the same field arithmetic: 2^18
+Goldilocks elements, one row, in 6.2 ms against 5.8 ms forward (6.6 ms
+against 6.2 ms on a coset). Apple M1 Pro, one thread, best of 15. Measure
+your own size:
+
+```sh
+cd benches
+LOG=18 SHIFT=7 cargo bench --bench ntt_shape
+```
+
+A `TwoAdic` of `2^k` points holds `2^k` field elements of tables, and
+`3 · 2^k` if it has a shift other than `ONE`.
 
 ## The field is yours
 

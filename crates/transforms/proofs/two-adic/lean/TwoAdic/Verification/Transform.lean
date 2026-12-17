@@ -1,6 +1,7 @@
 import TwoAdic.Verification.Points
 import TwoAdic.Verification.BitRev
 import TwoAdic.Verification.Layer
+import TwoAdic.Verification.LayerOne
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
 open RustM ControlFlow Error
@@ -84,37 +85,77 @@ theorem transform_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingEl
       have h2h : 2 * half.val ≤ Std.Usize.max := by
         have : 2 ^ (s + 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (by omega)
         rw [hhalf, ← pow_succ']; omega
-      step as ⟨ i, hi ⟩
-      have hiv : i.val = 2 ^ (s + 1) := by rw [hi, hhalf, pow_succ]; ring
-      step as ⟨ i1, hi1 ⟩
-      have hi1v : i1.val = 2 ^ (n - s - 1) := by
-        rw [hi1, hiv, hsize, hsplit, show 2 * 2 ^ s = 2 ^ (s + 1) by ring,
-          Nat.mul_div_cancel_left _ (by positivity)]
-      have hB : 0 < 2 ^ (n - s - 1) := by positivity
-      step with butterfly_layer_spec inst.RingElementInst hl half i1 rows d table
-        (by rw [hi1v]; exact hB) (by rw [hhalf]; positivity)
-        (by rw [hdl, hlen, hhalf, hi1v, hsplit]; ring)
-        (by
-          intro j hj
-          rw [hi1v]
-          rw [hhalf] at hj
-          have : j * 2 ^ (n - s - 1) < 2 ^ s * 2 ^ (n - s - 1) :=
-            Nat.mul_lt_mul_of_pos_right hj hB
-          have h2 : 2 ^ n / 2 = 2 ^ s * 2 ^ (n - s - 1) := by
-            rw [hsplit, mul_assoc, Nat.mul_div_cancel_left _ (by norm_num)]
-          omega)
-        as ⟨ d1, hd1l, hd1 ⟩
-      step as ⟨ half1, hhalf1 ⟩
-      refine ⟨⟨s + 1, by omega, by rw [hhalf1, hhalf, pow_succ], hd1l.trans hdl, ?_⟩, ?_⟩
-      · apply chain_step n rows.val (fn table) (fn data) (fn d) (fn d1) s hchain
-        rw [hhalf, hi1v] at hd1
-        exact hd1
-      · have : 2 ^ s < 2 ^ (s + 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
-        have : 2 ^ (s + 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (by omega)
-        show 2 ^ n - half1.val < 2 ^ n - half.val
-        rw [hhalf1, hhalf]
-        rw [pow_succ] at *
-        omega
+      by_cases hone : rows = 1#usize
+      · -- One row: `butterfly_layer_one`.
+        rw [if_pos hone]
+        have hr1 : rows.val = 1 := by rw [hone]; rfl
+        step as ⟨ i, hi ⟩
+        have hiv : i.val = 2 ^ (s + 1) := by rw [hi, hhalf, pow_succ]; ring
+        step as ⟨ i1, hi1 ⟩
+        have hi1v : i1.val = 2 ^ (n - s - 1) := by
+          rw [hi1, hiv, hsize, hsplit, show 2 * 2 ^ s = 2 ^ (s + 1) by ring,
+            Nat.mul_div_cancel_left _ (by positivity)]
+        have hB : 0 < 2 ^ (n - s - 1) := by positivity
+        step with butterfly_layer_one_spec inst.RingElementInst hl half i1 d table
+          (by rw [hi1v]; exact hB) (by rw [hhalf]; positivity)
+          (by rw [hdl, hlen, hhalf, hi1v, hsplit, hr1]; ring)
+          (by
+            intro j hj
+            rw [hi1v]
+            rw [hhalf] at hj
+            have : j * 2 ^ (n - s - 1) < 2 ^ s * 2 ^ (n - s - 1) :=
+              Nat.mul_lt_mul_of_pos_right hj hB
+            have h2 : 2 ^ n / 2 = 2 ^ s * 2 ^ (n - s - 1) := by
+              rw [hsplit, mul_assoc, Nat.mul_div_cancel_left _ (by norm_num)]
+            omega)
+          as ⟨ d1, hd1l, hd1' ⟩
+        have hd1 : IsLayer2 (half.val * rows.val) i1.val
+            (fun m => fn table (m / rows.val * i1.val)) (fn d) (fn d1) := by
+          rw [hr1, Nat.mul_one]
+          simpa only [Nat.div_one] using hd1'
+        step as ⟨ half1, hhalf1 ⟩
+        refine ⟨⟨s + 1, by omega, by rw [hhalf1, hhalf, pow_succ], hd1l.trans hdl, ?_⟩, ?_⟩
+        · apply chain_step n rows.val (fn table) (fn data) (fn d) (fn d1) s hchain
+          rw [hhalf, hi1v] at hd1
+          exact hd1
+        · have : 2 ^ s < 2 ^ (s + 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
+          have : 2 ^ (s + 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (by omega)
+          show 2 ^ n - half1.val < 2 ^ n - half.val
+          rw [hhalf1, hhalf]
+          rw [pow_succ] at *
+          omega
+      · rw [if_neg hone]
+        step as ⟨ i, hi ⟩
+        have hiv : i.val = 2 ^ (s + 1) := by rw [hi, hhalf, pow_succ]; ring
+        step as ⟨ i1, hi1 ⟩
+        have hi1v : i1.val = 2 ^ (n - s - 1) := by
+          rw [hi1, hiv, hsize, hsplit, show 2 * 2 ^ s = 2 ^ (s + 1) by ring,
+            Nat.mul_div_cancel_left _ (by positivity)]
+        have hB : 0 < 2 ^ (n - s - 1) := by positivity
+        step with butterfly_layer_spec inst.RingElementInst hl half i1 rows d table
+          (by rw [hi1v]; exact hB) (by rw [hhalf]; positivity)
+          (by rw [hdl, hlen, hhalf, hi1v, hsplit]; ring)
+          (by
+            intro j hj
+            rw [hi1v]
+            rw [hhalf] at hj
+            have : j * 2 ^ (n - s - 1) < 2 ^ s * 2 ^ (n - s - 1) :=
+              Nat.mul_lt_mul_of_pos_right hj hB
+            have h2 : 2 ^ n / 2 = 2 ^ s * 2 ^ (n - s - 1) := by
+              rw [hsplit, mul_assoc, Nat.mul_div_cancel_left _ (by norm_num)]
+            omega)
+          as ⟨ d1, hd1l, hd1 ⟩
+        step as ⟨ half1, hhalf1 ⟩
+        refine ⟨⟨s + 1, by omega, by rw [hhalf1, hhalf, pow_succ], hd1l.trans hdl, ?_⟩, ?_⟩
+        · apply chain_step n rows.val (fn table) (fn data) (fn d) (fn d1) s hchain
+          rw [hhalf, hi1v] at hd1
+          exact hd1
+        · have : 2 ^ s < 2 ^ (s + 1) := Nat.pow_lt_pow_right (by norm_num) (by omega)
+          have : 2 ^ (s + 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (by omega)
+          show 2 ^ n - half1.val < 2 ^ n - half.val
+          rw [hhalf1, hhalf]
+          rw [pow_succ] at *
+          omega
     · rw [if_neg hlt]
       simp only [WP.spec_ok]
       have hsn : s = n := by

@@ -35,6 +35,11 @@ structure WF (t : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) : Prop where
   powers : ∀ j < 2 ^ n / 2, t.powers.val.getD j 0 = ω ^ j
   len_inverse_powers : t.inverse_powers.val.length = 2 ^ n / 2
   inverse_powers : ∀ j < 2 ^ n / 2, t.inverse_powers.val.getD j 0 = ω⁻¹ ^ j
+  len_shift_powers : shift ≠ 1 → t.shift_powers.val.length = 2 ^ n
+  shift_powers : ∀ j < t.shift_powers.val.length, t.shift_powers.val.getD j 0 = shift ^ j
+  len_inverse_scale : shift ≠ 1 → t.inverse_scale.val.length = 2 ^ n
+  inverse_scale : ∀ j < t.inverse_scale.val.length,
+    t.inverse_scale.val.getD j 0 = ((2 : E) ^ n)⁻¹ * shift⁻¹ ^ j
 
 /-- `powers(base, count)` is `base^0, …, base^(count-1)`. -/
 theorem powers_spec (inst : RingElement E) (hl : RingLawful inst) (base : E)
@@ -70,6 +75,45 @@ theorem powers_spec (inst : RingElement E) (hl : RingLawful inst) (base : E)
           rw [getD_append_right' _ _ _ (by rw [hlen]), hlen, Nat.sub_self, hpw]
           simp
       · rw [hi1, hpw, pow_succ]
+    · rw [if_neg hlt]
+      simp only [WP.spec_ok]
+      have : i.val = count.val := by scalar_tac
+      exact ⟨by rw [hlen, this], fun j hj => hval j (by omega)⟩
+  · exact ⟨by scalar_tac, by simp [hout], fun j hj => by simp at hj, by simp⟩
+
+/-- `powers_from(start, base, count)` is `start · base^0, …,
+start · base^(count-1)`. -/
+theorem powers_from_spec (inst : RingElement E) (hl : RingLawful inst) (start base : E)
+    (count : Std.Usize) :
+    two_adic.powers_from inst start base count ⦃ r =>
+      r.val.length = count.val ∧ ∀ j < count.val, r.val.getD j 0 = start * base ^ j ⦄ := by
+  unfold two_adic.powers_from
+  step with vec_new_spec as ⟨ out, hout ⟩
+  unfold two_adic.powers_from_loop
+  apply loop.spec_decr_nat (fun p : alloc.vec.Vec E × E × Std.Usize => count.val - p.2.2.val)
+    (fun p => p.2.2.val ≤ count.val ∧ p.1.val.length = p.2.2.val ∧
+      (∀ j < p.2.2.val, p.1.val.getD j 0 = start * base ^ j) ∧ p.2.1 = start * base ^ p.2.2.val)
+  · rintro ⟨o, pw, i⟩ ⟨hi, hlen, hval, hpw⟩
+    simp only at hi hlen hval hpw
+    unfold two_adic.powers_from_loop.body
+    simp only []
+    by_cases hlt : i < count
+    · rw [if_pos hlt]
+      have hol : o.val.length < Std.Usize.max := by rw [hlen]; scalar_tac
+      step with vec_push_spec as ⟨ o1, ho1 ⟩
+      rw [hl.mul]
+      simp only [bind_ok]
+      step as ⟨ i1, hi1 ⟩
+      refine ⟨by scalar_tac, by rw [ho1]; simp [hlen, hi1], ?_, ?_, by scalar_tac⟩
+      · intro j hj
+        rw [ho1]
+        rcases (show j < i.val ∨ j = i.val by scalar_tac) with h | h
+        · rw [getD_append_left' _ _ _ (by rw [hlen]; exact h)]
+          exact hval j h
+        · subst h
+          rw [getD_append_right' _ _ _ (by rw [hlen]), hlen, Nat.sub_self, hpw]
+          simp
+      · rw [hi1, hpw, pow_succ, mul_assoc]
     · rw [if_neg hlt]
       simp only [WP.spec_ok]
       have : i.val = count.val := by scalar_tac
@@ -232,14 +276,27 @@ theorem coset_spec (inst : FieldElement E) (hf : FieldLawful inst) (root : E)
             rw [hi, Nat.one_shiftLeft]
             exact Nat.mod_eq_of_lt (pow_lt_size hlt)
           step as ⟨ half, hhalf ⟩
+          rw [hl.ne_spec]
+          simp only [bind_ok]
+          have hscaled : (if decide (shift ≠ 1) = true then (ok i : RustM Std.Usize)
+              else ok 0#usize) = ok (if shift ≠ 1 then i else 0#usize) := by
+            by_cases h : shift = 1 <;> simp [h]
+          rw [hscaled]
+          simp only [bind_ok]
           step with powers_spec inst.RingElementInst hl root half as ⟨ v, hvl, hv ⟩
           step with powers_spec inst.RingElementInst hl root⁻¹ half as ⟨ v1, hv1l, hv1 ⟩
+          step with powers_from_spec inst.RingElementInst hl _ _ _ as ⟨ v2, hv2l, hv2 ⟩
+          step with powers_from_spec inst.RingElementInst hl _ _ _ as ⟨ v3, hv3l, hv3 ⟩
           rw [if_neg (by omega), if_neg (by simp [hord]), if_neg hs,
             if_neg (by rw [← hsize]; exact hz)]
           have hhv : half.val = 2 ^ log_size.val / 2 := by rw [hhalf, hiv]
           refine ⟨_, rfl, ⟨hlt, rfl, hord, rfl, hs, rfl, by rw [← hsize]; exact hz,
             by rw [hsize], by rw [hvl, hhv], fun j hj => hv j (by omega),
-            by rw [hv1l, hhv], fun j hj => hv1 j (by omega)⟩⟩
+            by rw [hv1l, hhv], fun j hj => hv1 j (by omega),
+            fun h => by rw [hv2l, if_pos h, hiv],
+            fun j hj => by rw [hv2 j (by rw [← hv2l]; exact hj), one_mul],
+            fun h => by rw [hv3l, if_pos h, hiv],
+            fun j hj => by rw [hv3 j (by rw [← hv3l]; exact hj), hsize]⟩⟩
     · have hbf : b = false := by
         cases b with
         | false => rfl

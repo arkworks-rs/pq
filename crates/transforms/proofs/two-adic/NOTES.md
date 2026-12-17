@@ -87,10 +87,15 @@ entry `j` of row `r` is at index `j * rows + r`.
   `n`-bit reversal.
 - `butterfly_layer_spec`: `butterfly_layer`, for any number of rows, returns
   and is one layer of the model (`IsLayer2`) on every row.
+  `butterfly_layer_one_spec` (`LayerOne.lean`): `butterfly_layer_one`, the
+  loop `transform` runs when there is one row, is the same layer.
 - `transform_spec`: `transform` is the bit reversal followed by the `n`
   layers, on every row.
 - `scale_entries_spec`: `scale_entries` multiplies entry `j` of every row by
-  `factor^j`.
+  `table[j]`. The tables are in the struct: `coset_spec` shows that for a
+  shift other than 1 they hold `shift^j` and `(2^n)⁻¹ · shift⁻¹^j` for
+  `j < 2^n` (the `WF` fields `shift_powers` and `inverse_scale`).
+  `powers_from_spec`: `powers_from(start, base, count)` is `start · base^j`.
 
 `TwoAdic/Verification/Rows.lean`, the transforms. Each takes `rows ≥ 1` and
 `data.len() = 2^n · rows`:

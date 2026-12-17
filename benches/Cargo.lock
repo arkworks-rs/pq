@@ -266,6 +266,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-transforms"
+version = "0.1.0"
+
+[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1031,6 +1035,7 @@ dependencies = [
  "ark-hashers",
  "ark-mc",
  "ark-serialize",
+ "ark-transforms",
  "blake3",
  "criterion",
  "p3-baby-bear",
