@@ -48,8 +48,9 @@ tables, and `4.5 · 2^k` if it has a shift other than `ONE`.
   a zero shift, or a linearly dependent basis gives wrong values and no
   error. Here each is a named `Error` from the constructor, and Lean proves
   the constructors accept exactly the valid domains.
-- **It is not slower.** See the table above; CI fails if `TwoAdic` takes
-  longer than the hand-written NTT at 2^18 points.
+- **It is as fast from 2^18 points up, and about 10% slower at 2^14.** See
+  the table above; CI fails if `TwoAdic` takes longer than the hand-written
+  NTT at 2^18 points.
 - **The values are proved.** Lean proves both transforms equal direct
   evaluation of the polynomial at every point, and that each inverse undoes
   its forward transform: see
