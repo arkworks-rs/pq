@@ -42,6 +42,23 @@ LOG=18 SHIFT=7 cargo bench --bench ntt_shape
 A `TwoAdic` of `2^k` points holds about `2.5 · 2^k` field elements of
 tables, and `4.5 · 2^k` if it has a shift other than `ONE`.
 
+## Why use it instead of writing your own transform
+
+- **A hand-written NTT accepts a wrong domain.** A root of the wrong order,
+  a zero shift, or a linearly dependent basis gives wrong values and no
+  error. Here each is a named `Error` from the constructor, and Lean proves
+  the constructors accept exactly the valid domains.
+- **It is not slower.** See the table above; CI fails if `TwoAdic` takes
+  longer than the hand-written NTT at 2^18 points.
+- **The values are proved.** Lean proves both transforms equal direct
+  evaluation of the polynomial at every point, and that each inverse undoes
+  its forward transform: see
+  [What is tested, what is proved](#what-is-tested-what-is-proved).
+- **No call panics.** A wrong length or zero rows is an `Error`, and the
+  buffer is left unchanged.
+- **Several rows in one call.** `forward_rows(rows, data)` transforms
+  interleaved rows together, which is how `ark-codes` encodes many messages.
+
 ## The field is yours
 
 The crate ships no field. Implement `RingElement` for your type: two constants,

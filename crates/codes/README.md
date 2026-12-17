@@ -27,10 +27,34 @@ ark-codes = { version = "0.1", features = ["reed-solomon"] }
 | `Distance` | whoever sets parameters | `min_distance()`, `unique_decoding_radius()` |
 | `Decoder` | whoever recovers a message | `radius()`, `decode(word)` |
 
-**Do not use it** for the fastest encoder on one CPU: the transforms under
-`ReedSolomon` are portable code without SIMD. `Decoder` for `ReedSolomon`
-corrects no errors (radius 0): it recovers the message of an exact codeword
-and rejects everything else.
+**Do not use it** to correct errors: `Decoder` for `ReedSolomon` has radius
+0. It recovers the message of an exact codeword and rejects everything else.
+
+**Speed.** `ReedSolomon` is one transform of `ark-transforms` plus padding,
+so its speed is that crate's: see the table in the
+[`ark-transforms` README](../transforms/README.md). The code is portable;
+the only CPU-specific path is for GF(2^128).
+
+## Why use it instead of writing your own Reed–Solomon
+
+- **The code is the one you think it is.** A hand-written encoder with the
+  wrong evaluation points, order or basis is still a code, but not the one
+  your security analysis is about. Here the points and the basis are fixed
+  by the domain and documented, and over binary subspaces Lean proves the
+  encoding against a specification.
+- **The verifier's side is included.** `generator_row(position, out)` gives
+  one codeword position from the message, so a verifier checks an encoding
+  without re-encoding.
+- **The decoder rejects.** `decode` returns `None` for a word that is not a
+  codeword; a hand-written inverse transform returns some message for any
+  word.
+- **Many messages in one call.** `encode_rows_in_place(rows, buf)` encodes
+  all rows in one transform, not one transform per message.
+- **The distance is exact.** `min_distance()` is `length - dimension + 1`,
+  proved over binary subspaces: see
+  [What is tested, what is proved](#what-is-tested-what-is-proved).
+- **No call panics.** A wrong length, zero rows or a position out of range
+  is an `Error`.
 
 ## Encode several messages and check one position
 
