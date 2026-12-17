@@ -1,0 +1,267 @@
+import TwoAdic.Verification.Basics
+open CoreModels Aeneas
+open Aeneas.Std hiding namespace core alloc
+open RustM ControlFlow Error
+open Std.Do
+
+/-! # `TwoAdic::coset` and `TwoAdic::new`
+
+`coset(root, log_size, shift)` returns `Err(TooLarge)` exactly when
+`log_size ≥ usize::BITS`, then `Err(Root)` exactly when `root` does not have
+order `2^log_size` (`root^(2^n) = 1` and, for `n > 0`, `root^(2^(n-1)) ≠ 1`),
+then `Err(Shift)` exactly when `shift = 0`, then `Err(Characteristic)`
+exactly when `2^n = 0` in the field, and otherwise `Ok(s)` with `WF s root
+shift n` (`coset_spec`). `new` is `coset` with shift `1` (`new_spec`). -/
+
+namespace ark_transforms.refine
+
+variable {E : Type} [Field E]
+
+/-- `root` has order exactly `2^n`, in the form `coset` checks. -/
+def HasOrder (root : E) (n : ℕ) : Prop :=
+  root ^ (2 ^ n) = 1 ∧ (0 < n → root ^ (2 ^ (n - 1)) ≠ 1)
+
+/-- What a `TwoAdic` built by `coset(ω, n, shift)` holds. -/
+structure WF (t : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) : Prop where
+  bits : n < System.Platform.numBits
+  log_size : t.log_size.val = n
+  order : HasOrder ω n
+  shift_eq : t.shift = shift
+  shift_ne : shift ≠ 0
+  shift_inverse : t.shift_inverse = shift⁻¹
+  size_ne : (2 : E) ^ n ≠ 0
+  size_inverse : t.size_inverse = ((2 : E) ^ n)⁻¹
+  len_powers : t.powers.val.length = 2 ^ n / 2
+  powers : ∀ j < 2 ^ n / 2, t.powers.val.getD j 0 = ω ^ j
+  len_inverse_powers : t.inverse_powers.val.length = 2 ^ n / 2
+  inverse_powers : ∀ j < 2 ^ n / 2, t.inverse_powers.val.getD j 0 = ω⁻¹ ^ j
+
+/-- `powers(base, count)` is `base^0, …, base^(count-1)`. -/
+theorem powers_spec (inst : RingElement E) (hl : RingLawful inst) (base : E)
+    (count : Std.Usize) :
+    two_adic.powers inst base count ⦃ r =>
+      r.val.length = count.val ∧ ∀ j < count.val, r.val.getD j 0 = base ^ j ⦄ := by
+  unfold two_adic.powers
+  step with vec_new_spec as ⟨ out, hout ⟩
+  rw [hl.one]
+  simp only [bind_ok]
+  unfold two_adic.powers_loop
+  apply loop.spec_decr_nat (fun p : alloc.vec.Vec E × E × Std.Usize => count.val - p.2.2.val)
+    (fun p => p.2.2.val ≤ count.val ∧ p.1.val.length = p.2.2.val ∧
+      (∀ j < p.2.2.val, p.1.val.getD j 0 = base ^ j) ∧ p.2.1 = base ^ p.2.2.val)
+  · rintro ⟨o, pw, i⟩ ⟨hi, hlen, hval, hpw⟩
+    simp only at hi hlen hval hpw
+    unfold two_adic.powers_loop.body
+    simp only []
+    by_cases hlt : i < count
+    · rw [if_pos hlt]
+      have hol : o.val.length < Std.Usize.max := by rw [hlen]; scalar_tac
+      step with vec_push_spec as ⟨ o1, ho1 ⟩
+      rw [hl.mul]
+      simp only [bind_ok]
+      step as ⟨ i1, hi1 ⟩
+      refine ⟨by scalar_tac, by rw [ho1]; simp [hlen, hi1], ?_, ?_, by scalar_tac⟩
+      · intro j hj
+        rw [ho1]
+        rcases (show j < i.val ∨ j = i.val by scalar_tac) with h | h
+        · rw [getD_append_left' _ _ _ (by rw [hlen]; exact h)]
+          exact hval j h
+        · subst h
+          rw [getD_append_right' _ _ _ (by rw [hlen]), hlen, Nat.sub_self, hpw]
+          simp
+      · rw [hi1, hpw, pow_succ]
+    · rw [if_neg hlt]
+      simp only [WP.spec_ok]
+      have : i.val = count.val := by scalar_tac
+      exact ⟨by rw [hlen, this], fun j hj => hval j (by omega)⟩
+  · exact ⟨by scalar_tac, by simp [hout], fun j hj => by simp at hj, by simp⟩
+
+/-- The loop of `has_order`: `before` squared up to `root^(2^(n-1))`. -/
+theorem has_order_loop_spec (inst : RingElement E) (hl : RingLawful inst)
+    (log_size : Std.U32) (root : E) (hn : 0 < log_size.val) :
+    two_adic.has_order_loop inst log_size root 1#u32 ⦃ r =>
+      r = root ^ (2 ^ (log_size.val - 1)) ⦄ := by
+  unfold two_adic.has_order_loop
+  apply loop.spec_decr_nat (fun p : E × Std.U32 => log_size.val - p.2.val)
+    (fun p => 1 ≤ p.2.val ∧ p.2.val ≤ log_size.val ∧ p.1 = root ^ (2 ^ (p.2.val - 1)))
+  · rintro ⟨b, i⟩ ⟨hi1, hi2, hb⟩
+    simp only at hi1 hi2 hb
+    unfold two_adic.has_order_loop.body
+    simp only []
+    by_cases hlt : i < log_size
+    · rw [if_pos hlt]
+      rw [hl.mul]
+      simp only [bind_ok]
+      step as ⟨ i1, hi1' ⟩
+      refine ⟨by scalar_tac, by scalar_tac, ?_, by scalar_tac⟩
+      have e : 2 ^ (i1.val - 1) = 2 ^ (i.val - 1) + 2 ^ (i.val - 1) := by
+        have : i1.val - 1 = (i.val - 1) + 1 := by scalar_tac
+        rw [this, pow_succ]; ring
+      rw [e, pow_add, hb]
+    · rw [if_neg hlt]
+      simp only [WP.spec_ok]
+      have : i.val = log_size.val := by scalar_tac
+      rw [hb, this]
+  · exact ⟨by simp, by scalar_tac, by simp⟩
+
+open Classical in
+/-- `has_order(root, n)` is the order check. -/
+theorem has_order_spec (inst : RingElement E) (hl : RingLawful inst) (root : E)
+    (log_size : Std.U32) :
+    two_adic.has_order inst root log_size ⦃ r => (r = true ↔ HasOrder root log_size.val) ⦄ := by
+  unfold two_adic.has_order HasOrder
+  by_cases h0 : log_size = 0#u32
+  · have hv : log_size.val = 0 := by rw [h0]; rfl
+    rw [if_pos h0, hl.one]
+    simp only [bind_ok]
+    rw [hl.eq_spec]
+    refine (WP.spec_ok _).mpr ?_
+    simp [hv]
+  · have hv : 0 < log_size.val := by
+      have : log_size.val ≠ 0 := by intro e; apply h0; scalar_tac
+      omega
+    rw [if_neg h0]
+    step with has_order_loop_spec inst hl log_size root hv as ⟨ before, hbefore ⟩
+    rw [hl.one]
+    simp only [bind_ok]
+    rw [hl.ne_spec]
+    simp only [bind_ok]
+    have hsq : before * before = root ^ (2 ^ log_size.val) := by
+      have : 2 ^ log_size.val = 2 ^ (log_size.val - 1) + 2 ^ (log_size.val - 1) := by
+        have e : log_size.val = (log_size.val - 1) + 1 := by omega
+        conv_lhs => rw [e]
+        rw [pow_succ]; ring
+      rw [this, pow_add, hbefore]
+    by_cases hb : before = 1
+    · have : decide (before ≠ 1) = false := by simp [hb]
+      rw [this]
+      simp only [Bool.false_eq_true, if_false]
+      refine (WP.spec_ok _).mpr ?_
+      constructor
+      · intro h; exact absurd h (by simp)
+      · rintro ⟨_, h2⟩
+        exact absurd (by rw [← hbefore]; exact hb) (h2 hv)
+    · have : decide (before ≠ 1) = true := by simp [hb]
+      rw [this]
+      simp only [if_true]
+      rw [hl.mul, bind_ok, hl.eq_spec]
+      refine (WP.spec_ok _).mpr ?_
+      rw [hsq, ← hbefore]
+      simp [hb]
+
+/-- The second loop of `coset`: `size = 2^n` in the field. -/
+theorem coset_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+    (log_size : Std.U32) :
+    two_adic.TwoAdic.coset_loop inst log_size (1 + 1) 1 0#u32 ⦃ r =>
+      r = (2 : E) ^ log_size.val ⦄ := by
+  unfold two_adic.TwoAdic.coset_loop
+  apply loop.spec_decr_nat (fun p : E × Std.U32 => log_size.val - p.2.val)
+    (fun p => p.2.val ≤ log_size.val ∧ p.1 = (2 : E) ^ p.2.val)
+  · rintro ⟨s, i⟩ ⟨hi, hs⟩
+    simp only at hi hs
+    unfold two_adic.TwoAdic.coset_loop.body
+    simp only []
+    by_cases hlt : i < log_size
+    · rw [if_pos hlt, hl.mul]
+      simp only [bind_ok]
+      step as ⟨ i1, hi1 ⟩
+      refine ⟨by scalar_tac, ?_, by scalar_tac⟩
+      rw [hs, hi1, pow_succ, one_add_one_eq_two]
+    · rw [if_neg hlt]
+      simp only [WP.spec_ok]
+      have : i.val = log_size.val := by scalar_tac
+      rw [hs, this]
+  · exact ⟨by scalar_tac, by simp⟩
+
+theorem HasOrder.ne_zero {ω : E} {n : ℕ} (h : HasOrder ω n) : ω ≠ 0 := by
+  intro h0
+  have := h.1
+  rw [h0, zero_pow (by positivity)] at this
+  exact zero_ne_one this
+
+open Classical in
+/-- **`coset` accepts exactly a root of order `2^n`, a nonzero shift and an
+invertible `2^n`**, checked in that order, and then returns a struct with
+the tables `WF` describes. -/
+theorem coset_spec (inst : FieldElement E) (hf : FieldLawful inst) (root : E)
+    (log_size : Std.U32) (shift : E) :
+    two_adic.TwoAdic.coset inst root log_size shift ⦃ r =>
+      if System.Platform.numBits ≤ log_size.val then r = core.result.Result.Err Error.TooLarge
+      else if ¬ HasOrder root log_size.val then r = core.result.Result.Err Error.Root
+      else if shift = 0 then r = core.result.Result.Err Error.Shift
+      else if (2 : E) ^ log_size.val = 0 then r = core.result.Result.Err Error.Characteristic
+      else ∃ s, r = core.result.Result.Ok s ∧ WF s root shift log_size.val ⦄ := by
+  have hl := hf.ring
+  unfold two_adic.TwoAdic.coset
+  have hbits : (core.num.Usize.BITS).val = System.Platform.numBits := by
+    simp [core.num.Usize.BITS]
+  by_cases hge : log_size ≥ core.num.Usize.BITS
+  · rw [if_pos hge]
+    refine (WP.spec_ok _).mpr ?_
+    rw [if_pos (by scalar_tac)]
+  · rw [if_neg hge]
+    have hlt : log_size.val < System.Platform.numBits := by scalar_tac
+    step with has_order_spec inst.RingElementInst hl root log_size as ⟨ b, hb ⟩
+    by_cases hord : HasOrder root log_size.val
+    · have hbt : b = true := hb.mpr hord
+      rw [if_pos hbt, hf.inv root hord.ne_zero]
+      simp only [bind_ok]
+      rw [hf.inverse_spec shift]
+      by_cases hs : shift = 0
+      · rw [if_pos hs]
+        simp only [bind_ok]
+        refine (WP.spec_ok _).mpr ?_
+        rw [if_neg (by omega), if_neg (by simp [hord]), if_pos hs]
+      · rw [if_neg hs]
+        simp only [bind_ok]
+        rw [hl.one]
+        simp only [bind_ok]
+        rw [hl.add]
+        simp only [bind_ok]
+        step with coset_loop_spec inst hl log_size as ⟨ size, hsize ⟩
+        rw [hf.inverse_spec size]
+        by_cases hz : size = 0
+        · rw [if_pos hz]
+          simp only [bind_ok]
+          refine (WP.spec_ok _).mpr ?_
+          rw [if_neg (by omega), if_neg (by simp [hord]), if_neg hs, if_pos (by rw [← hsize]; exact hz)]
+        · rw [if_neg hz]
+          simp only [bind_ok]
+          step as ⟨ i, hi ⟩
+          have hiv : i.val = 2 ^ log_size.val := by
+            rw [hi, Nat.one_shiftLeft]
+            exact Nat.mod_eq_of_lt (pow_lt_size hlt)
+          step as ⟨ half, hhalf ⟩
+          step with powers_spec inst.RingElementInst hl root half as ⟨ v, hvl, hv ⟩
+          step with powers_spec inst.RingElementInst hl root⁻¹ half as ⟨ v1, hv1l, hv1 ⟩
+          rw [if_neg (by omega), if_neg (by simp [hord]), if_neg hs,
+            if_neg (by rw [← hsize]; exact hz)]
+          have hhv : half.val = 2 ^ log_size.val / 2 := by rw [hhalf, hiv]
+          refine ⟨_, rfl, ⟨hlt, rfl, hord, rfl, hs, rfl, by rw [← hsize]; exact hz,
+            by rw [hsize], by rw [hvl, hhv], fun j hj => hv j (by omega),
+            by rw [hv1l, hhv], fun j hj => hv1 j (by omega)⟩⟩
+    · have hbf : b = false := by
+        cases b with
+        | false => rfl
+        | true => exact absurd (hb.mp rfl) hord
+      rw [if_neg (by simp [hbf])]
+      refine (WP.spec_ok _).mpr ?_
+      rw [if_neg (by omega), if_pos hord]
+
+open Classical in
+/-- `new(root, n)` is `coset(root, n, 1)`. -/
+theorem new_spec (inst : FieldElement E) (hf : FieldLawful inst) (root : E)
+    (log_size : Std.U32) :
+    two_adic.TwoAdic.new inst root log_size ⦃ r =>
+      if System.Platform.numBits ≤ log_size.val then r = core.result.Result.Err Error.TooLarge
+      else if ¬ HasOrder root log_size.val then r = core.result.Result.Err Error.Root
+      else if (2 : E) ^ log_size.val = 0 then r = core.result.Result.Err Error.Characteristic
+      else ∃ s, r = core.result.Result.Ok s ∧ WF s root 1 log_size.val ⦄ := by
+  unfold two_adic.TwoAdic.new
+  rw [hf.ring.one]
+  simp only [bind_ok]
+  refine WP.spec_mono (coset_spec inst hf root log_size 1) ?_
+  intro r hr
+  simpa using hr
+
+end ark_transforms.refine

@@ -41,7 +41,17 @@ jobs:
           - package: ark-hashers
             features: ""
           - package: ark-hardware
-            features: sha256,blake3,std
+            features: sha256,blake3,gf2-128,std
+          - package: ark-transforms
+            features: ""
+          - package: ark-transforms
+            features: hardware
+          - package: ark-transforms
+            features: hardware,std
+          - package: ark-codes
+            features: ""
+          - package: ark-codes
+            features: reed-solomon
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -98,14 +108,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --locked --no-fail-fast -p ark-hardware --features sha256,blake3,std
+      - run: cargo test --locked --no-fail-fast -p ark-hardware --features sha256,blake3,gf2-128,std
+      - run: cargo test --locked --no-fail-fast -p ark-transforms --features hardware,std
       - run: cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,std
       - run: cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,parallel,std
 
-  # The 16-row BLAKE3 routine needs AVX-512F, which hosted runners do not
-  # promise. Where the runner has it, `ARK_REQUIRE_AVX512` fails the job if
-  # the routine was not the one tested; where it does not, the job says so
-  # in a warning instead of passing silently.
+  # The 16-row BLAKE3 routine needs AVX-512F, and the GF(2^128) butterflies
+  # need VPCLMULQDQ as well; hosted runners promise neither. Where the runner
+  # has them, `ARK_REQUIRE_AVX512` and `ARK_REQUIRE_GF2_128_KERNEL` fail the
+  # job if the routines were not the ones tested (the second also covers the
+  # fast path of `ark-transforms`); where it does not, the job
+  # says so in a warning instead of passing silently.
   avx512-kernels:
     name: AVX-512 kernels
     runs-on: ubuntu-latest
@@ -118,7 +131,13 @@ jobs:
           else
             echo "::warning::This runner has no AVX-512F: the 16-row BLAKE3 routine was not tested in this run."
           fi
-          cargo test --locked --no-fail-fast -p ark-hardware --features sha256,blake3,std
+          if grep -q avx512f /proc/cpuinfo && grep -q vpclmulqdq /proc/cpuinfo; then
+            export ARK_REQUIRE_GF2_128_KERNEL=1
+          else
+            echo "::warning::This runner lacks AVX-512F or VPCLMULQDQ: the GF(2^128) butterflies were not tested in this run."
+          fi
+          cargo test --locked --no-fail-fast -p ark-hardware --features sha256,blake3,gf2-128,std
+          cargo test --locked --no-fail-fast -p ark-transforms --features hardware,std
           cargo test --locked --no-fail-fast -p ark-mc --features sha256,blake3,hardware,std
 
   # `ark-hardware` accepts a range of `blake3` releases; the lock file tests
@@ -234,6 +253,9 @@ jobs:
     env:
       LEAN_PROJECT: crates/merkle-commitment/proofs/sha256-direct/lean
       PORTABLE_PROJECT: crates/hashers/proofs/sha256-portable/lean
+      TRANSFORMS_PROJECT: crates/transforms/proofs/subspace/lean
+      TWO_ADIC_PROJECT: crates/transforms/proofs/two-adic/lean
+      CODES_PROJECT: crates/codes/proofs/reed-solomon/lean
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -255,6 +277,8 @@ jobs:
           aeneas=$(pin crates/merkle-commitment/hax.toml)
           test -n "$aeneas"
           test "$aeneas" = "$(pin crates/hashers/hax.toml)"
+          test "$aeneas" = "$(pin crates/transforms/hax.toml)"
+          test "$aeneas" = "$(pin crates/codes/hax.toml)"
           cd "${XDG_CACHE_HOME:-$HOME/.cache}/hax/tools/aeneas/$aeneas"
           test -f rust-toolchain
           rustup toolchain install
@@ -262,6 +286,9 @@ jobs:
         run: |
           cargo hax extract --locked -p ark-hashers sha256-portable
           cargo hax extract --locked -p ark-mc sha256-direct
+          cargo hax extract --locked -p ark-transforms subspace
+          cargo hax extract --locked -p ark-transforms two-adic
+          cargo hax extract --locked -p ark-codes reed-solomon
       - name: The extraction is the committed one
         run: |
           set -euo pipefail
@@ -286,7 +313,13 @@ jobs:
             ${{ env.LEAN_PROJECT }}/.lake
             !${{ env.LEAN_PROJECT }}/.lake/packages/mathlib
             ${{ env.PORTABLE_PROJECT }}/.lake
-          key: lake-${{ runner.os }}-${{ hashFiles('crates/merkle-commitment/proofs/sha256-direct/lean/lake-manifest.json', 'crates/merkle-commitment/proofs/sha256-direct/lean/lean-toolchain') }}
+            ${{ env.TRANSFORMS_PROJECT }}/.lake
+            !${{ env.TRANSFORMS_PROJECT }}/.lake/packages/mathlib
+            ${{ env.TWO_ADIC_PROJECT }}/.lake
+            !${{ env.TWO_ADIC_PROJECT }}/.lake/packages/mathlib
+            ${{ env.CODES_PROJECT }}/.lake
+            !${{ env.CODES_PROJECT }}/.lake/packages/mathlib
+          key: lake-${{ runner.os }}-${{ hashFiles('crates/merkle-commitment/proofs/sha256-direct/lean/lake-manifest.json', 'crates/merkle-commitment/proofs/sha256-direct/lean/lean-toolchain', 'crates/transforms/proofs/subspace/lean/lake-manifest.json', 'crates/transforms/proofs/subspace/lean/lean-toolchain', 'crates/transforms/proofs/two-adic/lean/lake-manifest.json', 'crates/codes/proofs/reed-solomon/lean/lake-manifest.json') }}
       - name: Fetch Mathlib's build cache
         working-directory: ${{ env.LEAN_PROJECT }}
         run: lake exe cache get
@@ -295,6 +328,34 @@ jobs:
         run: lake build
       - name: Axioms of the headline theorems
         run: crates/merkle-commitment/proofs/check-axioms.sh
+      # The additive transform of ark-transforms against the novel-basis
+      # encoding of z-lean.
+      - name: Fetch Mathlib's build cache (ark-transforms)
+        working-directory: ${{ env.TRANSFORMS_PROJECT }}
+        run: lake exe cache get
+      - name: lake build (ark-transforms)
+        working-directory: ${{ env.TRANSFORMS_PROJECT }}
+        run: lake build
+      # The radix-2 transform of ark-transforms against polynomial evaluation
+      # on a coset, z-lean's Reed–Solomon encoding.
+      - name: Fetch Mathlib's build cache (ark-transforms, two-adic)
+        working-directory: ${{ env.TWO_ADIC_PROJECT }}
+        run: lake exe cache get
+      - name: lake build (ark-transforms, two-adic)
+        working-directory: ${{ env.TWO_ADIC_PROJECT }}
+        run: lake build
+      - name: Axioms of the headline theorems (ark-transforms)
+        run: crates/transforms/proofs/check-axioms.sh
+      # ReedSolomon of ark-codes over the subspace domain. Its project
+      # requires the ark-transforms project above by path.
+      - name: Fetch Mathlib's build cache (ark-codes)
+        working-directory: ${{ env.CODES_PROJECT }}
+        run: lake exe cache get
+      - name: lake build (ark-codes)
+        working-directory: ${{ env.CODES_PROJECT }}
+        run: lake build
+      - name: Axioms of the headline theorems (ark-codes)
+        run: crates/codes/proofs/check-axioms.sh
 
   sorry-budget:
     name: Lean sorry budget

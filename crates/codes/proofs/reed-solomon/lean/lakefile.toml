@@ -1,0 +1,35 @@
+name = "ReedSolomon"
+version = "0.1.0"
+defaultTargets = ["ReedSolomon"]
+
+[[lean_lib]]
+name = "ReedSolomon"
+
+[[require]]
+name = "aeneas"
+git = "https://github.com/pereq-dev/aeneas"
+rev = "2b9e3ea4662b48c19262be759dbb704f20c24364"
+subDir = "backends/lean"
+
+[[require]]
+name = "hax"
+git = "https://github.com/cryspen/hax-lean"
+rev = "v0.3.42"
+
+# The ark-transforms items that `ReedSolomon` calls (`Domain`, `RingElement`,
+# `Error`, and `Subspace` with its `Domain` impl), extracted by the `subspace`
+# scenario of crates/transforms/hax.toml, and the theorems about them.
+[[require]]
+name = "Subspace"
+path = "../../../../transforms/proofs/subspace/lean"
+
+# The specification: `LinearCodes.NovelBasis`.
+[[require]]
+name = "sumcheck"
+git = "https://github.com/z-tech/z-lean"
+rev = "9a3b678842b359ad00c875cb9472db87aa11a143"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.35.0"
