@@ -13,8 +13,9 @@ Two kinds of agent arrive here.
 ## READMEs
 
 Every README in this repository is written for coding agents. The text for
-humans is `crates/merkle-commitment/HUMANS.md`, and for `ark-codes`
-`crates/codes/HUMANS.md`.
+humans is `crates/merkle-commitment/HUMANS.md`, for `ark-codes`
+`crates/codes/HUMANS.md`, and for `ark-transforms`
+`crates/transforms/HUMANS.md`.
 
 ### Which README "the README" is
 
@@ -35,7 +36,7 @@ directory your change is in.** For work on `ark-mc` that is
 |---|---|---|---|
 | `README.md` (root) | Index of the repository. | What each crate is, a link to its README, a few headline numbers. | How to call anything. |
 | `crates/merkle-commitment/README.md` | The front door of `ark-mc`. It is also the crate's rustdoc front page (`#![doc = include_str!]` in `lib.rs`) and what crates.io shows. | Whether to depend on it, the dependency line, a compiling example, "you have X, call Y", mistakes to avoid, the bench command, benchmark tables, the scope of the proofs, guarantees and limits. | How to work on the repository. |
-| `crates/merkle-commitment/HUMANS.md`, `crates/codes/HUMANS.md` | The maintainer's own text for people. | Motivation and background. | **Never edit it** unless the user asks for that file by name. Link to it freely. |
+| `crates/merkle-commitment/HUMANS.md`, `crates/codes/HUMANS.md`, `crates/transforms/HUMANS.md` | The maintainer's own text for people. | Motivation and background. | **Never edit it** unless the user asks for that file by name. Link to it freely. |
 | `crates/hashers/README.md`, `crates/hardware/README.md` | The front door of each supporting crate. | What the crate provides, what is tested and proved. | `ark-mc` usage. |
 | `benches/README.md` | How to run and read the comparison benchmarks. | One command per benchmark, its variables, how to report numbers. | Results (those are in the `ark-mc` README). |
 | `crates/merkle-commitment/benches/README.md` | The crate's own criterion benchmarks. | Baseline and comparison commands. | |

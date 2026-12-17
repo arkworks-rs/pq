@@ -2,7 +2,7 @@
 
 > **This README is written for coding agents, not for people.** It is terse
 > and exact on purpose. The text for humans is
-> [HUMANS.md](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/HUMANS.md).
+> [HUMANS.md](https://github.com/arkworks-rs/pq/blob/main/crates/transforms/HUMANS.md).
 
 Evaluation domains and the transforms over them. A domain is a value holding
 `2^k` points of a field, a polynomial basis, and the in-place transform
