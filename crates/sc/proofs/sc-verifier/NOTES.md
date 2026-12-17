@@ -3,8 +3,10 @@
 ## What is extracted
 
 `cargo hax extract -p ark-sc sc-verifier` (scenario in `../../hax.toml`)
-translates `src/core_fns.rs`, `src/round.rs` and the traits and types they
-use (`StepRule`, `Transcript`, `Claim`, `Point`, `Error`) to
+translates `src/core_fns.rs`, `src/round.rs`, the prover `src/vsbw.rs`, the
+composition `src/composition.rs` and the traits and types they use
+(`StepRule`, `Transcript`, `Claim`, `Point`, `Error`, `Strategy`,
+`Composition`, `Order`) to
 `ScVerifier/Extraction/`. No external function is assumed:
 `ScVerifier/Assumptions/` declares nothing and the extraction has no axiom.
 
@@ -108,13 +110,50 @@ value-form message to its polynomial, so both forms are covered.
   (`coinTranscript`) returns coin `j` at the `j`-th squeeze. This is the
   interactive protocol; Fiat–Shamir is out of scope.
 
+## Completeness of `Vsbw`
+
+`ProverModel.lean` states the prover on tables as functions `ℕ → F` (zero
+past the end): `foldTab` binds the first variable, `roundPolyOf` is the
+round polynomial `∑_k ∏_t (lo + X (hi − lo))`, `boundTabs` the tables after
+`j` rounds. `mle o n f` is the multilinear extension of a table (variable
+`i` reads bit `i` for `LowFirst`, bit `n − 1 − i` for `HighFirst`) and
+`prodPoly o n fs` their product as z-lean's `CMvPolynomial`.
+
+- `roundPolyOf_eq_honest`, `tabSum_eq_honestClaim`, `boundTabs_last_eq_eval`
+  (`ProverModel.lean`): the round polynomial after binding `r_0, …, r_{j−1}`
+  is z-lean's `honestProverMessageAt [0, 1] p j`, the table sum is
+  `honestClaim [0, 1] p`, and the tables at the end hold the extensions at
+  `r`, whose product is `p(r)`.
+- `encode_coefficients_spec` (`EncodeSpec.lean`): for a `Round` that
+  represents a well-formed model round and `q` of degree `≤ d`, the message
+  `encode_coefficients` writes describes `q` (`polyOf`) for any claim `q`
+  satisfies, in coefficient and value form, with or without a left-out
+  entry.
+- `vsbw_new_spec`, `vsbw_message_spec`, `vsbw_bind_spec`,
+  `vsbw_finish_spec` (`VsbwSpec.lean`, `VsbwMessage.lean`): the extracted
+  calls keep `VsbwInv` (the Rust state holds `boundTabs`); `message` writes
+  the round polynomial (`round_coefficients` with `Product::accumulate`),
+  `bind` folds every table, `finish` returns entry `0` of each.
+- `vsbw_complete` (`VsbwComplete.lean`): for tables `f_1, …, f_a`
+  (`1 ≤ a ≤ 32`) of size `≤ 2^n`, `n` below the word size, a Boolean
+  `Round` of degree `a` (any encoding, any left-out entry), either order,
+  any message buffers of the right length and any challenges `r`: every
+  call of the run returns `Ok`; the extracted verifier (`RustAccepts`)
+  accepts every message from `honestClaim [0, 1] p` and ends with `p(r)`;
+  each message describes z-lean's honest round polynomial; and the product
+  of `finish`'s output is `p(r)`.
+- `vsbw_perfect_completeness`: so over uniform challenges the verifier
+  accepts the honest run with probability `1`.
+
 ## Not proved
 
 - The final check against the oracle (the caller's) and what the caller
   does between steps.
 - `verify_step_masked`, `mask` and zero knowledge of the masked verifier.
-- The provers (`prove_step`, `Vsbw`, `EqFactored`, `Blendy`, `SmallValue`)
-  and `Round::encode_coefficients`: completeness.
+- Completeness of `prove_step`, `EqFactored`, `Blendy` and `SmallValue`
+  (not extracted yet: Aeneas rejects an early return in a loop in
+  `EqFactored::new`, and fails on loops in `Blendy::new` and `SmallValue`),
+  and of `Vsbw` with a composition other than `Product`.
 - Fiat–Shamir: the hash-based transcript.
 - Rules other than `Round` (a caller's own `StepRule`).
 - A run whose rounds sum over different domains (a univariate skip, then
@@ -134,5 +173,6 @@ projects' pin, for `IOPKnowledge.StepRule` and `StepSequence`). cargo-hax
 In `Round::values_with`, the loop that inverts the Lagrange denominators no
 longer returns early with `?` (Aeneas does not support an early return in a
 loop): it records the failure in a flag and returns `Error::Zero` after the
-loop. A point is copied into a local before it is matched. Behaviour is
-unchanged.
+loop. A point is copied into a local before it is matched. In `vsbw.rs`,
+`Ord::min`, `Ord::max` and `usize::checked_shl` (no Aeneas model) are
+written as comparisons. Behaviour is unchanged.

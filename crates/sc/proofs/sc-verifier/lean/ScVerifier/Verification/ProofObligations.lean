@@ -18,6 +18,14 @@ hax creates this file once and never modifies anything under
 * `Sumcheck.lean`: such a run is a run of z-lean's sumcheck protocol
   (`rust_accepts_iff`), so it has z-lean's soundness bound
   (`rust_sumcheck_soundness`).
+* `ProverModel.lean`, `ProverSums.lean`: the in-memory prover on tables, and
+  its round polynomial as z-lean's honest one (`roundPolyOf_eq_honest`).
+* `EncodeSpec.lean`: `Round::encode_coefficients` writes a message that
+  describes its polynomial.
+* `VsbwSpec.lean`, `VsbwMessage.lean`: `Vsbw::new`, `bind`, `finish` and
+  `message` with `Product`.
+* `VsbwComplete.lean`: completeness of `Vsbw` against the extracted
+  verifier (`vsbw_complete`, `vsbw_perfect_completeness`).
 See `../NOTES.md` for what is and is not proved. -/
 import ScVerifier.Extraction
 import ScVerifier.Verification.Model
@@ -28,3 +36,9 @@ import ScVerifier.Verification.Constructors
 import ScVerifier.Verification.StepSpec
 import ScVerifier.Verification.Soundness
 import ScVerifier.Verification.Sumcheck
+import ScVerifier.Verification.ProverModel
+import ScVerifier.Verification.ProverSums
+import ScVerifier.Verification.EncodeSpec
+import ScVerifier.Verification.VsbwSpec
+import ScVerifier.Verification.VsbwMessage
+import ScVerifier.Verification.VsbwComplete

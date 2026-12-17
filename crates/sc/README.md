@@ -196,8 +196,9 @@ Library code does not panic.
 
 ## What is proved
 
-The verifier core (`src/core_fns.rs`) and `Round` (`src/round.rs`) are
-extracted to Lean and proved against z-lean's step-rule specification
+The verifier core (`src/core_fns.rs`), `Round` (`src/round.rs`), `Vsbw`
+(`src/vsbw.rs`) and `Product` (`src/composition.rs`) are extracted to Lean
+and proved against z-lean's step-rule specification
 (`IOPKnowledge/StepRule.lean`, `StepSequence.lean`) and against z-lean's
 sumcheck protocol (`SumcheckProtocol`). Files, hypotheses and
 limits:
@@ -223,6 +224,14 @@ limits:
   `∑_{x ∈ D^n} p(x)` it accepts with probability at most
   `n · maxIndDegree(p) / |F|` (`rust_sumcheck_soundness`, from z-lean's
   `soundness_dishonest`).
+- `Vsbw` with `Product` is complete. For tables `f_1, …, f_a` of size at most
+  `2^n`, any Boolean `Round` of degree `a`, either order and any challenges,
+  every call of the run (`new`, `message`, `bind`, `finish`) returns `Ok`.
+  The extracted verifier accepts every message from the true sum and ends
+  with `p(r)`, where `p` is the product of the tables' multilinear
+  extensions. Each message is z-lean's honest round polynomial for `p`, and
+  the product of what `finish` returns is `p(r)` (`vsbw_complete`). So the
+  verifier accepts with probability 1 (`vsbw_perfect_completeness`).
 
 The hypothesis is that your `RingElement`/`FieldElement` impl is a field
 (and `clone` is the identity, as for any `Copy` type).

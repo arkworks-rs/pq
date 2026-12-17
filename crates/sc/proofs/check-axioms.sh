@@ -8,6 +8,14 @@ theorems=(
   ark_sc.refine.verifier_soundness
   ark_sc.refine.rust_accepts_iff
   ark_sc.refine.rust_sumcheck_soundness
+  ark_sc.refine.vsbw_complete
+  ark_sc.refine.vsbw_perfect_completeness
+  ark_sc.refine.roundPolyOf_eq_honest
+  ark_sc.refine.encode_coefficients_spec
+  ark_sc.refine.vsbw_new_spec
+  ark_sc.refine.vsbw_message_spec
+  ark_sc.refine.vsbw_bind_spec
+  ark_sc.refine.vsbw_finish_spec
   ark_sc.refine.verify_step_round
   ark_sc.refine.roundStep
   ark_sc.refine.coefficients_with_spec

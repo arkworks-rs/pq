@@ -12,6 +12,9 @@
 - Lean proof that a run of the verifier is z-lean's sumcheck protocol, with
   its soundness bound `n · maxIndDegree(p) / |F|` (`rust_accepts_iff`,
   `rust_sumcheck_soundness`).
+- Lean proof that `Vsbw` with `Product` is complete: the extracted verifier
+  accepts its run from the true sum, and its messages are z-lean's honest
+  prover's (`vsbw_complete`, `vsbw_perfect_completeness`).
 - The field is any type implementing `RingElement` and `FieldElement` of
   `ark-interop`; depend on that crate for them (ark-sc does not re-export
   them).
