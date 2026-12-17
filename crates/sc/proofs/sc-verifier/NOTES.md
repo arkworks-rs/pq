@@ -1,0 +1,101 @@
+# ark-sc verifier: what is extracted and proved
+
+## What is extracted
+
+`cargo hax extract -p ark-sc sc-verifier` (scenario in `../../hax.toml`)
+translates `src/core_fns.rs`, `src/round.rs` and the traits and types they
+use (`StepRule`, `Transcript`, `Claim`, `Point`, `Error`) to
+`ScVerifier/Extraction/`. No external function is assumed:
+`ScVerifier/Assumptions/` declares nothing and the extraction has no axiom.
+
+`RingElement` and `FieldElement` are in ark-interop and are extracted there
+(`cargo hax extract -p ark-interop interop`, to
+`crates/interop/proofs/interop/lean`). `lakefile.toml` requires that project
+by path, and `ScVerifier/Assumptions/TypesExternal.lean` imports
+`Interop.Extraction.Types`.
+
+## The specification
+
+z-lean (`IOPKnowledge/StepRule.lean`, `IOPKnowledge/StepSequence.lean`): a
+step of a claim reduction is an object type, a challenge type, a check
+`sum obj = claim`, a rule `next obj chal`, and an error count `err` such that
+two distinct valid objects give the same next claim on at most `err`
+challenges (`Separates`). `sequence_soundness_prob` bounds a run of `n` such
+steps, each with its own rule.
+
+`Model.lean` gives each round its step (`roundStep`):
+
+| | Object | Check (`sumFun q`) | Next claim | `err` |
+|---|---|---|---|---|
+| `coefficients`, `values` | `q`, degree `≤ d` | `q(0) + q(1)` | `q(r)` | `d` |
+| `coefficients_eq`, `values_eq`, `with_eq` | `q`, degree `≤ d` | `(1 − w) q(0) + w q(1)` | `eq(w, r) · q(r)` | `d + 1` |
+| `domain_sum` | `q`, degree `≤ d` | `∑_{x ∈ domain} q(x)` | `q(r)` | `d` |
+
+`err` is the Rust `agreement_bound`. The message is the coordinates of `q`
+in the round's basis (`X^i`, or Lagrange polynomials at the caller's points,
+infinity for the leading coefficient), with one entry left out and derived
+from the claim if the round says so (`RoundModel.polyOf`).
+
+## What is proved
+
+- `RoundModel.separates` (`Model.lean`): `err` is a correct error count
+  for every round, in any field, characteristic 2 included.
+- `coefficients_with_spec`, `values_with_spec`, `domain_sum_spec`,
+  `set_eq_spec`, `with_eq_spec` (`Constructors.lean`): every `Round` a
+  constructor returns represents a well-formed model round (`Represents`):
+  its claim weights, its inverted Lagrange denominators and the inverse of
+  the left-out weight are the model's, its finite points are distinct, and
+  the left-out entry has nonzero weight.
+- `verify_step_round` (`StepSpec.lean`): `verify_step` with such a `Round`
+  returns `Err(Rejected)` exactly when the polynomial `q` the message
+  describes has `sumFun q ≠ claim`, and otherwise `Ok((next, c))` with
+  `next` the model's next claim of `q` at `c`, where `c` is what the
+  transcript squeezes after absorbing the message. It never fails another
+  way on a message of the right length.
+- `verifier_soundness` (`Soundness.lean`): for `n` rounds whose Rust rules
+  represent model rounds `Ms`, a false initial claim, and any prover whose
+  message at step `j` depends only on the challenges before `j`, the
+  probability over uniform challenges that the extracted verifier accepts
+  every step and ends with the true final value is at most
+  `∑ j, err_j / |F|`.
+
+`../check-axioms.sh` checks that the headline theorems depend only on
+`propext`, `Classical.choice` and `Quot.sound`.
+
+## Hypotheses
+
+- `FieldLawful inst` (`Basics.lean`): the caller's `RingElement` and
+  `FieldElement` impls are the operations of a Lean field `F`, `inverse`
+  returns `None` exactly on zero, and `clone` returns its argument (true of
+  every `Copy` type; the extracted code clones when it fills or copies a
+  vector).
+- `verifier_soundness` takes `F` finite (`Fintype F`), as the bound needs.
+- The challenges are uniform and independent: the transcript of the run
+  (`coinTranscript`) returns coin `j` at the `j`-th squeeze. This is the
+  interactive protocol; Fiat–Shamir is out of scope.
+
+## Not proved
+
+- The final check against the oracle (the caller's) and what the caller
+  does between steps.
+- `verify_step_masked`, `mask` and zero knowledge of the masked verifier.
+- The provers (`prove_step`, `Vsbw`, `EqFactored`, `Blendy`, `SmallValue`)
+  and `Round::encode_coefficients`: completeness.
+- Fiat–Shamir: the hash-based transcript.
+- Rules other than `Round` (a caller's own `StepRule`).
+
+## Toolchain
+
+Lean 4.35.0, hax-lean v0.3.42, Aeneas
+`pereq-dev/aeneas@2b9e3ea4662b48c19262be759dbb704f20c24364`, Mathlib v4.35.0,
+z-lean `534328c84f8f71588cfc640dfb897747f661a3d2` (newer than the other
+projects' pin, for `IOPKnowledge.StepRule` and `StepSequence`). cargo-hax
+0.4.0 with the Charon and Aeneas pinned in `../../hax.toml`.
+
+## Rust changes made for the extraction
+
+In `Round::values_with`, the loop that inverts the Lagrange denominators no
+longer returns early with `?` (Aeneas does not support an early return in a
+loop): it records the failure in a flag and returns `Error::Zero` after the
+loop. A point is copied into a local before it is matched. Behaviour is
+unchanged.

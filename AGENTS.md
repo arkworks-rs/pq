@@ -101,10 +101,12 @@ directory your change is in.** For work on `ark-mc` that is
   Its Lean project requires the ark-transforms one by path, so a change to
   `subspace.rs` can break the ark-codes proofs too. Proofs and limits:
   `crates/codes/proofs/reed-solomon/NOTES.md`.
-- `crates/sc` (`ark-sc`, sumcheck) has no proofs yet. Its core functions
-  (`src/core_fns.rs`) and rules (`src/round.rs`) are written as index
-  `while` loops for a later hax extraction against z-lean's
-  `IOPKnowledge/StepRule.lean`; keep them that way. Its README, with a
+- `crates/sc` (`ark-sc`, sumcheck): its verifier core (`src/core_fns.rs`)
+  and `Round` (`src/round.rs`) are extracted
+  (`cargo hax extract -p ark-sc sc-verifier`) and proved against z-lean's
+  `IOPKnowledge/StepRule.lean` and `StepSequence.lean`; proofs and limits
+  are in `crates/sc/proofs/sc-verifier/NOTES.md`. Keep those files as index
+  `while` loops with no early return inside a loop. Its README, with a
   compiling example, is `crates/sc/README.md`; its changes go in
   `crates/sc/CHANGELOG.md`. Every rule must work in characteristic 2: no
   points `2, 3, …`, no division by 2; tests run over GF(2^128) as well as a

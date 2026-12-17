@@ -110,19 +110,23 @@ impl<F: FieldElement> Round<F> {
         let mut infinities = 0usize;
         let mut i = 0;
         while i < n {
-            match points[i] {
+            let p = points[i];
+            match p {
                 Point::Finite(x) => r.finite.push(x),
                 Point::Infinity => infinities += 1,
             }
-            r.points.push(points[i]);
+            r.points.push(p);
             i += 1;
         }
         if infinities > 1 || (infinities == 1 && n == 1) {
             return Err(Error::Shape);
         }
         let m = r.finite.len();
+        // No early return inside the loop: the extraction (Aeneas) does not
+        // support one.
+        let mut distinct = true;
         let mut a = 0;
-        while a < m {
+        while a < m && distinct {
             let mut d = F::ONE;
             let mut b = 0;
             while b < m {
@@ -131,8 +135,14 @@ impl<F: FieldElement> Round<F> {
                 }
                 b += 1;
             }
-            r.inv_denoms.push(d.inverse().ok_or(Error::Zero)?);
+            match d.inverse() {
+                Some(inv) => r.inv_denoms.push(inv),
+                None => distinct = false,
+            }
             a += 1;
+        }
+        if !distinct {
+            return Err(Error::Zero);
         }
         r.finish()?;
         Ok(r)

@@ -19,7 +19,7 @@ own README is. How to call a crate is in that crate's README, not here.
 | `ark-interop` | The two traits the other crates take your ring or field through, `RingElement` and `FieldElement`. No dependencies. | [README](crates/interop/README.md) |
 | `ark-transforms` | Evaluation domains and their transforms: radix-2 NTT over roots of unity, additive NTT over binary subspaces. Both are proved in Lean against a specification. Bring your own field. | [README](crates/transforms/README.md) |
 | `ark-codes` | Error-correcting codes: the traits a committer and a verifier call, and, behind a feature, Reed–Solomon over either kind of domain. Encoding, decoding and distance over binary subspaces are proved in Lean. | [README](crates/codes/README.md) |
-| `ark-sc` | Sumcheck as a sequence of reduction steps: the rules a verifier applies (Boolean rounds in any encoding, Gruen's eq-factored form, univariate-skip domain sums), a masked verifier that returns linear rows for a zero-knowledge backend, and linear-time provers. Any field, characteristic 2 included. | [README](crates/sc/README.md) |
+| `ark-sc` | Sumcheck as a sequence of reduction steps: the rules a verifier applies (Boolean rounds in any encoding, Gruen's eq-factored form, univariate-skip domain sums), a masked verifier that returns linear rows for a zero-knowledge backend, and linear-time provers. Any field, characteristic 2 included. The verifier with `Round` rules is proved sound in Lean. | [README](crates/sc/README.md) |
 
 Benchmarks against a hand-written tree and other libraries are in
 [`benches/`](benches/README.md).

@@ -6,6 +6,9 @@
 
 - The crate. Traits `StepRule`, `Strategy`, `Claim`, `Transcript`,
   `Composition`, `Source`, `Unreduced`; `Point`, `Order`, `Error`.
+- Lean proofs of the verifier with `Round` rules: the constructors, one
+  `verify_step`, and soundness of a run
+  (`proofs/sc-verifier/NOTES.md`).
 - The field is any type implementing `RingElement` and `FieldElement` of
   `ark-interop`; depend on that crate for them (ark-sc does not re-export
   them).

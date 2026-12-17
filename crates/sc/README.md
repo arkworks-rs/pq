@@ -194,15 +194,39 @@ be exact for the sums formed (for example `u64` values below `2^16`,
 
 Library code does not panic.
 
+## What is proved
+
+The verifier core (`src/core_fns.rs`) and `Round` (`src/round.rs`) are
+extracted to Lean and proved against z-lean's step-rule specification
+(`IOPKnowledge/StepRule.lean`, `StepSequence.lean`). Files, hypotheses and
+limits:
+[`proofs/sc-verifier/NOTES.md`](https://github.com/arkworks-rs/pq/blob/main/crates/sc/proofs/sc-verifier/NOTES.md).
+
+- Every `Round` a constructor returns is the round its arguments describe,
+  and its `agreement_bound` is a correct error count, characteristic 2
+  included.
+- `verify_step` with a `Round` returns `Rejected` exactly when the
+  polynomial the message describes does not match the claim, and otherwise
+  that polynomial's next claim at the transcript's challenge
+  (`verify_step_round`).
+- A run of `verify_step` calls is sound: with a false initial claim and
+  uniform challenges, the verifier accepts every step and ends with the
+  true final value with probability at most `∑_j agreement_bound_j / |F|`
+  (`verifier_soundness`). This is the interactive protocol; Fiat–Shamir is
+  out of scope.
+
+The hypothesis is that your `RingElement`/`FieldElement` impl is a field
+(and `clone` is the identity, as for any `Copy` type).
+
 ## Limits
 
 - The verifier functions allocate a few small vectors per step; the
   provers do not allocate per round.
 - `Product` handles up to 32 tables. Other compositions implement
   `Composition` themselves.
-- No proofs yet. The core functions and `Round` are written as index `while`
-  loops so they can be extracted with hax and proved against z-lean's
-  `IOPKnowledge/StepRule.lean` and `StepSequence.lean`.
+- Proved in Lean: the verifier with `Round` rules only (see "What is
+  proved"). The masked verifier, zero knowledge, the provers and
+  Fiat–Shamir are not proved.
 - Not done: window provers; `Blendy` and `SmallValue` for compositions
   other than `Product`, or with Gruen's eq factor; small-value rounds past
   round one; `Unreduced` is not used by any strategy yet (`SmallValue`
