@@ -132,13 +132,16 @@ impl<E: FieldElement> TwoAdic<E> {
     /// for the `ω` the table was built from.
     fn transform(&self, rows: usize, data: &mut [E], table: &[E]) {
         let size = self.points();
-        bit_reverse(size, rows, data);
+        bit_reverse(self.log_size, size, rows, data);
         let mut half = 1usize;
         while half < size {
-            if rows == 1 {
-                butterfly_layer_one(half, size / (2 * half), data, table);
-            } else {
+            if rows != 1 {
                 butterfly_layer(half, size / (2 * half), rows, data, table);
+            } else if half == 1 {
+                // The twiddle of the first layer is `ω^0 = 1`.
+                butterfly_first(data);
+            } else {
+                butterfly_layer_one(half, size / (2 * half), data, table);
             }
             half *= 2;
         }
@@ -202,12 +205,16 @@ impl<E: FieldElement> Domain for TwoAdic<E> {
 }
 
 /// Swaps entry `i` and entry `j` of every row, for each `i` whose bit
-/// reversal `j` (in the bits of `size`, a power of two) exceeds it.
-fn bit_reverse<E: Copy>(size: usize, rows: usize, data: &mut [E]) {
-    // `j` is the bit reversal of `i`.
-    let mut j = 0usize;
+/// reversal `j` (in `log_size` bits; `size` is `2^log_size`) exceeds it.
+fn bit_reverse<E: Copy>(log_size: u32, size: usize, rows: usize, data: &mut [E]) {
+    if log_size == 0 {
+        return;
+    }
+    let unused = 64 - log_size;
     let mut i = 0usize;
     while i < size {
+        // `j` is the bit reversal of `i`.
+        let j = (reverse_bits_u64(i as u64) >> unused) as usize;
         if i < j {
             let mut r = 0usize;
             while r < rows {
@@ -218,23 +225,22 @@ fn bit_reverse<E: Copy>(size: usize, rows: usize, data: &mut [E]) {
                 r += 1;
             }
         }
-        j = next_reversed(j, size);
         i += 1;
     }
 }
 
-/// The bit reversal of `i + 1`, from `j`, the bit reversal of `i`, in the
-/// bits of `size`, a power of two. Adding one to `i` clears its trailing ones
-/// and sets the next bit; in `j` those are the leading bits.
-fn next_reversed(mut j: usize, size: usize) -> usize {
-    let mut bit = size >> 1;
-    while j & bit != 0 {
-        // Clears `bit`, which is set.
-        j -= bit;
-        bit >>= 1;
-    }
-    // Sets `bit`, which is clear.
-    j + bit
+/// The bits of `x` in reverse order, without branches: swaps neighbouring
+/// bits, then pairs, nibbles, bytes, half-words and words.
+/// (`u64::reverse_bits` and `u64::rotate_left` have no model in the
+/// extraction.)
+#[allow(clippy::manual_rotate)]
+fn reverse_bits_u64(x: u64) -> u64 {
+    let x = ((x >> 1) & 0x5555_5555_5555_5555) | ((x & 0x5555_5555_5555_5555) << 1);
+    let x = ((x >> 2) & 0x3333_3333_3333_3333) | ((x & 0x3333_3333_3333_3333) << 2);
+    let x = ((x >> 4) & 0x0F0F_0F0F_0F0F_0F0F) | ((x & 0x0F0F_0F0F_0F0F_0F0F) << 4);
+    let x = ((x >> 8) & 0x00FF_00FF_00FF_00FF) | ((x & 0x00FF_00FF_00FF_00FF) << 8);
+    let x = ((x >> 16) & 0x0000_FFFF_0000_FFFF) | ((x & 0x0000_FFFF_0000_FFFF) << 16);
+    (x >> 32) | (x << 32)
 }
 
 /// The butterflies pairing entries `half` apart: in block `block < stride` of
@@ -274,19 +280,58 @@ fn butterfly_layer<E: RingElement>(
 fn butterfly_layer_one<E: RingElement>(half: usize, stride: usize, data: &mut [E], table: &[E]) {
     let mut block = 0usize;
     while block < stride {
-        let base = block * 2 * half;
-        let mut j = 0usize;
-        while j < half {
-            let twiddle = table[half - 1 + j];
-            let low = base + j;
-            let high = low + half;
-            let u = data[low];
-            let t = data[high].mul(twiddle);
-            data[high] = u.sub(t);
-            data[low] = u.add(t);
-            j += 1;
-        }
+        butterfly_block(data, block * 2 * half, half, table);
         block += 1;
+    }
+}
+
+/// The butterflies of the block of `2 * half` entries at `base`, with
+/// twiddle `table[half - 1 + j]` at offset `j`.
+fn butterfly_block<E: RingElement>(data: &mut [E], base: usize, half: usize, table: &[E]) {
+    let (_, rest) = data.split_at_mut(base);
+    let (low, rest) = rest.split_at_mut(half);
+    let (high, _) = rest.split_at_mut(half);
+    let (_, twiddles) = table.split_at(half - 1);
+    butterfly_halves((low, high), twiddles);
+}
+
+/// `low[j], high[j]` become `u + t·v, u - t·v` for `u = low[j]`,
+/// `v = high[j]` and `t = twiddles[j]`. On slices, so that the loop has no
+/// bounds checks.
+///
+/// The halves come as one pair, not as two arguments: a `&mut` argument
+/// tells LLVM the slices do not overlap, and LLVM then vectorizes the loop,
+/// which on Neoverse cores (Graviton) is about 60% slower than the scalar
+/// loop for a 64-bit field. Measured by `benches/benches/ntt_shape.rs`.
+fn butterfly_halves<E: RingElement>(halves: (&mut [E], &mut [E]), twiddles: &[E]) {
+    let (low, high) = halves;
+    let mut count = low.len();
+    if high.len() < count {
+        count = high.len();
+    }
+    if twiddles.len() < count {
+        count = twiddles.len();
+    }
+    let mut j = 0usize;
+    while j < count {
+        let u = low[j];
+        let t = high[j].mul(twiddles[j]);
+        high[j] = u.sub(t);
+        low[j] = u.add(t);
+        j += 1;
+    }
+}
+
+/// The first layer on one row: entries `2i` and `2i + 1` become their sum
+/// and difference (the twiddle is one).
+fn butterfly_first<E: RingElement>(data: &mut [E]) {
+    let mut i = 0usize;
+    while i + 1 < data.len() {
+        let u = data[i];
+        let v = data[i + 1];
+        data[i] = u.add(v);
+        data[i + 1] = u.sub(v);
+        i += 2;
     }
 }
 

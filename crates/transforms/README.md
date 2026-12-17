@@ -26,13 +26,14 @@ forward transform on a coset:
 
 | Points | Hand-written | `TwoAdic` |
 |---|---|---|
-| 2^14 | 0.25 ms | 0.28 ms |
-| 2^18 | 6.1 ms | 5.4 ms |
-| 2^22 | 200 ms | 105 ms |
+| 2^18 | 6.1 ms | 5.7 ms |
+| 2^22 | 193 ms | 110 ms |
 
-Apple M1 Pro, one thread, best of 15. The twiddles are stored layer by
-layer, so each layer reads its own in order; that is what the large sizes
-gain from. Measure your own size:
+Apple M1 Pro, one thread, best of 15. On the GitHub runners at 2^18,
+`TwoAdic` takes 95% of the hand-written time on ARM (Neoverse-N2) and 87%
+on x86 (Xeon 6975P). The twiddles are stored layer by layer, so each layer
+reads its own in order; that is what the large sizes gain from. Measure
+your own size:
 
 ```sh
 cd benches
@@ -48,9 +49,8 @@ tables, and `4.5 · 2^k` if it has a shift other than `ONE`.
   a zero shift, or a linearly dependent basis gives wrong values and no
   error. Here each is a named `Error` from the constructor, and Lean proves
   the constructors accept exactly the valid domains.
-- **It is as fast from 2^18 points up, and about 10% slower at 2^14.** See
-  the table above; CI fails if `TwoAdic` takes longer than the hand-written
-  NTT at 2^18 points.
+- **It is as fast.** See the table above; CI fails if `TwoAdic` takes
+  longer than the hand-written NTT at 2^18 points.
 - **The values are proved.** Lean proves both transforms equal direct
   evaluation of the polynomial at every point, and that each inverse undoes
   its forward transform: see

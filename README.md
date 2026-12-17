@@ -39,8 +39,8 @@ version leaves out is the part that fails without an error.
 
 Speed against hand-written code is measured in the same process and gated in
 CI for two of them. `ark-mc` takes about half the time of a twenty-line tree
-(next section). The NTT of `ark-transforms` takes 89% of the time of a
-hand-written radix-2 NTT at 2^18 Goldilocks elements and 53% at 2^22, on an
+(next section). The NTT of `ark-transforms` takes 93% of the time of a
+hand-written radix-2 NTT at 2^18 Goldilocks elements and 57% at 2^22, on an
 Apple M1 Pro, one thread: `LOG=18 SHIFT=7 cargo bench --bench ntt_shape` in
 `benches/`. `ark-codes` encodes with those transforms and has no benchmark of
 its own yet.

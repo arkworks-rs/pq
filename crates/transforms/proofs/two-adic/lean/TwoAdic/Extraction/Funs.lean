@@ -183,7 +183,7 @@ def two_adic.TwoAdic.Insts.CoreCmpEq {E : Type} (corecmpEqInst : core.cmp.Eq E)
 }
 
 /-- [ark_transforms::two_adic::powers_from]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 346:4-350:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 391:4-395:5 -/
 @[rust_loop_body]
 def two_adic.powers_from_loop.body
   {E : Type} (RingElementInst : RingElement E) (base : E) (count : Std.Usize)
@@ -199,7 +199,7 @@ def two_adic.powers_from_loop.body
   else ok (done out)
 
 /-- [ark_transforms::two_adic::powers_from]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 346:4-350:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 391:4-395:5 -/
 @[rust_loop]
 def two_adic.powers_from_loop
   {E : Type} (RingElementInst : RingElement E) (base : E) (count : Std.Usize)
@@ -212,7 +212,7 @@ def two_adic.powers_from_loop
     (out, power, i)
 
 /-- [ark_transforms::two_adic::powers_from]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 342:0-352:1 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 387:0-397:1 -/
 def two_adic.powers_from
   {E : Type} (RingElementInst : RingElement E) (start : E) (base : E)
   (count : Std.Usize) :
@@ -222,7 +222,7 @@ def two_adic.powers_from
   two_adic.powers_from_loop RingElementInst base count out start 0#usize
 
 /-- [ark_transforms::two_adic::layered]: loop body 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 331:8-334:9 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 376:8-379:9 -/
 @[rust_loop_body]
 def two_adic.layered_loop0_loop0.body
   {E : Type} (table : Slice E) (half : Std.Usize) (stride : Std.Usize)
@@ -239,7 +239,7 @@ def two_adic.layered_loop0_loop0.body
   else ok (done out)
 
 /-- [ark_transforms::two_adic::layered]: loop 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 331:8-334:9 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 376:8-379:9 -/
 @[rust_loop]
 def two_adic.layered_loop0_loop0
   {E : Type} (table : Slice E) (out : alloc.vec.Vec E) (half : Std.Usize)
@@ -252,7 +252,7 @@ def two_adic.layered_loop0_loop0
     (out, j)
 
 /-- [ark_transforms::two_adic::layered]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 328:4-337:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 373:4-382:5 -/
 @[rust_loop_body]
 def two_adic.layered_loop0.body
   {E : Type} (table : Slice E) (out : alloc.vec.Vec E) (half : Std.Usize) :
@@ -268,7 +268,7 @@ def two_adic.layered_loop0.body
   else ok (done out)
 
 /-- [ark_transforms::two_adic::layered]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 328:4-337:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 373:4-382:5 -/
 @[rust_loop]
 def two_adic.layered_loop0
   {E : Type} (table : Slice E) (out : alloc.vec.Vec E) (half : Std.Usize) :
@@ -279,7 +279,7 @@ def two_adic.layered_loop0
     (out, half)
 
 /-- [ark_transforms::two_adic::layered]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 325:0-339:1 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 370:0-384:1 -/
 def two_adic.layered
   {E : Type} (coremarkerCopyInst : core.marker.Copy E) (table : Slice E) :
   RustM (alloc.vec.Vec E)
@@ -289,7 +289,7 @@ def two_adic.layered
   two_adic.layered_loop0 table out 1#usize
 
 /-- [ark_transforms::two_adic::powers]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 314:4-318:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 359:4-363:5 -/
 @[rust_loop_body]
 def two_adic.powers_loop.body
   {E : Type} (RingElementInst : RingElement E) (base : E) (count : Std.Usize)
@@ -305,7 +305,7 @@ def two_adic.powers_loop.body
   else ok (done out)
 
 /-- [ark_transforms::two_adic::powers]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 314:4-318:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 359:4-363:5 -/
 @[rust_loop]
 def two_adic.powers_loop
   {E : Type} (RingElementInst : RingElement E) (base : E) (count : Std.Usize)
@@ -318,7 +318,7 @@ def two_adic.powers_loop
     (out, power, i)
 
 /-- [ark_transforms::two_adic::powers]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 310:0-320:1 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 355:0-365:1 -/
 def two_adic.powers
   {E : Type} (RingElementInst : RingElement E) (base : E) (count : Std.Usize) :
   RustM (alloc.vec.Vec E)
@@ -328,7 +328,7 @@ def two_adic.powers
   two_adic.powers_loop RingElementInst base count out power 0#usize
 
 /-- [ark_transforms::two_adic::has_order]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 302:4-305:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 347:4-350:5 -/
 @[rust_loop_body]
 def two_adic.has_order_loop.body
   {E : Type} (RingElementInst : RingElement E) (log_size : Std.U32)
@@ -343,7 +343,7 @@ def two_adic.has_order_loop.body
   else ok (done before)
 
 /-- [ark_transforms::two_adic::has_order]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 302:4-305:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 347:4-350:5 -/
 @[rust_loop]
 def two_adic.has_order_loop
   {E : Type} (RingElementInst : RingElement E) (log_size : Std.U32)
@@ -356,7 +356,7 @@ def two_adic.has_order_loop
     (before, i)
 
 /-- [ark_transforms::two_adic::has_order]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 295:0-307:1 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 340:0-352:1 -/
 def two_adic.has_order
   {E : Type} (RingElementInst : RingElement E) (root : E) (log_size : Std.U32)
   :
@@ -544,49 +544,131 @@ def two_adic.TwoAdic.point_at
     ok (core.option.Option.Some t1)
   else ok core.option.Option.None
 
-/-- [ark_transforms::two_adic::butterfly_layer_one]: loop body 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 279:8-288:9 -/
+/-- [ark_transforms::two_adic::butterfly_first]: loop body 0:
+    Source: 'crates/transforms/src/two_adic.rs', lines 329:4-335:5 -/
 @[rust_loop_body]
-def two_adic.butterfly_layer_one_loop0_loop0.body
-  {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
-  (table : Slice E) (base : Std.Usize) (data : Slice E) (j : Std.Usize) :
+def two_adic.butterfly_first_loop.body
+  {E : Type} (RingElementInst : RingElement E) (data : Slice E) (i : Std.Usize)
+  :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
-  if j < half
+  let i1 ← i + 1#usize
+  let i2 ← core.slice.Slice.len data
+  if i1 < i2
   then
-    let i ← half - 1#usize
-    let i1 ← i + j
-    let twiddle ← Slice.index_usize table i1
-    let low ← base + j
-    let high ← low + half
-    let u ← Slice.index_usize data low
-    let t ← Slice.index_usize data high
-    let t1 ← RingElementInst.mul t twiddle
-    let t2 ← RingElementInst.sub u t1
-    let data1 ← Slice.update data high t2
-    let t3 ← RingElementInst.add u t1
-    let s ← Slice.update data1 low t3
-    let j1 ← j + 1#usize
-    ok (cont (s, j1))
+    let u ← Slice.index_usize data i
+    let v ← Slice.index_usize data i1
+    let t ← RingElementInst.add u v
+    let data1 ← Slice.update data i t
+    let t1 ← RingElementInst.sub u v
+    let s ← Slice.update data1 i1 t1
+    let i3 ← i + 2#usize
+    ok (cont (s, i3))
   else ok (done data)
 
-/-- [ark_transforms::two_adic::butterfly_layer_one]: loop 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 279:8-288:9 -/
+/-- [ark_transforms::two_adic::butterfly_first]: loop 0:
+    Source: 'crates/transforms/src/two_adic.rs', lines 329:4-335:5 -/
 @[rust_loop]
-def two_adic.butterfly_layer_one_loop0_loop0
-  {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
-  (data : Slice E) (table : Slice E) (base : Std.Usize) (j : Std.Usize) :
+def two_adic.butterfly_first_loop
+  {E : Type} (RingElementInst : RingElement E) (data : Slice E) (i : Std.Usize)
+  :
   RustM (Slice E)
   := do
   loop
-    (fun (data1, j1) => two_adic.butterfly_layer_one_loop0_loop0.body
-      RingElementInst half table base data1 j1)
-    (data, j)
+    (fun (data1, i1) => two_adic.butterfly_first_loop.body RingElementInst
+      data1 i1)
+    (data, i)
+
+/-- [ark_transforms::two_adic::butterfly_first]:
+    Source: 'crates/transforms/src/two_adic.rs', lines 327:0-336:1 -/
+@[reducible]
+def two_adic.butterfly_first
+  {E : Type} (RingElementInst : RingElement E) (data : Slice E) :
+  RustM (Slice E)
+  := do
+  two_adic.butterfly_first_loop RingElementInst data 0#usize
+
+/-- [ark_transforms::two_adic::butterfly_halves]: loop body 0:
+    Source: 'crates/transforms/src/two_adic.rs', lines 316:4-322:5 -/
+@[rust_loop_body]
+def two_adic.butterfly_halves_loop.body
+  {E : Type} (RingElementInst : RingElement E) (twiddles : Slice E)
+  (count : Std.Usize) (low : Slice E) (high : Slice E) (j : Std.Usize) :
+  RustM (ControlFlow ((Slice E) × (Slice E) × Std.Usize) ((Slice E) × (Slice
+    E)))
+  := do
+  if j < count
+  then
+    let u ← Slice.index_usize low j
+    let t ← Slice.index_usize high j
+    let t1 ← Slice.index_usize twiddles j
+    let t2 ← RingElementInst.mul t t1
+    let t3 ← RingElementInst.sub u t2
+    let s ← Slice.update high j t3
+    let t4 ← RingElementInst.add u t2
+    let s1 ← Slice.update low j t4
+    let j1 ← j + 1#usize
+    ok (cont (s1, s, j1))
+  else ok (done (low, high))
+
+/-- [ark_transforms::two_adic::butterfly_halves]: loop 0:
+    Source: 'crates/transforms/src/two_adic.rs', lines 316:4-322:5 -/
+@[rust_loop]
+def two_adic.butterfly_halves_loop
+  {E : Type} (RingElementInst : RingElement E) (twiddles : Slice E)
+  (low : Slice E) (high : Slice E) (count : Std.Usize) (j : Std.Usize) :
+  RustM ((Slice E) × (Slice E))
+  := do
+  loop
+    (fun (low1, high1, j1) => two_adic.butterfly_halves_loop.body
+      RingElementInst twiddles count low1 high1 j1)
+    (low, high, j)
+
+/-- [ark_transforms::two_adic::butterfly_halves]:
+    Source: 'crates/transforms/src/two_adic.rs', lines 306:0-323:1 -/
+def two_adic.butterfly_halves
+  {E : Type} (RingElementInst : RingElement E)
+  (halves : ((Slice E) × (Slice E))) (twiddles : Slice E) :
+  RustM ((Slice E) × (Slice E))
+  := do
+  let (low, high) := halves
+  let count ← core.slice.Slice.len low
+  let i ← core.slice.Slice.len high
+  let count1 ← if i < count
+                 then ok i
+                 else ok count
+  let i1 ← core.slice.Slice.len twiddles
+  let count2 ← if i1 < count1
+                 then ok i1
+                 else ok count1
+  two_adic.butterfly_halves_loop RingElementInst twiddles low high count2
+    0#usize
+
+/-- [ark_transforms::two_adic::butterfly_block]:
+    Source: 'crates/transforms/src/two_adic.rs', lines 290:0-296:1 -/
+def two_adic.butterfly_block
+  {E : Type} (RingElementInst : RingElement E) (data : Slice E)
+  (base : Std.Usize) (half : Std.Usize) (table : Slice E) :
+  RustM (Slice E)
+  := do
+  let ((s, rest), split_at_mut_back) ←
+    core.slice.Slice.split_at_mut data base
+  let ((low, rest1), split_at_mut_back1) ←
+    core.slice.Slice.split_at_mut rest half
+  let ((high, s1), split_at_mut_back2) ←
+    core.slice.Slice.split_at_mut rest1 half
+  let i ← half - 1#usize
+  let (_, twiddles) ← core.slice.Slice.split_at table i
+  let (low1, high1) ←
+    two_adic.butterfly_halves RingElementInst (low, high) twiddles
+  let rest2 := split_at_mut_back2 (high1, s1)
+  let rest3 := split_at_mut_back1 (low1, rest2)
+  ok (split_at_mut_back (s, rest3))
 
 /-- [ark_transforms::two_adic::butterfly_layer_one]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 276:4-290:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 282:4-285:5 -/
 @[rust_loop_body]
-def two_adic.butterfly_layer_one_loop0.body
+def two_adic.butterfly_layer_one_loop.body
   {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
   (stride : Std.Usize) (table : Slice E) (data : Slice E) (block : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
@@ -594,40 +676,38 @@ def two_adic.butterfly_layer_one_loop0.body
   if block < stride
   then
     let i ← block * 2#usize
-    let base ← i * half
-    let data1 ←
-      two_adic.butterfly_layer_one_loop0_loop0 RingElementInst half data table
-        base 0#usize
+    let i1 ← i * half
+    let data1 ← two_adic.butterfly_block RingElementInst data i1 half table
     let block1 ← block + 1#usize
     ok (cont (data1, block1))
   else ok (done data)
 
 /-- [ark_transforms::two_adic::butterfly_layer_one]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 276:4-290:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 282:4-285:5 -/
 @[rust_loop]
-def two_adic.butterfly_layer_one_loop0
+def two_adic.butterfly_layer_one_loop
   {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
   (stride : Std.Usize) (data : Slice E) (table : Slice E) (block : Std.Usize) :
   RustM (Slice E)
   := do
   loop
-    (fun (data1, block1) => two_adic.butterfly_layer_one_loop0.body
+    (fun (data1, block1) => two_adic.butterfly_layer_one_loop.body
       RingElementInst half stride table data1 block1)
     (data, block)
 
 /-- [ark_transforms::two_adic::butterfly_layer_one]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 274:0-291:1 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 280:0-286:1 -/
 @[reducible]
 def two_adic.butterfly_layer_one
   {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
   (stride : Std.Usize) (data : Slice E) (table : Slice E) :
   RustM (Slice E)
   := do
-  two_adic.butterfly_layer_one_loop0 RingElementInst half stride data table
+  two_adic.butterfly_layer_one_loop RingElementInst half stride data table
     0#usize
 
 /-- [ark_transforms::two_adic::butterfly_layer]: loop body 2:
-    Source: 'crates/transforms/src/two_adic.rs', lines 260:12-266:13 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 266:12-272:13 -/
 @[rust_loop_body]
 def two_adic.butterfly_layer_loop0_loop0_loop0.body
   {E : Type} (RingElementInst : RingElement E) (rows : Std.Usize) (twiddle : E)
@@ -650,7 +730,7 @@ def two_adic.butterfly_layer_loop0_loop0_loop0.body
   else ok (done data)
 
 /-- [ark_transforms::two_adic::butterfly_layer]: loop 2:
-    Source: 'crates/transforms/src/two_adic.rs', lines 260:12-266:13 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 266:12-272:13 -/
 @[rust_loop]
 def two_adic.butterfly_layer_loop0_loop0_loop0
   {E : Type} (RingElementInst : RingElement E) (rows : Std.Usize)
@@ -664,7 +744,7 @@ def two_adic.butterfly_layer_loop0_loop0_loop0
     (data, r)
 
 /-- [ark_transforms::two_adic::butterfly_layer]: loop body 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 255:8-268:9 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 261:8-274:9 -/
 @[rust_loop_body]
 def two_adic.butterfly_layer_loop0_loop0.body
   {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
@@ -688,7 +768,7 @@ def two_adic.butterfly_layer_loop0_loop0.body
   else ok (done data)
 
 /-- [ark_transforms::two_adic::butterfly_layer]: loop 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 255:8-268:9 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 261:8-274:9 -/
 @[rust_loop]
 def two_adic.butterfly_layer_loop0_loop0
   {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
@@ -702,7 +782,7 @@ def two_adic.butterfly_layer_loop0_loop0
     (data, j)
 
 /-- [ark_transforms::two_adic::butterfly_layer]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 252:4-270:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 258:4-276:5 -/
 @[rust_loop_body]
 def two_adic.butterfly_layer_loop0.body
   {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
@@ -722,7 +802,7 @@ def two_adic.butterfly_layer_loop0.body
   else ok (done data)
 
 /-- [ark_transforms::two_adic::butterfly_layer]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 252:4-270:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 258:4-276:5 -/
 @[rust_loop]
 def two_adic.butterfly_layer_loop0
   {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
@@ -736,7 +816,7 @@ def two_adic.butterfly_layer_loop0
     (data, block)
 
 /-- [ark_transforms::two_adic::butterfly_layer]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 243:0-271:1 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 249:0-277:1 -/
 def two_adic.butterfly_layer
   {E : Type} (RingElementInst : RingElement E) (half : Std.Usize)
   (stride : Std.Usize) (rows : Std.Usize) (data : Slice E) (table : Slice E) :
@@ -746,42 +826,43 @@ def two_adic.butterfly_layer
   two_adic.butterfly_layer_loop0 RingElementInst half stride rows data table
     span 0#usize
 
-/-- [ark_transforms::two_adic::next_reversed]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 231:4-235:5 -/
-@[rust_loop_body]
-def two_adic.next_reversed_loop.body
-  (j : Std.Usize) (bit : Std.Usize) :
-  RustM (ControlFlow (Std.Usize × Std.Usize) (Std.Usize × Std.Usize))
-  := do
-  let i ← lift (j &&& bit)
-  if i != 0#usize
-  then let j1 ← j - bit
-       let bit1 ← bit >>> 1#i32
-       ok (cont (j1, bit1))
-  else ok (done (j, bit))
-
-/-- [ark_transforms::two_adic::next_reversed]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 231:4-235:5 -/
-@[rust_loop]
-def two_adic.next_reversed_loop
-  (j : Std.Usize) (bit : Std.Usize) : RustM (Std.Usize × Std.Usize) := do
-  loop
-    (fun (j1, bit1) => two_adic.next_reversed_loop.body j1 bit1)
-    (j, bit)
-
-/-- [ark_transforms::two_adic::next_reversed]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 229:0-238:1 -/
-def two_adic.next_reversed
-  (j : Std.Usize) (size : Std.Usize) : RustM Std.Usize := do
-  let bit ← size >>> 1#i32
-  let (j1, bit1) ← two_adic.next_reversed_loop j bit
-  j1 + bit1
+/-- [ark_transforms::two_adic::reverse_bits_u64]:
+    Source: 'crates/transforms/src/two_adic.rs', lines 237:0-244:1 -/
+def two_adic.reverse_bits_u64 (x : Std.U64) : RustM Std.U64 := do
+  let i ← x >>> 1#i32
+  let i1 ← lift (i &&& 6148914691236517205#u64)
+  let i2 ← lift (x &&& 6148914691236517205#u64)
+  let i3 ← i2 <<< 1#i32
+  let x1 ← lift (i1 ||| i3)
+  let i4 ← x1 >>> 2#i32
+  let i5 ← lift (i4 &&& 3689348814741910323#u64)
+  let i6 ← lift (x1 &&& 3689348814741910323#u64)
+  let i7 ← i6 <<< 2#i32
+  let x2 ← lift (i5 ||| i7)
+  let i8 ← x2 >>> 4#i32
+  let i9 ← lift (i8 &&& 1085102592571150095#u64)
+  let i10 ← lift (x2 &&& 1085102592571150095#u64)
+  let i11 ← i10 <<< 4#i32
+  let x3 ← lift (i9 ||| i11)
+  let i12 ← x3 >>> 8#i32
+  let i13 ← lift (i12 &&& 71777214294589695#u64)
+  let i14 ← lift (x3 &&& 71777214294589695#u64)
+  let i15 ← i14 <<< 8#i32
+  let x4 ← lift (i13 ||| i15)
+  let i16 ← x4 >>> 16#i32
+  let i17 ← lift (i16 &&& 281470681808895#u64)
+  let i18 ← lift (x4 &&& 281470681808895#u64)
+  let i19 ← i18 <<< 16#i32
+  let x5 ← lift (i17 ||| i19)
+  let i20 ← x5 >>> 32#i32
+  let i21 ← x5 <<< 32#i32
+  ok (i20 ||| i21)
 
 /-- [ark_transforms::two_adic::bit_reverse]: loop body 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 213:12-219:13 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 220:12-226:13 -/
 @[rust_loop_body]
 def two_adic.bit_reverse_loop0_loop0.body
-  {E : Type} (rows : Std.Usize) (j : Std.Usize) (i : Std.Usize)
+  {E : Type} (rows : Std.Usize) (i : Std.Usize) (j : Std.Usize)
   (data : Slice E) (r : Std.Usize) :
   RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
@@ -802,65 +883,69 @@ def two_adic.bit_reverse_loop0_loop0.body
   else ok (done data)
 
 /-- [ark_transforms::two_adic::bit_reverse]: loop 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 213:12-219:13 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 220:12-226:13 -/
 @[rust_loop]
 def two_adic.bit_reverse_loop0_loop0
-  {E : Type} (rows : Std.Usize) (data : Slice E) (j : Std.Usize)
-  (i : Std.Usize) (r : Std.Usize) :
+  {E : Type} (rows : Std.Usize) (data : Slice E) (i : Std.Usize)
+  (j : Std.Usize) (r : Std.Usize) :
   RustM (Slice E)
   := do
   loop
-    (fun (data1, r1) => two_adic.bit_reverse_loop0_loop0.body rows j i data1
+    (fun (data1, r1) => two_adic.bit_reverse_loop0_loop0.body rows i j data1
       r1)
     (data, r)
 
 /-- [ark_transforms::two_adic::bit_reverse]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 210:4-223:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 215:4-229:5 -/
 @[rust_loop_body]
 def two_adic.bit_reverse_loop0.body
-  {E : Type} (size : Std.Usize) (rows : Std.Usize) (data : Slice E)
-  (j : Std.Usize) (i : Std.Usize) :
-  RustM (ControlFlow ((Slice E) × Std.Usize × Std.Usize) (Slice E))
+  {E : Type} (size : Std.Usize) (rows : Std.Usize) (unused : Std.U32)
+  (data : Slice E) (i : Std.Usize) :
+  RustM (ControlFlow ((Slice E) × Std.Usize) (Slice E))
   := do
   if i < size
   then
+    let i1 ← lift (UScalar.cast .U64 i)
+    let i2 ← two_adic.reverse_bits_u64 i1
+    let i3 ← i2 >>> unused
+    let j ← lift (UScalar.cast .Usize i3)
     if i < j
     then
-      let data1 ← two_adic.bit_reverse_loop0_loop0 rows data j i 0#usize
-      let j1 ← two_adic.next_reversed j size
-      let i1 ← i + 1#usize
-      ok (cont (data1, j1, i1))
-    else
-      let j1 ← two_adic.next_reversed j size
-      let i1 ← i + 1#usize
-      ok (cont (data, j1, i1))
+      let data1 ← two_adic.bit_reverse_loop0_loop0 rows data i j 0#usize
+      let i4 ← i + 1#usize
+      ok (cont (data1, i4))
+    else let i4 ← i + 1#usize
+         ok (cont (data, i4))
   else ok (done data)
 
 /-- [ark_transforms::two_adic::bit_reverse]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 210:4-223:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 215:4-229:5 -/
 @[rust_loop]
 def two_adic.bit_reverse_loop0
   {E : Type} (size : Std.Usize) (rows : Std.Usize) (data : Slice E)
-  (j : Std.Usize) (i : Std.Usize) :
+  (unused : Std.U32) (i : Std.Usize) :
   RustM (Slice E)
   := do
   loop
-    (fun (data1, j1, i1) => two_adic.bit_reverse_loop0.body size rows data1 j1
+    (fun (data1, i1) => two_adic.bit_reverse_loop0.body size rows unused data1
       i1)
-    (data, j, i)
+    (data, i)
 
 /-- [ark_transforms::two_adic::bit_reverse]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 206:0-224:1 -/
-@[reducible]
+    Source: 'crates/transforms/src/two_adic.rs', lines 209:0-230:1 -/
 def two_adic.bit_reverse
-  {E : Type} (coremarkerCopyInst : core.marker.Copy E) (size : Std.Usize)
-  (rows : Std.Usize) (data : Slice E) :
+  {E : Type} (coremarkerCopyInst : core.marker.Copy E) (log_size : Std.U32)
+  (size : Std.Usize) (rows : Std.Usize) (data : Slice E) :
   RustM (Slice E)
   := do
-  two_adic.bit_reverse_loop0 size rows data 0#usize 0#usize
+  if log_size = 0#u32
+  then ok data
+  else
+    let unused ← 64#u32 - log_size
+    two_adic.bit_reverse_loop0 size rows data unused 0#usize
 
 /-- [ark_transforms::two_adic::{ark_transforms::two_adic::TwoAdic<E>}::transform]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 137:8-144:9 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 137:8-147:9 -/
 @[rust_loop_body]
 def two_adic.TwoAdic.transform_loop.body
   {E : Type} (FieldElementInst : FieldElement E) (rows : Std.Usize)
@@ -870,25 +955,28 @@ def two_adic.TwoAdic.transform_loop.body
   if half < size
   then
     let data1 ←
-      if rows = 1#usize
+      if rows != 1#usize
       then
-        do
-        let i ← 2#usize * half
-        let i1 ← size / i
-        two_adic.butterfly_layer_one FieldElementInst.RingElementInst half i1
-          data table
-      else
         do
         let i ← 2#usize * half
         let i1 ← size / i
         two_adic.butterfly_layer FieldElementInst.RingElementInst half i1 rows
           data table
+      else
+        if half = 1#usize
+        then two_adic.butterfly_first FieldElementInst.RingElementInst data
+        else
+          do
+          let i ← 2#usize * half
+          let i1 ← size / i
+          two_adic.butterfly_layer_one FieldElementInst.RingElementInst half i1
+            data table
     let half1 ← half * 2#usize
     ok (cont (data1, half1))
   else ok (done data)
 
 /-- [ark_transforms::two_adic::{ark_transforms::two_adic::TwoAdic<E>}::transform]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 137:8-144:9 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 137:8-147:9 -/
 @[rust_loop]
 def two_adic.TwoAdic.transform_loop
   {E : Type} (FieldElementInst : FieldElement E) (rows : Std.Usize)
@@ -901,7 +989,7 @@ def two_adic.TwoAdic.transform_loop
     (data, half)
 
 /-- [ark_transforms::two_adic::{ark_transforms::two_adic::TwoAdic<E>}::transform]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 133:4-145:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 133:4-148:5 -/
 def two_adic.TwoAdic.transform
   {E : Type} (FieldElementInst : FieldElement E) (self : two_adic.TwoAdic E)
   (rows : Std.Usize) (data : Slice E) (table : Slice E) :
@@ -910,12 +998,12 @@ def two_adic.TwoAdic.transform
   let size ← two_adic.TwoAdic.points FieldElementInst self
   let data1 ←
     two_adic.bit_reverse FieldElementInst.RingElementInst.coremarkerCopyInst
-      size rows data
+      self.log_size size rows data
   two_adic.TwoAdic.transform_loop FieldElementInst rows data1 table size
     1#usize
 
 /-- [ark_transforms::two_adic::scale_entries]: loop body 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 362:8-365:9 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 407:8-410:9 -/
 @[rust_loop_body]
 def two_adic.scale_entries_loop0_loop0.body
   {E : Type} (RingElementInst : RingElement E) (rows : Std.Usize)
@@ -933,7 +1021,7 @@ def two_adic.scale_entries_loop0_loop0.body
   else ok (done data)
 
 /-- [ark_transforms::two_adic::scale_entries]: loop 1:
-    Source: 'crates/transforms/src/two_adic.rs', lines 362:8-365:9 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 407:8-410:9 -/
 @[rust_loop]
 def two_adic.scale_entries_loop0_loop0
   {E : Type} (RingElementInst : RingElement E) (rows : Std.Usize)
@@ -946,7 +1034,7 @@ def two_adic.scale_entries_loop0_loop0
     (data, r)
 
 /-- [ark_transforms::two_adic::scale_entries]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 359:4-368:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 404:4-413:5 -/
 @[rust_loop_body]
 def two_adic.scale_entries_loop0.body
   {E : Type} (RingElementInst : RingElement E) (rows : Std.Usize)
@@ -966,7 +1054,7 @@ def two_adic.scale_entries_loop0.body
   else ok (done data)
 
 /-- [ark_transforms::two_adic::scale_entries]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 359:4-368:5 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 404:4-413:5 -/
 @[rust_loop]
 def two_adic.scale_entries_loop0
   {E : Type} (RingElementInst : RingElement E) (rows : Std.Usize)
@@ -979,7 +1067,7 @@ def two_adic.scale_entries_loop0
     (data, j, start)
 
 /-- [ark_transforms::two_adic::scale_entries]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 356:0-369:1 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 401:0-414:1 -/
 @[reducible]
 def two_adic.scale_entries
   {E : Type} (RingElementInst : RingElement E) (rows : Std.Usize)
@@ -989,7 +1077,7 @@ def two_adic.scale_entries
   two_adic.scale_entries_loop0 RingElementInst rows data table 0#usize 0#usize
 
 /-- [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}::inverse_rows]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 195:12-198:13
+    Source: 'crates/transforms/src/two_adic.rs', lines 198:12-201:13
     Visibility: public -/
 @[rust_loop_body]
 def two_adic.TwoAdic.Insts.Ark_transformsDomain.inverse_rows_loop.body
@@ -1008,7 +1096,7 @@ def two_adic.TwoAdic.Insts.Ark_transformsDomain.inverse_rows_loop.body
   else ok (done data)
 
 /-- [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}::inverse_rows]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 195:12-198:13
+    Source: 'crates/transforms/src/two_adic.rs', lines 198:12-201:13
     Visibility: public -/
 @[rust_loop]
 def two_adic.TwoAdic.Insts.Ark_transformsDomain.inverse_rows_loop
@@ -1023,7 +1111,7 @@ def two_adic.TwoAdic.Insts.Ark_transformsDomain.inverse_rows_loop
     (data, i)
 
 /-- [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}::inverse_rows]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 187:4-201:5
+    Source: 'crates/transforms/src/two_adic.rs', lines 190:4-204:5
     Visibility: public -/
 def two_adic.TwoAdic.Insts.Ark_transformsDomain.inverse_rows
   {E : Type} (FieldElementInst : FieldElement E) (self : two_adic.TwoAdic E)
@@ -1062,7 +1150,7 @@ def two_adic.TwoAdic.Insts.Ark_transformsDomain.inverse_rows
     ok (r1, data)
 
 /-- [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}::forward_rows]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 177:4-185:5
+    Source: 'crates/transforms/src/two_adic.rs', lines 180:4-188:5
     Visibility: public -/
 def two_adic.TwoAdic.Insts.Ark_transformsDomain.forward_rows
   {E : Type} (FieldElementInst : FieldElement E) (self : two_adic.TwoAdic E)
@@ -1097,7 +1185,7 @@ def two_adic.TwoAdic.Insts.Ark_transformsDomain.forward_rows
     ok (r1, data)
 
 /-- [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}::basis_row]: loop body 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 169:8-173:9
+    Source: 'crates/transforms/src/two_adic.rs', lines 172:8-176:9
     Visibility: public -/
 @[rust_loop_body]
 def two_adic.TwoAdic.Insts.Ark_transformsDomain.basis_row_loop.body
@@ -1115,7 +1203,7 @@ def two_adic.TwoAdic.Insts.Ark_transformsDomain.basis_row_loop.body
   else ok (done out)
 
 /-- [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}::basis_row]: loop 0:
-    Source: 'crates/transforms/src/two_adic.rs', lines 169:8-173:9
+    Source: 'crates/transforms/src/two_adic.rs', lines 172:8-176:9
     Visibility: public -/
 @[rust_loop]
 def two_adic.TwoAdic.Insts.Ark_transformsDomain.basis_row_loop
@@ -1130,7 +1218,7 @@ def two_adic.TwoAdic.Insts.Ark_transformsDomain.basis_row_loop
     (out, power, j)
 
 /-- [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}::basis_row]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 159:4-175:5
+    Source: 'crates/transforms/src/two_adic.rs', lines 162:4-178:5
     Visibility: public -/
 def two_adic.TwoAdic.Insts.Ark_transformsDomain.basis_row
   {E : Type} (FieldElementInst : FieldElement E) (self : two_adic.TwoAdic E)
@@ -1153,7 +1241,7 @@ def two_adic.TwoAdic.Insts.Ark_transformsDomain.basis_row
       ok (core.result.Result.Ok (), out1)
 
 /-- [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}::point]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 155:4-157:5
+    Source: 'crates/transforms/src/two_adic.rs', lines 158:4-160:5
     Visibility: public -/
 def two_adic.TwoAdic.Insts.Ark_transformsDomain.point
   {E : Type} (FieldElementInst : FieldElement E) (self : two_adic.TwoAdic E)
@@ -1163,7 +1251,7 @@ def two_adic.TwoAdic.Insts.Ark_transformsDomain.point
   two_adic.TwoAdic.point_at FieldElementInst self index
 
 /-- [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}::log_size]:
-    Source: 'crates/transforms/src/two_adic.rs', lines 151:4-153:5
+    Source: 'crates/transforms/src/two_adic.rs', lines 154:4-156:5
     Visibility: public -/
 def two_adic.TwoAdic.Insts.Ark_transformsDomain.log_size
   {E : Type} (FieldElementInst : FieldElement E) (self : two_adic.TwoAdic E) :
@@ -1172,7 +1260,7 @@ def two_adic.TwoAdic.Insts.Ark_transformsDomain.log_size
   ok self.log_size
 
 /-- Trait implementation: [ark_transforms::two_adic::{impl ark_transforms::Domain<E> for ark_transforms::two_adic::TwoAdic<E>}]
-    Source: 'crates/transforms/src/two_adic.rs', lines 148:0-202:1 -/
+    Source: 'crates/transforms/src/two_adic.rs', lines 151:0-205:1 -/
 @[reducible]
 impl_def two_adic.TwoAdic.Insts.Ark_transformsDomain {E : Type}
   (FieldElementInst : FieldElement E) : Domain (two_adic.TwoAdic E) E := {
