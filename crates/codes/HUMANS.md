@@ -2,53 +2,37 @@
 
 *Updated by Andrew Z, Dec 17 2026*
 
-Encoding is a large part of a hash-based prover's time, so it is the code everyone optimizes. It is also where a wrong evaluation point or a wrong basis quietly gives a different code than the one the security analysis is about.
+Error-correcting codes are foundational tools for achieving succinctness in IOPs. Their information-theoretic guarantees make them particularly valuable to the PAI-PQC cryptographer.
 
-This crate separates what a code *is* from how fast it is encoded. Five small traits describe a code to the protocol that uses it. One implementation, Reed–Solomon, is provided over the evaluation domains of `ark-transforms`: cosets of roots of unity, and affine subspaces of binary fields.
-
-The field is yours. Neither crate ships one.
+This crate defines five small traits that describe what a code is and how a protocol uses it. We also ship one implementation, Reed–Solomon, which can leverage fast paths provided by `ark-transforms`.
 
 ## Formalization
 
-As with [`ark-mc`](../merkle-commitment/HUMANS.md#formalization), the code is written to be extractible to Lean with the [hax](https://github.com/cryspen/hax) ecosystem, and the same caveat applies: the proofs concern Lean code *resulting from extraction*. We do not establish that the extracted code is semantically equivalent to the Rust or to the machine code.
+This code is extractible to Lean using the [hax](https://github.com/cryspen/hax) ecosystem. Proofs here concern Lean code *resulting from extraction*. We do not establish that the extracted Lean code is semantically equivalent to the Rust or to the machine code.
 
-**We stop short of declaring this crate formally verified.**
+**Therefore, we stop short of declaring this crate formally verified.**
 
-The proofs cover one code end to end: `ReedSolomon` over an affine subspace of a binary field, encoded with the additive transform of Lin, Chung and Han. For the other domain, a coset of roots of unity, they cover the domain and its transform, but not yet the `ReedSolomon` type built on it.
+For Reed–Solomon with the additive FFT (the `Subspace` domain), over any field of characteristic 2:
 
-For the binary subspace, the specification is [`LinearCodes.NovelBasis.encode`](https://github.com/z-tech/z-lean/blob/main/LinearCodes/NovelBasis.lean) in z-lean: read the message as the coefficients of a polynomial in the novel basis, and evaluate it at every point of the affine subspace.
+- `encode` returns the codeword defined by the specification: [`LinearCodes.NovelBasis.encode`](https://github.com/z-tech/z-lean/blob/main/LinearCodes/NovelBasis.lean)
 
-What is proved, about the extracted `ark_codes::ReedSolomon` and `ark_transforms::Subspace`:
+- `decode` inverts `encode`: given a codeword it returns the message that encodes to it, and given any other word of the right length it returns `None`. It does not correct errors.
 
-| Claim | Meaning |
-|---|---|
-| The domain is right | `Subspace::affine` rejects a basis exactly when it is linearly dependent. Otherwise the subspace it returns has the right tables, and its points are the points of the affine subspace. [Proof](https://github.com/arkworks-rs/pq/blob/0525ce9/crates/transforms/proofs/subspace/lean/Subspace/Verification/Independence.lean) |
-| Encoding is the specification | `encode`, and `encode_rows_in_place` for any number of messages at once, return the codeword of the specification, entry by entry, and `generator_row` gives the row that produces each entry from the message. [Proof](https://github.com/arkworks-rs/pq/blob/0525ce9/crates/codes/proofs/reed-solomon/lean/ReedSolomon/Verification/Encode.lean) |
-| Decoding is right | `decode` returns a message exactly when the word is a codeword, and that message is the only one encoding to it. The inverse transform undoes the forward one. [Proof](https://github.com/arkworks-rs/pq/blob/0525ce9/crates/codes/proofs/reed-solomon/lean/ReedSolomon/Verification/Decode.lean) |
-| The distance is right | The code is z-lean's Reed–Solomon code, and `min_distance` returns its minimum distance, `n - k + 1`. |
-| Errors are the documented ones | Every documented error is returned exactly in its documented case, with the buffer unchanged. |
-| Nothing panics | Every statement says the call returns: no overflow, no index out of range. |
+- `min_distance` returns `n - k + 1`, and that is proved to be the code's true minimum distance: two different codewords differ in at least that many of their `n` entries.
 
-The proofs also cover the code shapes the [Zook](https://github.com/z-tech/zo0k) prover uses, as corollaries: four levels and one auxiliary code, with their numbers of messages, and the part of the level-0 codeword it keeps. [Proof](https://github.com/arkworks-rs/pq/blob/0525ce9/crates/transforms/proofs/subspace/lean/Subspace/Verification/ZookParams.lean)
+For the NTT (the `TwoAdic` domain), over any field with a root of unity of order `2^n`. These are statements about the transform, not yet about `encode`, `decode` and `min_distance` of the Reed–Solomon type built on it:
 
-For roots of unity, the specification is polynomial evaluation: read the data as the coefficients of a polynomial and evaluate it at `shift · ω^i`. What is proved, about the extracted `ark_transforms::TwoAdic`, over any field:
+- The forward transform, given a message padded with zeros, returns the codeword defined by the specification: z-lean's Reed–Solomon encoding on a coset of the roots of unity.
 
-| Claim | Meaning |
-|---|---|
-| The domain is right | `TwoAdic::coset` and `new` accept exactly a root of unity of order `2^n`, a nonzero shift, and a field in which `2^n` is not zero. Each other input gets its documented error. [Proof](https://github.com/arkworks-rs/pq/blob/96b0309/crates/transforms/proofs/two-adic/lean/TwoAdic/Verification/Construct.lean) |
-| The transform evaluates | `forward_rows`, for any number of rows, evaluates each row's polynomial at the points. That is z-lean's Reed–Solomon encoding on the coset, a code of minimum distance `2^n - k + 1`. [Proof](https://github.com/arkworks-rs/pq/blob/96b0309/crates/transforms/proofs/two-adic/lean/TwoAdic/Verification/Rows.lean) |
-| The inverse interpolates | `inverse_rows` returns the coefficients, and each transform undoes the other. |
-| Errors and panics | As above: the documented errors, the buffer unchanged, and every call returns. |
+- The inverse transform inverts it: given a codeword it returns the message, and running either transform after the other gives back the input.
 
-All of these proofs have no `sorry` and depend only on Lean's three standard axioms. They assume that your field type's operations (`add`, `sub`, `mul`, `inverse`, `==`, `!=`, `ZERO` and `ONE`) are those of a field, of characteristic 2 for the binary subspace. The Zook corollaries also assume that the basis is `1, x, x², …` for an `x` of degree at least 21 over GF(2), as in GF(2^128).
+- That code's minimum distance is proved to be `n - k + 1`.
 
-What is not proved:
+Some specific things not proved:
 
-- **That any concrete field type meets that assumption.** A GF(2^128) type would be the next step; z-lean's dependencies already contain a Lean model of that field.
-- `ReedSolomon` over roots of unity. The transform under it is proved; `encode`, `decode` and `min_distance` of the wrapper are not yet restated for that domain.
-- That the rewritten root-of-unity transform is as fast as before. Its loops were rewritten so they could be extracted, and it has not been timed.
+- **That your field type is a field.** The proofs assume its operations are those of a field.
+
+- Reed–Solomon with the NTT. The NTT itself is proved, as above; `encode`, `decode` and `min_distance` on top of it are not yet.
+
 - The AVX-512 path. It is tested to equal the portable code, not proved.
 
-So the claim: over any field of characteristic 2, portable Reed–Solomon encoding and decoding on a binary subspace, including the exact shapes Zook uses, compute the code the specification defines. Over any field, the root-of-unity transform evaluates and interpolates polynomials on its coset. Both hold provided your field type implements the field's operations.
-
-The exact statements and hypotheses are in [the ark-codes NOTES](proofs/reed-solomon/NOTES.md) and the ark-transforms NOTES for [the binary subspace](../transforms/proofs/subspace/NOTES.md) and for [roots of unity](../transforms/proofs/two-adic/NOTES.md).
