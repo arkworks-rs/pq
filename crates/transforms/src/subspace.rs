@@ -3,7 +3,9 @@
 
 use alloc::vec::Vec;
 
-use crate::{check_shape, Domain, Error, FieldElement};
+use ark_interop::FieldElement;
+
+use crate::{check_shape, Domain, Error};
 
 /// The points `offset + ∑ a_s · β_s` for bits `a_s`, in a field of
 /// characteristic 2. The point with index `a` takes its bits from `a`, the

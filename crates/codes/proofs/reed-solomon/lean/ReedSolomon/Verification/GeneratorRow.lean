@@ -26,7 +26,7 @@ variable {E : Type} [Field E]
 `k ≤ 2 ^ m` over a well formed `Subspace` of dimension `m`, a position below
 `2 ^ m` and an `out` of `k` entries, `generator_row(position, out)` returns
 `Ok`, and entry `j` of `out` is basis polynomial `j` at point `position`. -/
-theorem generator_row_spec [CharP E 2] (finst : ark_transforms.FieldElement E)
+theorem generator_row_spec [CharP E 2] (finst : ark_interop.FieldElement E)
     (hf : LawfulField finst)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self.domain β offset m)
@@ -60,7 +60,7 @@ theorem generator_row_spec [CharP E 2] (finst : ark_transforms.FieldElement E)
 /-- **The `LinearCode` law.** With `out` the row `generator_row(position,
 out)` writes, symbol `position` of the codeword of any message `c` of `k`
 symbols is `∑_j c_j · out[j]`. -/
-theorem encode_agrees_with_generator_row [CharP E 2] (finst : ark_transforms.FieldElement E)
+theorem encode_agrees_with_generator_row [CharP E 2] (finst : ark_interop.FieldElement E)
     (hf : LawfulField finst)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self.domain β offset m)
@@ -81,7 +81,7 @@ theorem encode_agrees_with_generator_row [CharP E 2] (finst : ark_transforms.Fie
 
 /-- `generator_row_spec` for a domain that `Subspace::affine(basis, offset)`
 returned. -/
-theorem generator_row_spec_of_affine [CharP E 2] (finst : ark_transforms.FieldElement E)
+theorem generator_row_spec_of_affine [CharP E 2] (finst : ark_interop.FieldElement E)
     (hf : LawfulField finst) (basis : Slice E) (offset : E)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (h : AffinePost basis offset (core.result.Result.Ok self.domain))
@@ -103,7 +103,7 @@ theorem generator_row_spec_of_affine [CharP E 2] (finst : ark_transforms.FieldEl
 /-- `encode_agrees_with_generator_row` for a domain that
 `Subspace::affine(basis, offset)` returned. -/
 theorem encode_agrees_with_generator_row_of_affine [CharP E 2]
-    (finst : ark_transforms.FieldElement E) (hf : LawfulField finst) (basis : Slice E)
+    (finst : ark_interop.FieldElement E) (hf : LawfulField finst) (basis : Slice E)
     (offset : E)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (h : AffinePost basis offset (core.result.Result.Ok self.domain))

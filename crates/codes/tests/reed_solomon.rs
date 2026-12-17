@@ -7,7 +7,8 @@ use ark_codes::{
     encoding_agrees_with_generator, Code, Decoder, Distance, Encoder, Error, LinearCode,
     ReedSolomon,
 };
-use ark_transforms::{Domain, FieldElement, RingElement, Subspace, TwoAdic};
+use ark_interop::{FieldElement, RingElement};
+use ark_transforms::{Domain, Subspace, TwoAdic};
 use common::{dot, row, Fp, Rng, B128};
 
 fn check_code<D>(domain: D, mut sample: impl FnMut() -> D::Elt)

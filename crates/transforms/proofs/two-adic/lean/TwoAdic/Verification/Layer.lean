@@ -19,7 +19,7 @@ open ArkTransforms.TwoAdicModel
 variable {E : Type} [Field E]
 
 /-- The innermost loop: `rows` butterflies between `low + k` and `high + k`. -/
-theorem butterfly_block_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem butterfly_block_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (rows : Std.Usize) (data0 : Slice E) (tw : E) (low high : Std.Usize)
     (hlh : low.val + rows.val ≤ high.val) (hfit : high.val + rows.val ≤ data0.val.length) :
     two_adic.butterfly_layer_loop0_loop0_loop0 inst rows data0 tw low high 0#usize ⦃ r =>
@@ -87,7 +87,7 @@ theorem butterfly_block_spec (inst : RingElement E) (hl : RingLawful inst)
   · refine ⟨by scalar_tac, rfl, fun k hk => by simp at hk, fun m _ => rfl⟩
 
 /-- The middle loop: block at `base`, offsets `m < span = half · rows`. -/
-theorem butterfly_mid_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem butterfly_mid_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (half stride rows : Std.Usize) (data0 table : Slice E) (span base : Std.Usize)
     (hspan : span.val = half.val * rows.val) (hfit : base.val + 2 * span.val ≤ data0.val.length)
     (htab : ∀ j < half.val, j * stride.val < table.val.length) :
@@ -164,7 +164,7 @@ theorem butterfly_mid_spec (inst : RingElement E) (hl : RingLawful inst)
 
 /-- **One butterfly layer** is `IsLayer2` with `H = half · rows`, `B = stride`
 and the twiddle `table[(m / rows) · stride]` at offset `m`. -/
-theorem butterfly_layer_spec (inst : RingElement E) (hl : RingLawful inst)
+theorem butterfly_layer_spec (inst : ark_interop.RingElement E) (hl : RingLawful inst)
     (half stride rows : Std.Usize) (data table : Slice E)
     (hstride : 0 < stride.val) (hpos : 0 < half.val * rows.val)
     (hlen : data.val.length = 2 * (half.val * rows.val) * stride.val)

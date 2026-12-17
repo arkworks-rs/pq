@@ -1,0 +1,14 @@
+[tools]
+aeneas = "nightly-2026.09.03-6852e64"
+charon = "nightly-2026.09.02"
+
+[versions]
+lean = "leanprover/lean4:v4.35.0"
+hax-lean-lib = "v0.3.42"
+
+# The two element traits, `RingElement` and `FieldElement`. The Lean projects
+# of `ark-transforms` and `ark-codes` require this one by path: Aeneas
+# declares an item only in the extraction of the crate that defines it.
+[scenario.interop]
+backend = "lean"
+include = ["ark_interop"]

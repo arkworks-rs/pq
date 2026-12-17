@@ -3,10 +3,12 @@
 -- hax never modifies this file; after re-extraction, compare it against the
 -- regenerated template to see what changed.
 --
--- The external types are the ark-transforms items `ReedSolomon` uses:
--- `Domain`, `RingElement` and `Error`. They come from the extraction of
--- ark-transforms (crates/transforms/proofs/subspace), whose names
--- (`ark_transforms.*`) are the ones this extraction refers to.
+-- The external types are the items `ReedSolomon` uses from other crates:
+-- `Domain` and `Error` from ark-transforms, `RingElement` from ark-interop.
+-- They come from the extraction of ark-transforms
+-- (crates/transforms/proofs/subspace), which imports that of ark-interop;
+-- their names (`ark_transforms.*`, `ark_interop.*`) are the ones this
+-- extraction refers to.
 import Aeneas
 import CoreModels
 import Subspace.Extraction.Types

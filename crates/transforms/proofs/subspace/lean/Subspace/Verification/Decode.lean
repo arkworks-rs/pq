@@ -19,7 +19,7 @@ open ArkTransforms.SubspaceModel LinearCodes.NovelBasis Polynomial
 
 variable {E : Type} [Field E]
 
-theorem inverse_rows_accepts_iff_codeword [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem inverse_rows_accepts_iff_codeword [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0)
     (k : ℕ) (hk : k ≤ 2 ^ m)

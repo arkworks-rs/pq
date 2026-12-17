@@ -17,7 +17,7 @@ namespace ark_transforms.refine
 open ArkTransforms.SubspaceModel LinearCodes.NovelBasis Polynomial
 
 /-- The trait methods the transform calls are the operations of a field. -/
-structure Lawful {E : Type} [Field E] (inst : FieldElement E) : Prop where
+structure Lawful {E : Type} [Field E] (inst : ark_interop.FieldElement E) : Prop where
   add : ∀ a b : E, inst.RingElementInst.add a b = ok (a + b)
   mul : ∀ a b : E, inst.RingElementInst.mul a b = ok (a * b)
 
@@ -53,7 +53,7 @@ theorem vec_index_spec (v : alloc.vec.Vec E) (i : Std.Usize) (h : i.val < v.val.
 def term (v : alloc.vec.Vec E) (layer dim index t : ℕ) : E :=
   if index.testBit t then v.val.getD (layer * dim + t) 0 else 0
 
-theorem normalized_at_loop_spec (inst : FieldElement E) (hl : Lawful inst)
+theorem normalized_at_loop_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (v : alloc.vec.Vec E) (layer index dim : Std.Usize) (value : E) (s : Std.Usize)
     (hsd : s.val ≤ dim.val) (hlen : layer.val * dim.val + dim.val ≤ v.val.length)
     (hbits : dim.val ≤ System.Platform.numBits) :
@@ -126,7 +126,7 @@ theorem fn_set (d : Slice E) (i : Std.Usize) (x : E) (n : ℕ) (hi : i.val < d.v
   · simp [h, Ne.symm h]
 
 /-- One block of one layer. -/
-theorem forward_block_spec (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_block_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (data0 : Slice E) (half : Std.Usize) (tw : E) (base : Std.Usize)
     (hfit : base.val + 2 * half.val ≤ data0.val.length) :
     subspace.Subspace.forward_layer_loop0_loop0 inst data0 half tw base 0#usize ⦃ r =>
@@ -220,7 +220,7 @@ structure WF (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ
   off : ∀ L < m, self.normalized_offset.val.getD L 0 = (What β L).eval offset
 
 /-- `normalized_at` returns the normalized vanishing polynomial at the point. -/
-theorem normalized_at_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem normalized_at_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (layer index : Std.Usize) (hlayer : layer.val < m) :
     subspace.Subspace.normalized_at inst self layer index ⦃ r =>
@@ -249,7 +249,7 @@ theorem block_fit (H q b : ℕ) (h : q < b) : 2 * H * q + 2 * H ≤ 2 * H * b :=
   linarith
 
 /-- One layer, with the twiddles given by any `t`. -/
-theorem forward_layer_loop_spec (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_layer_loop_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (layer : Std.Usize) (data0 : Slice E)
     (half blocks : Std.Usize) (t : ℕ → E)
     (hshift : blocks.val * 2 ^ (layer.val + 1) ≤ Std.Usize.size)
@@ -326,7 +326,7 @@ theorem forward_layer_loop_spec (inst : FieldElement E) (hl : Lawful inst)
 
 /-- One layer of the transform is one layer of the model, with the twiddle of
 block `q` equal to `What β layer` at the first point of the block. -/
-theorem forward_layer_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_layer_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (layer rows : Std.Usize) (data : Slice E) (hlayer : layer.val < m)
     (hlen : data.val.length = 2 ^ m * rows.val) :
@@ -429,7 +429,7 @@ theorem reach_step (β : ℕ → E) (offset : E) (m : ℕ) (c : ℕ → E) (L : 
     · rw [Function.update_of_ne (by omega : L' ≠ L)]
       exact hD L' h h2
 
-theorem forward_rows_loop_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_rows_loop_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (data : Slice E) (layer : Std.Usize) (hlayer : layer.val = m)
     (hlen : data.val.length = 2 ^ m) :
@@ -489,7 +489,7 @@ theorem check_shape_one (size len : Std.Usize) (h : size = len) :
     uoverflowing_mul_one, core.option.Option.Insts.CoreCmpPartialEqOption.eq,
     core.Usize.Insts.CoreCmpPartialEqUsize, WP.spec_ok]
 
-theorem points_spec (inst : FieldElement E) (self : subspace.Subspace E) (β : ℕ → E)
+theorem points_spec (inst : ark_interop.FieldElement E) (self : subspace.Subspace E) (β : ℕ → E)
     (offset : E) (m : ℕ) (wf : WF self β offset m) :
     subspace.Subspace.points inst self ⦃ r => r.val = 2 ^ m ⦄ := by
   have hbits : m < System.Platform.numBits := by
@@ -510,7 +510,7 @@ theorem points_spec (inst : FieldElement E) (self : subspace.Subspace E) (β : �
 formed `Subspace` over a linearly independent basis, the transform of `data`
 returns `Ok`, and entry `i` of the result is the value at the point `i` of
 the polynomial whose novel-basis coefficients are `data`. -/
-theorem forward_rows_encode [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_rows_encode [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0)
     (data : Slice E) (hlen : data.val.length = 2 ^ m) :
@@ -539,7 +539,7 @@ theorem forward_rows_encode [CharP E 2] (inst : FieldElement E) (hl : Lawful ins
 
 /-- The same with the message zero-extended to the domain, as `ark-codes`
 does before the transform: the result is the encoding of the message. -/
-theorem forward_rows_encode_message [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_rows_encode_message [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0)
     (data : Slice E) (hlen : data.val.length = 2 ^ m)

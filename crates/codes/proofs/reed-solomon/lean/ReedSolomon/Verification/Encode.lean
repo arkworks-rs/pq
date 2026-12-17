@@ -21,7 +21,7 @@ open ark_transforms.refine ArkTransforms.SubspaceModel LinearCodes.NovelBasis Po
 variable {E : Type} [Field E]
 
 /-- The `Domain` impl of `Subspace`, for a `FieldElement` impl. -/
-abbrev Dom (finst : ark_transforms.FieldElement E) :
+abbrev Dom (finst : ark_interop.FieldElement E) :
     ark_transforms.Domain (ark_transforms.subspace.Subspace E) E :=
   ark_transforms.subspace.Subspace.Insts.Ark_transformsDomain finst
 
@@ -41,7 +41,7 @@ theorem deref_mut_spec (v : alloc.vec.Vec E) :
   exact ⟨hs, fun s' => hb s'⟩
 
 /-- `log_size()` of a well formed `Subspace` of dimension `m` is `m`. -/
-theorem log_size_spec (finst : ark_transforms.FieldElement E)
+theorem log_size_spec (finst : ark_interop.FieldElement E)
     (self : ark_transforms.subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ)
     (wf : WF self β offset m) :
     ark_transforms.subspace.Subspace.Insts.Ark_transformsDomain.log_size finst self ⦃ r =>
@@ -159,7 +159,7 @@ encoding.** For a code whose domain is a well formed `Subspace` of dimension
 `m` over a linearly independent basis, and whose dimension `k` is at most
 `2 ^ m`, `encode(message)` on a message of `k` symbols returns `Ok(w)` with
 `w` of length `2 ^ m`, and `w[i]` is `encode β m k (2 ^ m) pt message i`. -/
-theorem encode_spec [CharP E 2] (finst : ark_transforms.FieldElement E) (hf : LawfulField finst)
+theorem encode_spec [CharP E 2] (finst : ark_interop.FieldElement E) (hf : LawfulField finst)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self.domain β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0)
@@ -224,7 +224,7 @@ theorem encode_length_error {D : Type} (dinst : ark_transforms.Domain D E)
 /-- `ReedSolomon::new(domain, k)` over a well formed `Subspace` of dimension
 `m` returns the code exactly when `0 < k ≤ 2 ^ m`, and `Err(Dimension)`
 otherwise. -/
-theorem new_spec (finst : ark_transforms.FieldElement E)
+theorem new_spec (finst : ark_interop.FieldElement E)
     (domain : ark_transforms.subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ)
     (wf : WF domain β offset m) (k : Std.Usize) :
     ark_codes.reed_solomon.ReedSolomon.new (Dom finst) domain k ⦃ r =>
@@ -263,7 +263,7 @@ theorem new_spec (finst : ark_transforms.FieldElement E)
 
 /-- `encode_spec` for a code that `new` returned: the bound `k ≤ 2 ^ m` is
 discharged by `new_spec`. -/
-theorem encode_spec_of_new [CharP E 2] (finst : ark_transforms.FieldElement E)
+theorem encode_spec_of_new [CharP E 2] (finst : ark_interop.FieldElement E)
     (hf : LawfulField finst) (domain : ark_transforms.subspace.Subspace E)
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF domain β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0) (k : Std.Usize)
@@ -303,7 +303,7 @@ of row `r` at `j * rows + r`) and has `2 ^ m * rows` entries; on entry the
 first `k * rows` are the messages, the rest anything. It returns `Ok(())`,
 and entry `i` of row `r` of the result is `encode β m k (2 ^ m) pt c_r i`,
 where `c_r j` is entry `j` of row `r` on entry. -/
-theorem encode_rows_in_place_spec [CharP E 2] (finst : ark_transforms.FieldElement E)
+theorem encode_rows_in_place_spec [CharP E 2] (finst : ark_interop.FieldElement E)
     (hf : LawfulField finst)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self.domain β offset m)
@@ -378,7 +378,7 @@ theorem encode_rows_in_place_zero_rows {D : Type} (dinst : ark_transforms.Domain
 
 /-- `encode_rows_in_place` on a buffer whose length is not `2 ^ m * rows`
 returns `Err(Length)` and leaves the buffer alone. -/
-theorem encode_rows_in_place_length_error (finst : ark_transforms.FieldElement E)
+theorem encode_rows_in_place_length_error (finst : ark_interop.FieldElement E)
     (self : ark_codes.reed_solomon.ReedSolomon (ark_transforms.subspace.Subspace E))
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self.domain β offset m)
     (rows : Std.Usize) (hrows : 0 < rows.val)
@@ -432,7 +432,7 @@ theorem encode_rows_in_place_length_error (finst : ark_transforms.FieldElement E
     exact (WP.spec_ok _).mpr rfl
 
 /-- `encode_rows_in_place_spec` for a code that `new` returned. -/
-theorem encode_rows_in_place_spec_of_new [CharP E 2] (finst : ark_transforms.FieldElement E)
+theorem encode_rows_in_place_spec_of_new [CharP E 2] (finst : ark_interop.FieldElement E)
     (hf : LawfulField finst) (domain : ark_transforms.subspace.Subspace E)
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF domain β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0) (k : Std.Usize)

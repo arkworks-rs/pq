@@ -61,6 +61,16 @@
    "configFile": "lakefile.lean"
   },
   {
+   "type": "path",
+   "scope": "",
+   "name": "Interop",
+   "manifestFile": "lake-manifest.json",
+   "inherited": true,
+   "dir": "../../../../transforms/proofs/subspace/lean/../../../../interop/proofs/interop/lean",
+   "copy": false,
+   "configFile": "lakefile.toml"
+  },
+  {
    "url": "https://github.com/leanprover-community/plausible",
    "type": "git",
    "subDir": null,

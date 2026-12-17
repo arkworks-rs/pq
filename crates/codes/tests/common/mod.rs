@@ -2,7 +2,7 @@
 //! Neither is constant time; neither is for use outside tests.
 #![allow(dead_code)]
 
-use ark_transforms::{FieldElement, RingElement};
+use ark_interop::{FieldElement, RingElement};
 
 /// The integers modulo `15 · 2^27 + 1`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

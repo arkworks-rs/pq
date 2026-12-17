@@ -11,34 +11,7 @@ use ark_hardware::ark_transforms::gf2_128::{FourLayers, Gf2_128, Multiplier};
 
 pub use ark_hardware::ark_transforms::gf2_128::Element;
 
-use crate::{check_shape, Domain, Error, FieldElement, RingElement, Subspace};
-
-impl RingElement for Element {
-    const ZERO: Self = Element(0);
-    const ONE: Self = Element(1);
-
-    #[inline]
-    fn add(self, rhs: Self) -> Self {
-        Element::add(self, rhs)
-    }
-
-    #[inline]
-    fn sub(self, rhs: Self) -> Self {
-        Element::add(self, rhs)
-    }
-
-    #[inline]
-    fn mul(self, rhs: Self) -> Self {
-        Element::mul(self, rhs)
-    }
-}
-
-impl FieldElement for Element {
-    #[inline]
-    fn inverse(self) -> Option<Self> {
-        Element::inverse(self)
-    }
-}
+use crate::{check_shape, Domain, Error, Subspace};
 
 /// An affine subspace of GF(2^128) whose transforms use the CPU's carry-less
 /// multiplication where there is one.

@@ -10,14 +10,17 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+ark-interop = { version = "0.1.0", path = "../interop", optional = true }
 ark-transforms = { version = "0.1.0", path = "../transforms", optional = true }
 
 [features]
 default = []
-# The Reed-Solomon code, and with it the dependency on ark-transforms. Off by
-# default: without it the crate is the traits alone and has no dependency.
-reed-solomon = ["dep:ark-transforms"]
+# The Reed-Solomon code, and with it the dependencies on ark-transforms and
+# ark-interop. Off by default: without it the crate is the traits alone and has
+# no dependency.
+reed-solomon = ["dep:ark-interop", "dep:ark-transforms"]
 
 [dev-dependencies]
 ark-codes = { path = ".", features = ["reed-solomon"] }
+ark-interop = { version = "0.1.0", path = "../interop" }
 ark-transforms = { version = "0.1.0", path = "../transforms" }

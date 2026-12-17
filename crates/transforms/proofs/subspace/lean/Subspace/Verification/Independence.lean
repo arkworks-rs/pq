@@ -215,7 +215,7 @@ variable {E : Type} [Field E]
 /-- (3) `affine_spec` with `W_L(β_L) ≠ 0` replaced by linear independence
 over GF(2): below `usize::BITS` vectors, `affine` returns `Err(Basis)` with a
 GF(2)-dependent basis and `Ok(s)`, `s` well formed, with an independent one. -/
-theorem affine_spec_independent [CharP E 2] (inst : FieldElement E) (hf : LawfulField inst)
+theorem affine_spec_independent [CharP E 2] (inst : ark_interop.FieldElement E) (hf : LawfulField inst)
     (basis : Slice E) (offset : E) :
     subspace.Subspace.affine inst basis offset ⦃ r =>
       (System.Platform.numBits ≤ basis.val.length ∧
