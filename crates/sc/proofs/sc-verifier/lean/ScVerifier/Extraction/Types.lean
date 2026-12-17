@@ -22,6 +22,12 @@ set_option maxRecDepth 2048
 
 namespace ark_sc
 
+/-- [ark_sc::composition::Product]
+    Source: 'crates/sc/src/composition.rs', lines 12:0-14:1
+    Visibility: public -/
+structure composition.Product where
+  arity : Std.Usize
+
 /-- [ark_sc::Error]
     Source: 'crates/sc/src/lib.rs', lines 286:0-304:1
     Visibility: public -/
@@ -34,6 +40,15 @@ inductive Error where
 | Sample : Error
 | Shape : Error
 | Source : Error
+
+/-- Trait declaration: [ark_sc::Composition]
+    Source: 'crates/sc/src/lib.rs', lines 200:0-211:1
+    Visibility: public -/
+structure Composition (Self : Type) (F : Type) where
+  arity : Self → RustM Std.Usize
+  degree : Self → RustM Std.Usize
+  accumulate : Self → Slice F → Slice F → F → Slice F → RustM (Slice
+    F)
 
 /-- Trait declaration: [ark_sc::Transcript]
     Source: 'crates/sc/src/lib.rs', lines 33:0-39:1
@@ -89,6 +104,14 @@ inductive Point (F : Type) where
 | Finite : F → Point F
 | Infinity : Point F
 
+/-- [ark_sc::Order]
+    Source: 'crates/sc/src/lib.rs', lines 53:0-58:1
+    Visibility: public -/
+@[discriminant isize]
+inductive Order where
+| LowFirst : Order
+| HighFirst : Order
+
 /-- [ark_sc::round::Round]
     Source: 'crates/sc/src/round.rs', lines 31:0-47:1
     Visibility: public -/
@@ -102,5 +125,20 @@ structure round.Round (F : Type) where
   «omit» : core.option.Option Std.Usize
   inv_w_omit : F
   eq : core.option.Option F
+
+/-- [ark_sc::vsbw::Vsbw]
+    Source: 'crates/sc/src/vsbw.rs', lines 118:0-129:1
+    Visibility: public -/
+structure vsbw.Vsbw (F : Type) (G : Type) where
+  tables : alloc.vec.Vec (alloc.vec.Vec F)
+  num_vars : Std.U32
+  bound : Std.U32
+  order : Order
+  comp : G
+  rule : round.Round F
+  pending : Bool
+  lo : alloc.vec.Vec F
+  hi : alloc.vec.Vec F
+  acc : alloc.vec.Vec F
 
 end ark_sc

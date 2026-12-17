@@ -30,9 +30,14 @@ pub(crate) fn pair(order: Order, k: usize, half: usize) -> (usize, usize) {
 
 /// How many pairs can hold a nonzero entry, given the longest table.
 pub(crate) fn live_pairs(order: Order, longest: usize, half: usize) -> usize {
-    match order {
-        Order::LowFirst => longest.div_ceil(2).min(half),
-        Order::HighFirst => longest.min(half),
+    let live = match order {
+        Order::LowFirst => longest.div_ceil(2),
+        Order::HighFirst => longest,
+    };
+    if live < half {
+        live
+    } else {
+        half
     }
 }
 
@@ -76,7 +81,9 @@ pub(crate) fn round_coefficients<F: FieldElement, G: Composition<F>>(
     let mut longest = 0;
     let mut t = 0;
     while t < tables.len() {
-        longest = longest.max(tables[t].len());
+        if tables[t].len() > longest {
+            longest = tables[t].len();
+        }
         t += 1;
     }
     let live = live_pairs(order, longest, half);
@@ -140,7 +147,10 @@ impl<F: FieldElement, G: Composition<F>> Vsbw<F, G> {
         if tables.len() != comp.arity() || rule.degree() != comp.degree() || !rule.is_boolean() {
             return Err(Error::Shape);
         }
-        let size = 1usize.checked_shl(num_vars).ok_or(Error::Shape)?;
+        if num_vars >= usize::BITS {
+            return Err(Error::Shape);
+        }
+        let size = 1usize << num_vars;
         let mut i = 0;
         while i < tables.len() {
             if tables[i].len() > size {

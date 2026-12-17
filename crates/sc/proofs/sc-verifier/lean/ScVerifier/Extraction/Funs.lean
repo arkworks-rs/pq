@@ -26,6 +26,215 @@ noncomputable section
 
 namespace ark_sc
 
+/-- [ark_sc::composition::MAX]
+    Source: 'crates/sc/src/composition.rs', lines 8:0-8:22 -/
+@[global_simps, irreducible] def composition.MAX : Std.Usize := 32#usize
+
+/-- [ark_sc::composition::{impl core::clone::Clone for ark_sc::composition::Product}::clone]:
+    Source: 'crates/sc/src/composition.rs', lines 11:9-11:14
+    Visibility: public -/
+def composition.Product.Insts.CoreCloneClone.clone
+  (self : composition.Product) : RustM composition.Product := do
+  ok self
+
+/-- Trait implementation: [ark_sc::composition::{impl core::clone::Clone for ark_sc::composition::Product}]
+    Source: 'crates/sc/src/composition.rs', lines 11:9-11:14 -/
+@[reducible]
+impl_def composition.Product.Insts.CoreCloneClone : core.clone.Clone
+  composition.Product := {
+  clone := composition.Product.Insts.CoreCloneClone.clone
+  clone_from := core.clone.Clone.clone_from.default
+    composition.Product.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [ark_sc::composition::{impl core::marker::Copy for ark_sc::composition::Product}]
+    Source: 'crates/sc/src/composition.rs', lines 11:16-11:20 -/
+@[reducible]
+def composition.Product.Insts.CoreMarkerCopy : core.marker.Copy
+  composition.Product := {
+  cloneCloneInst := composition.Product.Insts.CoreCloneClone
+}
+
+/-- [ark_sc::composition::{ark_sc::composition::Product}::new]:
+    Source: 'crates/sc/src/composition.rs', lines 22:4-27:5
+    Visibility: public -/
+def composition.Product.new
+  (arity : Std.Usize) :
+  RustM (core.result.Result composition.Product Error)
+  := do
+  if arity = 0#usize
+  then ok (core.result.Result.Err Error.Shape)
+  else
+    if arity > composition.MAX
+    then ok (core.result.Result.Err Error.Shape)
+    else ok (core.result.Result.Ok { arity })
+
+/-- [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}::accumulate]: loop body 1:
+    Source: 'crates/sc/src/composition.rs', lines 50:12-53:13
+    Visibility: public -/
+@[rust_loop_body]
+def composition.Product.Insts.Ark_scComposition.accumulate_loop0_loop0.body
+  {F : Type} (ark_interopRingElementInst : ark_interop.RingElement F) 
+  (a : F) (b : F) (p : Array F 33#usize) (j : Std.Usize) :
+  RustM (ControlFlow ((Array F 33#usize) × Std.Usize) (Array F 33#usize))
+  := do
+  if j > 0#usize
+  then
+    let t ← Array.index_usize p j
+    let t1 ← ark_interopRingElementInst.mul t a
+    let i ← j - 1#usize
+    let t2 ← Array.index_usize p i
+    let t3 ← ark_interopRingElementInst.mul t2 b
+    let t4 ← ark_interopRingElementInst.add t1 t3
+    let a1 ← Array.update p j t4
+    ok (cont (a1, i))
+  else ok (done p)
+
+/-- [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}::accumulate]: loop 1:
+    Source: 'crates/sc/src/composition.rs', lines 50:12-53:13
+    Visibility: public -/
+@[rust_loop]
+def composition.Product.Insts.Ark_scComposition.accumulate_loop0_loop0
+  {F : Type} (ark_interopRingElementInst : ark_interop.RingElement F)
+  (p : Array F 33#usize) (a : F) (b : F) (j : Std.Usize) :
+  RustM (Array F 33#usize)
+  := do
+  loop
+    (fun (p1, j1) =>
+      composition.Product.Insts.Ark_scComposition.accumulate_loop0_loop0.body
+      ark_interopRingElementInst a b p1 j1)
+    (p, j)
+
+/-- [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}::accumulate]: loop body 0:
+    Source: 'crates/sc/src/composition.rs', lines 45:8-57:9
+    Visibility: public -/
+@[rust_loop_body]
+def composition.Product.Insts.Ark_scComposition.accumulate_loop0.body
+  {F : Type} (ark_interopRingElementInst : ark_interop.RingElement F) 
+  (t : F) (self : composition.Product) (lo : Slice F) (hi : Slice F)
+  (p : Array F 33#usize) (len : Std.Usize) (i : Std.Usize) :
+  RustM (ControlFlow ((Array F 33#usize) × Std.Usize × Std.Usize) ((Array F
+    33#usize) × Std.Usize))
+  := do
+  if i < self.arity
+  then
+    let a ← Slice.index_usize lo i
+    let t1 ← Slice.index_usize hi i
+    let b ← ark_interopRingElementInst.sub t1 a
+    let a1 ← Array.update p len t
+    let p1 ←
+      composition.Product.Insts.Ark_scComposition.accumulate_loop0_loop0
+        ark_interopRingElementInst a1 a b len
+    let t2 ← Array.index_usize p1 0#usize
+    let t3 ← ark_interopRingElementInst.mul t2 a
+    let a2 ← Array.update p1 0#usize t3
+    let len1 ← len + 1#usize
+    let i1 ← i + 1#usize
+    ok (cont (a2, len1, i1))
+  else ok (done (p, len))
+
+/-- [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}::accumulate]: loop 0:
+    Source: 'crates/sc/src/composition.rs', lines 45:8-57:9
+    Visibility: public -/
+@[rust_loop]
+def composition.Product.Insts.Ark_scComposition.accumulate_loop0
+  {F : Type} (ark_interopRingElementInst : ark_interop.RingElement F) 
+  (t : F) (self : composition.Product) (lo : Slice F) (hi : Slice F)
+  (p : Array F 33#usize) (len : Std.Usize) (i : Std.Usize) :
+  RustM ((Array F 33#usize) × Std.Usize)
+  := do
+  loop
+    (fun (p1, len1, i1) =>
+      composition.Product.Insts.Ark_scComposition.accumulate_loop0.body
+      ark_interopRingElementInst t self lo hi p1 len1 i1)
+    (p, len, i)
+
+/-- [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}::accumulate]: loop body 2:
+    Source: 'crates/sc/src/composition.rs', lines 59:8-62:9
+    Visibility: public -/
+@[rust_loop_body]
+def composition.Product.Insts.Ark_scComposition.accumulate_loop1.body
+  {F : Type} (ark_interopRingElementInst : ark_interop.RingElement F)
+  (p : Array F 33#usize) (len : Std.Usize) (acc : Slice F) (j : Std.Usize) :
+  RustM (ControlFlow ((Slice F) × Std.Usize) (Slice F))
+  := do
+  if j < len
+  then
+    let t ← Slice.index_usize acc j
+    let t1 ← Array.index_usize p j
+    let t2 ← ark_interopRingElementInst.add t t1
+    let s ← Slice.update acc j t2
+    let j1 ← j + 1#usize
+    ok (cont (s, j1))
+  else ok (done acc)
+
+/-- [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}::accumulate]: loop 2:
+    Source: 'crates/sc/src/composition.rs', lines 59:8-62:9
+    Visibility: public -/
+@[rust_loop]
+def composition.Product.Insts.Ark_scComposition.accumulate_loop1
+  {F : Type} (ark_interopRingElementInst : ark_interop.RingElement F)
+  (acc : Slice F) (p : Array F 33#usize) (len : Std.Usize) (j : Std.Usize) :
+  RustM (Slice F)
+  := do
+  loop
+    (fun (acc1, j1) =>
+      composition.Product.Insts.Ark_scComposition.accumulate_loop1.body
+      ark_interopRingElementInst p len acc1 j1)
+    (acc, j)
+
+/-- [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}::accumulate]:
+    Source: 'crates/sc/src/composition.rs', lines 39:4-63:5
+    Visibility: public -/
+def composition.Product.Insts.Ark_scComposition.accumulate
+  {F : Type} (ark_interopRingElementInst : ark_interop.RingElement F)
+  (self : composition.Product) (lo : Slice F) (hi : Slice F) (scale : F)
+  (acc : Slice F) :
+  RustM (Slice F)
+  := do
+  let t ← ark_interopRingElementInst.ZERO
+  let p := Array.repeat 33#usize t
+  let a ← Array.update p 0#usize scale
+  let (p1, len) ←
+    composition.Product.Insts.Ark_scComposition.accumulate_loop0
+      ark_interopRingElementInst t self lo hi a 1#usize 0#usize
+  composition.Product.Insts.Ark_scComposition.accumulate_loop1
+    ark_interopRingElementInst acc p1 len 0#usize
+
+/-- [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}::degree]:
+    Source: 'crates/sc/src/composition.rs', lines 35:4-37:5
+    Visibility: public -/
+def composition.Product.Insts.Ark_scComposition.degree
+  {F : Type} (ark_interopRingElementInst : ark_interop.RingElement F)
+  (self : composition.Product) :
+  RustM Std.Usize
+  := do
+  ok self.arity
+
+/-- [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}::arity]:
+    Source: 'crates/sc/src/composition.rs', lines 31:4-33:5
+    Visibility: public -/
+def composition.Product.Insts.Ark_scComposition.arity
+  {F : Type} (ark_interopRingElementInst : ark_interop.RingElement F)
+  (self : composition.Product) :
+  RustM Std.Usize
+  := do
+  ok self.arity
+
+/-- Trait implementation: [ark_sc::composition::{impl ark_sc::Composition<F> for ark_sc::composition::Product}]
+    Source: 'crates/sc/src/composition.rs', lines 30:0-64:1 -/
+@[reducible]
+def composition.Product.Insts.Ark_scComposition {F : Type}
+  (ark_interopRingElementInst : ark_interop.RingElement F) : Composition
+  composition.Product F := {
+  arity := composition.Product.Insts.Ark_scComposition.arity
+    ark_interopRingElementInst
+  degree := composition.Product.Insts.Ark_scComposition.degree
+    ark_interopRingElementInst
+  accumulate := composition.Product.Insts.Ark_scComposition.accumulate
+    ark_interopRingElementInst
+}
+
 /-- [ark_sc::core_fns::dot]: loop body 0:
     Source: 'crates/sc/src/core_fns.rs', lines 12:4-15:5 -/
 @[rust_loop_body]
@@ -1972,6 +2181,591 @@ def round.Round.Insts.Ark_scStepRule {F : Type} (ark_interopFieldElementInst1 :
     ark_interopFieldElementInst1
   next_rows := round.Round.Insts.Ark_scStepRule.next_rows
     ark_interopFieldElementInst1
+}
+
+/-- [ark_sc::vsbw::at]:
+    Source: 'crates/sc/src/vsbw.rs', lines 14:0-20:1 -/
+def vsbw.at
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (t : Slice F) (i : Std.Usize) :
+  RustM F
+  := do
+  let i1 ← core.slice.Slice.len t
+  if i < i1
+  then Slice.index_usize t i
+  else ark_interopFieldElementInst.RingElementInst.ZERO
+
+/-- [ark_sc::vsbw::pair]:
+    Source: 'crates/sc/src/vsbw.rs', lines 24:0-29:1 -/
+def vsbw.pair
+  (order : Order) (k : Std.Usize) (half : Std.Usize) :
+  RustM (Std.Usize × Std.Usize)
+  := do
+  match order with
+  | Order.LowFirst => let i ← 2#usize * k
+                      let i1 ← i + 1#usize
+                      ok (i, i1)
+  | Order.HighFirst => let i ← k + half
+                       ok (k, i)
+
+/-- [ark_sc::vsbw::live_pairs]:
+    Source: 'crates/sc/src/vsbw.rs', lines 32:0-42:1 -/
+def vsbw.live_pairs
+  (order : Order) (longest : Std.Usize) (half : Std.Usize) :
+  RustM Std.Usize
+  := do
+  let live ←
+    match order with
+    | Order.LowFirst => core.num.Usize.div_ceil longest 2#usize
+    | Order.HighFirst => ok longest
+  if live < half
+  then ok live
+  else ok half
+
+/-- [ark_sc::vsbw::fold]: loop body 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 50:4-56:5 -/
+@[rust_loop_body]
+def vsbw.fold_loop.body
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (order : Order) (half : Std.Usize) (r : F) (new_len : Std.Usize)
+  (t : alloc.vec.Vec F) (k : Std.Usize) :
+  RustM (ControlFlow ((alloc.vec.Vec F) × Std.Usize) (alloc.vec.Vec F))
+  := do
+  if k < new_len
+  then
+    let (i, j) ← vsbw.pair order k half
+    let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref t
+    let lo ← vsbw.at ark_interopFieldElementInst s i
+    let hi ← vsbw.at ark_interopFieldElementInst s j
+    let t1 ← ark_interopFieldElementInst.RingElementInst.sub hi lo
+    let t2 ← ark_interopFieldElementInst.RingElementInst.mul r t1
+    let t3 ← ark_interopFieldElementInst.RingElementInst.add lo t2
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.Insts.CoreOpsIndexIndexMut.index_mut
+        (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT F) t k
+    let k1 ← k + 1#usize
+    let t4 := index_mut_back t3
+    ok (cont (t4, k1))
+  else ok (done t)
+
+/-- [ark_sc::vsbw::fold]: loop 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 50:4-56:5 -/
+@[rust_loop]
+def vsbw.fold_loop
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (t : alloc.vec.Vec F) (order : Order) (half : Std.Usize) (r : F)
+  (new_len : Std.Usize) (k : Std.Usize) :
+  RustM (alloc.vec.Vec F)
+  := do
+  loop
+    (fun (t1, k1) => vsbw.fold_loop.body ark_interopFieldElementInst order half
+      r new_len t1 k1)
+    (t, k)
+
+/-- [ark_sc::vsbw::fold]:
+    Source: 'crates/sc/src/vsbw.rs', lines 46:0-58:1 -/
+def vsbw.fold
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (t : alloc.vec.Vec F) (order : Order) (half : Std.Usize) (r : F) :
+  RustM (alloc.vec.Vec F)
+  := do
+  let len ← alloc.vec.Vec.len t
+  let new_len ← vsbw.live_pairs order len half
+  let t1 ←
+    vsbw.fold_loop ark_interopFieldElementInst t order half r new_len 0#usize
+  alloc.vec.Vec.truncate t1 new_len
+
+/-- [ark_sc::vsbw::fold_all]: loop body 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 63:4-66:5 -/
+@[rust_loop_body]
+def vsbw.fold_all_loop.body
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (order : Order) (half : Std.Usize) (r : F) (tables : Slice (alloc.vec.Vec F))
+  (t : Std.Usize) :
+  RustM (ControlFlow ((Slice (alloc.vec.Vec F)) × Std.Usize) (Slice
+    (alloc.vec.Vec F)))
+  := do
+  let i ← core.slice.Slice.len tables
+  if t < i
+  then
+    let (v, index_mut_back) ← Slice.index_mut_usize tables t
+    let v1 ← vsbw.fold ark_interopFieldElementInst v order half r
+    let t1 ← t + 1#usize
+    let s := index_mut_back v1
+    ok (cont (s, t1))
+  else ok (done tables)
+
+/-- [ark_sc::vsbw::fold_all]: loop 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 63:4-66:5 -/
+@[rust_loop]
+def vsbw.fold_all_loop
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (tables : Slice (alloc.vec.Vec F)) (order : Order) (half : Std.Usize) 
+  (r : F) (t : Std.Usize) :
+  RustM (Slice (alloc.vec.Vec F))
+  := do
+  loop
+    (fun (tables1, t1) => vsbw.fold_all_loop.body ark_interopFieldElementInst
+      order half r tables1 t1)
+    (tables, t)
+
+/-- [ark_sc::vsbw::fold_all]:
+    Source: 'crates/sc/src/vsbw.rs', lines 61:0-67:1 -/
+@[reducible]
+def vsbw.fold_all
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (tables : Slice (alloc.vec.Vec F)) (order : Order) (half : Std.Usize) 
+  (r : F) :
+  RustM (Slice (alloc.vec.Vec F))
+  := do
+  vsbw.fold_all_loop ark_interopFieldElementInst tables order half r 0#usize
+
+/-- [ark_sc::vsbw::round_coefficients]: loop body 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 83:4-88:5 -/
+@[rust_loop_body]
+def vsbw.round_coefficients_loop0.body
+  {F : Type} (tables : Slice (alloc.vec.Vec F)) (longest : Std.Usize)
+  (t : Std.Usize) :
+  RustM (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
+  := do
+  let i ← core.slice.Slice.len tables
+  if t < i
+  then
+    let v ← Slice.index_usize tables t
+    let i1 ← alloc.vec.Vec.len v
+    let longest1 ← if i1 > longest
+                     then alloc.vec.Vec.len v
+                     else ok longest
+    let t1 ← t + 1#usize
+    ok (cont (longest1, t1))
+  else ok (done longest)
+
+/-- [ark_sc::vsbw::round_coefficients]: loop 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 83:4-88:5 -/
+@[rust_loop]
+def vsbw.round_coefficients_loop0
+  {F : Type} (tables : Slice (alloc.vec.Vec F)) (longest : Std.Usize)
+  (t : Std.Usize) :
+  RustM Std.Usize
+  := do
+  loop
+    (fun (longest1, t1) => vsbw.round_coefficients_loop0.body tables longest1
+      t1)
+    (longest, t)
+
+/-- [ark_sc::vsbw::round_coefficients]: loop body 1:
+    Source: 'crates/sc/src/vsbw.rs', lines 91:4-94:5 -/
+@[rust_loop_body]
+def vsbw.round_coefficients_loop1.body
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (acc : Slice F) (j : Std.Usize) :
+  RustM (ControlFlow ((Slice F) × Std.Usize) (Slice F))
+  := do
+  let i ← core.slice.Slice.len acc
+  if j < i
+  then
+    let t ← ark_interopFieldElementInst.RingElementInst.ZERO
+    let s ← Slice.update acc j t
+    let j1 ← j + 1#usize
+    ok (cont (s, j1))
+  else ok (done acc)
+
+/-- [ark_sc::vsbw::round_coefficients]: loop 1:
+    Source: 'crates/sc/src/vsbw.rs', lines 91:4-94:5 -/
+@[rust_loop]
+def vsbw.round_coefficients_loop1
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (acc : Slice F) (j : Std.Usize) :
+  RustM (Slice F)
+  := do
+  loop
+    (fun (acc1, j1) => vsbw.round_coefficients_loop1.body
+      ark_interopFieldElementInst acc1 j1)
+    (acc, j)
+
+/-- [ark_sc::vsbw::round_coefficients]: loop body 3:
+    Source: 'crates/sc/src/vsbw.rs', lines 99:8-103:9 -/
+@[rust_loop_body]
+def vsbw.round_coefficients_loop2_loop0.body
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (tables : Slice (alloc.vec.Vec F)) (i0 : Std.Usize) (i1 : Std.Usize)
+  (lo : Slice F) (hi : Slice F) (t : Std.Usize) :
+  RustM (ControlFlow ((Slice F) × (Slice F) × Std.Usize) ((Slice F) × (Slice
+    F)))
+  := do
+  let i ← core.slice.Slice.len tables
+  if t < i
+  then
+    let v ← Slice.index_usize tables t
+    let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref v
+    let t1 ← vsbw.at ark_interopFieldElementInst s i0
+    let s1 ← Slice.update lo t t1
+    let s2 ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref v
+    let t2 ← vsbw.at ark_interopFieldElementInst s2 i1
+    let s3 ← Slice.update hi t t2
+    let t3 ← t + 1#usize
+    ok (cont (s1, s3, t3))
+  else ok (done (lo, hi))
+
+/-- [ark_sc::vsbw::round_coefficients]: loop 3:
+    Source: 'crates/sc/src/vsbw.rs', lines 99:8-103:9 -/
+@[rust_loop]
+def vsbw.round_coefficients_loop2_loop0
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (tables : Slice (alloc.vec.Vec F)) (lo : Slice F) (hi : Slice F)
+  (i0 : Std.Usize) (i1 : Std.Usize) (t : Std.Usize) :
+  RustM ((Slice F) × (Slice F))
+  := do
+  loop
+    (fun (lo1, hi1, t1) => vsbw.round_coefficients_loop2_loop0.body
+      ark_interopFieldElementInst tables i0 i1 lo1 hi1 t1)
+    (lo, hi, t)
+
+/-- [ark_sc::vsbw::round_coefficients]: loop body 2:
+    Source: 'crates/sc/src/vsbw.rs', lines 96:4-106:5 -/
+@[rust_loop_body]
+def vsbw.round_coefficients_loop2.body
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F) (tables : Slice (alloc.vec.Vec F))
+  (order : Order) (half : Std.Usize) (comp : G) (live : Std.Usize)
+  (lo : Slice F) (hi : Slice F) (acc : Slice F) (k : Std.Usize) :
+  RustM (ControlFlow ((Slice F) × (Slice F) × (Slice F) × Std.Usize) ((Slice
+    F) × (Slice F) × (Slice F)))
+  := do
+  if k < live
+  then
+    let (i0, i1) ← vsbw.pair order k half
+    let (lo1, hi1) ←
+      vsbw.round_coefficients_loop2_loop0 ark_interopFieldElementInst tables lo
+        hi i0 i1 0#usize
+    let t ← ark_interopFieldElementInst.RingElementInst.ONE
+    let acc1 ← CompositionInst.accumulate comp lo1 hi1 t acc
+    let k1 ← k + 1#usize
+    ok (cont (lo1, hi1, acc1, k1))
+  else ok (done (lo, hi, acc))
+
+/-- [ark_sc::vsbw::round_coefficients]: loop 2:
+    Source: 'crates/sc/src/vsbw.rs', lines 96:4-106:5 -/
+@[rust_loop]
+def vsbw.round_coefficients_loop2
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F) (tables : Slice (alloc.vec.Vec F))
+  (order : Order) (half : Std.Usize) (comp : G) (lo : Slice F) (hi : Slice F)
+  (acc : Slice F) (live : Std.Usize) (k : Std.Usize) :
+  RustM ((Slice F) × (Slice F) × (Slice F))
+  := do
+  loop
+    (fun (lo1, hi1, acc1, k1) => vsbw.round_coefficients_loop2.body
+      ark_interopFieldElementInst CompositionInst tables order half comp live
+      lo1 hi1 acc1 k1)
+    (lo, hi, acc, k)
+
+/-- [ark_sc::vsbw::round_coefficients]:
+    Source: 'crates/sc/src/vsbw.rs', lines 72:0-107:1 -/
+def vsbw.round_coefficients
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F) (tables : Slice (alloc.vec.Vec F))
+  (order : Order) (half : Std.Usize) (comp : G) (lo : Slice F) (hi : Slice F)
+  (acc : Slice F) :
+  RustM ((Slice F) × (Slice F) × (Slice F))
+  := do
+  let longest ← vsbw.round_coefficients_loop0 tables 0#usize 0#usize
+  let live ← vsbw.live_pairs order longest half
+  let acc1 ←
+    vsbw.round_coefficients_loop1 ark_interopFieldElementInst acc 0#usize
+  vsbw.round_coefficients_loop2 ark_interopFieldElementInst CompositionInst
+    tables order half comp lo hi acc1 live 0#usize
+
+/-- [ark_sc::vsbw::{ark_sc::vsbw::Vsbw<F, G>}::new]: loop body 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 155:8-175:5
+    Visibility: public -/
+@[rust_loop_body]
+def vsbw.Vsbw.new_loop.body
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F)
+  (tables : alloc.vec.Vec (alloc.vec.Vec F)) (num_vars : Std.U32)
+  (order : Order) (comp : G) (rule : round.Round F) (size : Std.Usize)
+  (i : Std.Usize) :
+  RustM (ControlFlow Std.Usize (core.result.Result (vsbw.Vsbw F G) Error))
+  := do
+  let i1 ← alloc.vec.Vec.len tables
+  if i < i1
+  then
+    let v ←
+      alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
+        (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT (alloc.vec.Vec F))
+        tables i
+    let i2 ← alloc.vec.Vec.len v
+    if i2 > size
+    then ok (done (core.result.Result.Err Error.Length))
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else
+    let a ← CompositionInst.arity comp
+    let d ← CompositionInst.degree comp
+    let t ← ark_interopFieldElementInst.RingElementInst.ZERO
+    let v ←
+      alloc.vec.from_elem
+        ark_interopFieldElementInst.RingElementInst.coremarkerCopyInst.cloneCloneInst
+        t a
+    let v1 ←
+      alloc.vec.from_elem
+        ark_interopFieldElementInst.RingElementInst.coremarkerCopyInst.cloneCloneInst
+        t a
+    let i2 ← d + 1#usize
+    let v2 ←
+      alloc.vec.from_elem
+        ark_interopFieldElementInst.RingElementInst.coremarkerCopyInst.cloneCloneInst
+        t i2
+    ok (done (core.result.Result.Ok
+      {
+        tables,
+        num_vars,
+        bound := 0#u32,
+        order,
+        comp,
+        rule,
+        pending := false,
+        lo := v,
+        hi := v1,
+        acc := v2
+      }))
+
+/-- [ark_sc::vsbw::{ark_sc::vsbw::Vsbw<F, G>}::new]: loop 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 155:8-175:5
+    Visibility: public -/
+@[rust_loop]
+def vsbw.Vsbw.new_loop
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F)
+  (tables : alloc.vec.Vec (alloc.vec.Vec F)) (num_vars : Std.U32)
+  (order : Order) (comp : G) (rule : round.Round F) (size : Std.Usize)
+  (i : Std.Usize) :
+  RustM (core.result.Result (vsbw.Vsbw F G) Error)
+  := do
+  loop
+    (fun i1 => vsbw.Vsbw.new_loop.body ark_interopFieldElementInst
+      CompositionInst tables num_vars order comp rule size i1)
+    i
+
+/-- [ark_sc::vsbw::{ark_sc::vsbw::Vsbw<F, G>}::new]:
+    Source: 'crates/sc/src/vsbw.rs', lines 140:4-175:5
+    Visibility: public -/
+def vsbw.Vsbw.new
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F)
+  (tables : alloc.vec.Vec (alloc.vec.Vec F)) (num_vars : Std.U32)
+  (order : Order) (comp : G) (rule : round.Round F) :
+  RustM (core.result.Result (vsbw.Vsbw F G) Error)
+  := do
+  let i ← alloc.vec.Vec.len tables
+  let i1 ← CompositionInst.arity comp
+  if i != i1
+  then ok (core.result.Result.Err Error.Shape)
+  else
+    let i2 ← round.Round.degree ark_interopFieldElementInst rule
+    let i3 ← CompositionInst.degree comp
+    if i2 != i3
+    then ok (core.result.Result.Err Error.Shape)
+    else
+      let b ← round.Round.is_boolean ark_interopFieldElementInst rule
+      if b
+      then
+        if num_vars >= core.num.Usize.BITS
+        then ok (core.result.Result.Err Error.Shape)
+        else
+          let size ← 1#usize <<< num_vars
+          vsbw.Vsbw.new_loop ark_interopFieldElementInst CompositionInst tables
+            num_vars order comp rule size 0#usize
+      else ok (core.result.Result.Err Error.Shape)
+
+/-- [ark_sc::vsbw::{ark_sc::vsbw::Vsbw<F, G>}::half]:
+    Source: 'crates/sc/src/vsbw.rs', lines 177:4-179:5 -/
+def vsbw.Vsbw.half
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F) (self : vsbw.Vsbw F G) :
+  RustM Std.Usize
+  := do
+  let i ← self.num_vars - self.bound
+  let i1 ← i - 1#u32
+  1#usize <<< i1
+
+/-- [ark_sc::vsbw::{impl ark_sc::Strategy<F, ark_sc::round::Round<F>, alloc::vec::Vec<F>, F> for ark_sc::vsbw::Vsbw<F, G>}::finish]: loop body 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 232:8-235:9
+    Visibility: public -/
+@[rust_loop_body]
+def vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.finish_loop.body
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (v : alloc.vec.Vec (alloc.vec.Vec F)) (out : alloc.vec.Vec F) (t : Std.Usize)
+  :
+  RustM (ControlFlow ((alloc.vec.Vec F) × Std.Usize) (alloc.vec.Vec F))
+  := do
+  let i ← alloc.vec.Vec.len v
+  if t < i
+  then
+    let v1 ←
+      alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
+        (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT (alloc.vec.Vec F)) v t
+    let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref v1
+    let t1 ← vsbw.at ark_interopFieldElementInst s 0#usize
+    let out1 ← alloc.vec.Vec.push out t1
+    let t2 ← t + 1#usize
+    ok (cont (out1, t2))
+  else ok (done out)
+
+/-- [ark_sc::vsbw::{impl ark_sc::Strategy<F, ark_sc::round::Round<F>, alloc::vec::Vec<F>, F> for ark_sc::vsbw::Vsbw<F, G>}::finish]: loop 0:
+    Source: 'crates/sc/src/vsbw.rs', lines 232:8-235:9
+    Visibility: public -/
+@[rust_loop]
+def vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.finish_loop
+  {F : Type} (ark_interopFieldElementInst : ark_interop.FieldElement F)
+  (v : alloc.vec.Vec (alloc.vec.Vec F)) (out : alloc.vec.Vec F) (t : Std.Usize)
+  :
+  RustM (alloc.vec.Vec F)
+  := do
+  loop
+    (fun (out1, t1) =>
+      vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.finish_loop.body
+      ark_interopFieldElementInst v out1 t1)
+    (out, t)
+
+/-- [ark_sc::vsbw::{impl ark_sc::Strategy<F, ark_sc::round::Round<F>, alloc::vec::Vec<F>, F> for ark_sc::vsbw::Vsbw<F, G>}::finish]:
+    Source: 'crates/sc/src/vsbw.rs', lines 226:4-237:5
+    Visibility: public -/
+def vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.finish
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F) (self : vsbw.Vsbw F G) :
+  RustM (core.result.Result (alloc.vec.Vec F) Error)
+  := do
+  if self.pending
+  then ok (core.result.Result.Err Error.Sequence)
+  else
+    if self.bound != self.num_vars
+    then ok (core.result.Result.Err Error.Sequence)
+    else
+      let i ← alloc.vec.Vec.len self.tables
+      let out ← alloc.vec.Vec.with_capacity F i
+      let out1 ←
+        vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.finish_loop
+          ark_interopFieldElementInst self.tables out 0#usize
+      ok (core.result.Result.Ok out1)
+
+/-- [ark_sc::vsbw::{impl ark_sc::Strategy<F, ark_sc::round::Round<F>, alloc::vec::Vec<F>, F> for ark_sc::vsbw::Vsbw<F, G>}::bind]:
+    Source: 'crates/sc/src/vsbw.rs', lines 215:4-224:5
+    Visibility: public -/
+def vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.bind
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F) (self : vsbw.Vsbw F G) (challenge : F)
+  :
+  RustM ((core.result.Result Unit Error) × (vsbw.Vsbw F G))
+  := do
+  if self.pending
+  then
+    let half ←
+      vsbw.Vsbw.half ark_interopFieldElementInst CompositionInst self
+    let (s, deref_mut_back) ←
+      alloc.vec.Vec.Insts.CoreOpsDerefDerefMutSlice.deref_mut self.tables
+    let s1 ←
+      vsbw.fold_all ark_interopFieldElementInst s self.order half challenge
+    let i ← self.bound + 1#u32
+    let v := deref_mut_back s1
+    ok (core.result.Result.Ok (),
+      { self with tables := v, bound := i, pending := false })
+  else ok (core.result.Result.Err Error.Sequence, self)
+
+/-- [ark_sc::vsbw::{impl ark_sc::Strategy<F, ark_sc::round::Round<F>, alloc::vec::Vec<F>, F> for ark_sc::vsbw::Vsbw<F, G>}::message]:
+    Source: 'crates/sc/src/vsbw.rs', lines 194:4-213:5
+    Visibility: public -/
+def vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.message
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F) (self : vsbw.Vsbw F G) (out : Slice F)
+  :
+  RustM ((core.result.Result Unit Error) × (vsbw.Vsbw F G) × (Slice F))
+  := do
+  if self.pending
+  then ok (core.result.Result.Err Error.Sequence, self, out)
+  else
+    if self.bound >= self.num_vars
+    then ok (core.result.Result.Err Error.Sequence, self, out)
+    else
+      let i ← core.slice.Slice.len out
+      let i1 ←
+        round.Round.Insts.Ark_scStepRule.message_len
+          ark_interopFieldElementInst self.rule
+      if i != i1
+      then ok (core.result.Result.Err Error.Length, self, out)
+      else
+        let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref self.tables
+        let i2 ←
+          vsbw.Vsbw.half ark_interopFieldElementInst CompositionInst self
+        let (s1, deref_mut_back) ←
+          alloc.vec.Vec.Insts.CoreOpsDerefDerefMutSlice.deref_mut self.lo
+        let (s2, deref_mut_back1) ←
+          alloc.vec.Vec.Insts.CoreOpsDerefDerefMutSlice.deref_mut self.hi
+        let (s3, deref_mut_back2) ←
+          alloc.vec.Vec.Insts.CoreOpsDerefDerefMutSlice.deref_mut self.acc
+        let (s4, s5, s6) ←
+          vsbw.round_coefficients ark_interopFieldElementInst CompositionInst s
+            self.order i2 self.comp s1 s2 s3
+        let v := deref_mut_back2 s6
+        let s7 ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref v
+        let (r, out1) ←
+          round.Round.encode_coefficients ark_interopFieldElementInst 
+            self.rule s7 out
+        let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let v1 := deref_mut_back s4
+          let v2 := deref_mut_back1 s5
+          ok (core.result.Result.Ok (),
+            { self with pending := true, lo := v1, hi := v2, acc := v }, out1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultInfallibleE.from_residual
+              Unit (core.convert.From.Blanket Error) residual
+          let v1 := deref_mut_back s4
+          let v2 := deref_mut_back1 s5
+          ok (r1, { self with lo := v1, hi := v2, acc := v }, out1)
+
+/-- [ark_sc::vsbw::{impl ark_sc::Strategy<F, ark_sc::round::Round<F>, alloc::vec::Vec<F>, F> for ark_sc::vsbw::Vsbw<F, G>}::rule]:
+    Source: 'crates/sc/src/vsbw.rs', lines 190:4-192:5
+    Visibility: public -/
+def vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.rule
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F) (self : vsbw.Vsbw F G) :
+  RustM (round.Round F)
+  := do
+  ok self.rule
+
+/-- [ark_sc::vsbw::{impl ark_sc::Strategy<F, ark_sc::round::Round<F>, alloc::vec::Vec<F>, F> for ark_sc::vsbw::Vsbw<F, G>}::steps]:
+    Source: 'crates/sc/src/vsbw.rs', lines 186:4-188:5
+    Visibility: public -/
+def vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.steps
+  {F : Type} {G : Type} (ark_interopFieldElementInst : ark_interop.FieldElement
+  F) (CompositionInst : Composition G F) (self : vsbw.Vsbw F G) :
+  RustM Std.Usize
+  := do
+  ok (UScalar.cast .Usize self.num_vars)
+
+/-- Trait implementation: [ark_sc::vsbw::{impl ark_sc::Strategy<F, ark_sc::round::Round<F>, alloc::vec::Vec<F>, F> for ark_sc::vsbw::Vsbw<F, G>}]
+    Source: 'crates/sc/src/vsbw.rs', lines 182:0-238:1 -/
+@[reducible]
+def vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF {F : Type} {G : Type}
+  (ark_interopFieldElementInst1 : ark_interop.FieldElement F) (CompositionInst
+  : Composition G F) : Strategy (vsbw.Vsbw F G) F (round.Round F)
+  (alloc.vec.Vec F) F := {
+  ark_interopFieldElementInst := ark_interopFieldElementInst1
+  StepRuleInst := round.Round.Insts.Ark_scStepRule ark_interopFieldElementInst1
+  steps := vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.steps
+    ark_interopFieldElementInst1 CompositionInst
+  rule := vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.rule
+    ark_interopFieldElementInst1 CompositionInst
+  message := vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.message
+    ark_interopFieldElementInst1 CompositionInst
+  bind := vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.bind
+    ark_interopFieldElementInst1 CompositionInst
+  finish := vsbw.Vsbw.Insts.Ark_scStrategyFRoundVecF.finish
+    ark_interopFieldElementInst1 CompositionInst
 }
 
 end ark_sc
