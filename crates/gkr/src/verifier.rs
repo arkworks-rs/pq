@@ -3,7 +3,8 @@
 
 use alloc::vec::Vec;
 
-use ark_sc::{verify_step, verify_step_masked, Affine, Claim, FieldElement, Transcript};
+use ark_interop::FieldElement;
+use ark_sc::{verify_step, verify_step_masked, Affine, Claim, Transcript};
 
 use crate::{eq_at, round_rule, Circuit, Error, Proof};
 

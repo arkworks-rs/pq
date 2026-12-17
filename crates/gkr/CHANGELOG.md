@@ -5,6 +5,8 @@
 ### Added
 
 - The crate, built on `ark-sc`'s public API.
+- The field traits `RingElement` and `FieldElement` come from `ark-interop`,
+  which ark-gkr depends on directly.
 - `Circuit`, `Layer`, `Term`: layers listed output first, each a sparse
   sum of `coef · left · right` terms; widths need not be powers of two.
   `Circuit::grand_product`.

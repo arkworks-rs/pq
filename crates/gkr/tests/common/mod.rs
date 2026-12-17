@@ -1,7 +1,8 @@
 //! Fields, a transcript and helpers shared by the tests.
 #![allow(dead_code, unreachable_pub)]
 
-use ark_sc::{FieldElement, RingElement, Transcript};
+use ark_interop::{FieldElement, RingElement};
+use ark_sc::Transcript;
 use ark_transforms::gf2_128::Element;
 
 /// The integers modulo 2^61 − 1.

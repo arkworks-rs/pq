@@ -2,7 +2,8 @@
 
 use alloc::vec::Vec;
 
-use ark_sc::{mask, FieldElement, Round, StepRule, Strategy, Transcript};
+use ark_interop::FieldElement;
+use ark_sc::{mask, Round, StepRule, Strategy, Transcript};
 
 use crate::verifier::{layer_pads, InputClaims};
 use crate::{eq_table, round_rule, Circuit, Error};
@@ -273,7 +274,7 @@ mod tests {
     fn fold_halves_with_zero_tail() {
         #[derive(Clone, Copy, PartialEq, Eq, Debug)]
         struct F7(u8);
-        impl ark_sc::RingElement for F7 {
+        impl ark_interop::RingElement for F7 {
             const ZERO: Self = F7(0);
             const ONE: Self = F7(1);
             fn add(self, r: Self) -> Self {
@@ -286,11 +287,11 @@ mod tests {
                 F7(self.0 * r.0 % 7)
             }
         }
-        impl ark_sc::FieldElement for F7 {
+        impl ark_interop::FieldElement for F7 {
             fn inverse(self) -> Option<Self> {
                 (1..7)
                     .map(F7)
-                    .find(|x| ark_sc::RingElement::mul(self, *x) == F7(1))
+                    .find(|x| ark_interop::RingElement::mul(self, *x) == F7(1))
             }
         }
         let mut t = alloc::vec![F7(1), F7(2), F7(3)];

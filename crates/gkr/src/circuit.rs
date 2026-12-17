@@ -4,7 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::Error;
-use ark_sc::FieldElement;
+use ark_interop::FieldElement;
 
 /// One term of a layer: output `out` receives `coef · W[left] · W[right]`,
 /// where `W` is the layer's input.

@@ -5,7 +5,7 @@
 mod common;
 
 use ark_gkr::{evaluate, pad_count, prove, verify, verify_masked, Circuit, Error, Layer, Term};
-use ark_sc::FieldElement;
+use ark_interop::FieldElement;
 use ark_transforms::gf2_128::Element;
 use common::{Rng, TestField, Toy, F61};
 

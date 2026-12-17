@@ -26,7 +26,8 @@ pub fn evaluate<F: FieldElement>(values: &[F], point: &[F]) -> F {
     s
 }
 
-use ark_sc::{Error as ScError, FieldElement, Point, Round};
+use ark_interop::FieldElement;
+use ark_sc::{Error as ScError, Point, Round};
 
 /// Why a proof or a circuit was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

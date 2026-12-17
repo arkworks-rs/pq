@@ -36,6 +36,7 @@ dependencies = [
 name = "ark-gkr"
 version = "0.1.0"
 dependencies = [
+ "ark-interop",
  "ark-sc",
  "ark-transforms",
 ]

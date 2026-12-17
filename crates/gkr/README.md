@@ -23,7 +23,8 @@ if your transcript does.
 
 ```rust
 use ark_gkr::{evaluate, prove, verify, Circuit, Error};
-use ark_sc::{FieldElement, RingElement, Transcript};
+use ark_interop::{FieldElement, RingElement};
+use ark_sc::Transcript;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct F97(u32);
