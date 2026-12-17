@@ -356,7 +356,7 @@ impl<F: FieldElement> StepRule<F> for Round<F> {
         }
     }
 
-    fn sample<T: Transcript<F>>(&self, transcript: &mut T) -> Result<F, Error> {
+    fn sample<T: Transcript<F> + ?Sized>(&self, transcript: &mut T) -> Result<F, Error> {
         Ok(transcript.squeeze())
     }
 

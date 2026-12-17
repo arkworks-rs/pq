@@ -87,7 +87,10 @@ pub trait StepRule<F: FieldElement> {
     /// # Errors
     ///
     /// [`Error::Sample`] if the rule's sampler gives up (rejection sampling).
-    fn sample<T: Transcript<F>>(&self, transcript: &mut T) -> Result<Self::Challenge, Error>;
+    fn sample<T: Transcript<F> + ?Sized>(
+        &self,
+        transcript: &mut T,
+    ) -> Result<Self::Challenge, Error>;
 
     /// The consistency row, if the rule has one: the message must satisfy
     /// `∑_j row[j] · m[j] = claim`. Writes `row` (length `message_len()`)

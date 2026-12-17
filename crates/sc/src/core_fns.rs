@@ -33,7 +33,7 @@ pub fn verify_step<F, R, T>(
 where
     F: FieldElement,
     R: StepRule<F>,
-    T: Transcript<F>,
+    T: Transcript<F> + ?Sized,
 {
     if rule.outputs() != 1 {
         return Err(Error::Shape);
@@ -59,7 +59,7 @@ pub fn verify_step_outputs<F, R, T>(
 where
     F: FieldElement,
     R: StepRule<F>,
-    T: Transcript<F>,
+    T: Transcript<F> + ?Sized,
 {
     let len = rule.message_len();
     let outs = rule.outputs();
@@ -108,7 +108,7 @@ pub fn verify_step_masked<F, R, T, C>(
 where
     F: FieldElement,
     R: StepRule<F>,
-    T: Transcript<F>,
+    T: Transcript<F> + ?Sized,
     C: Claim<F>,
 {
     let len = rule.message_len();
@@ -183,7 +183,7 @@ pub fn prove_step<F, S, T>(
 where
     F: FieldElement,
     S: Strategy<F>,
-    T: Transcript<F>,
+    T: Transcript<F> + ?Sized,
 {
     strategy.message(buf)?;
     transcript.absorb(buf);
