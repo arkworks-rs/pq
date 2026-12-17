@@ -144,7 +144,7 @@ independent GF(2^128) type, for dimensions 0 to 10, a random basis and offset,
 and 1 to 17 rows. CI runs it on a CPU with the instructions and fails if the
 kernels were not the code under test (`ARK_REQUIRE_GF2_128_KERNEL`).
 
-Proved in Lean, for `Subspace` only, about the code extracted from
+Proved in Lean, for `Subspace`, about the code extracted from
 `src/subspace.rs` with `cargo hax`: `forward_rows` returns `Ok` and its output
 is the encoding `LinearCodes.NovelBasis.encode` of z-lean (theorems
 `forward_rows_encode` and `forward_rows_encode_message` in
@@ -163,10 +163,33 @@ over GF(2). `Inverse.lean` and `Decode.lean` prove that `inverse_rows` undoes
 `2^m - k + 1`; `ZookParams.lean` the code shapes of the Zook prover. The
 proofs assume your `RingElement` and `FieldElement` impls are the field's
 operations. `BasisRow.lean` proves `basis_row` writes the basis polynomials
-at the point. `TwoAdic` is not proved.
+at the point.
 [`proofs/subspace/NOTES.md`](proofs/subspace/NOTES.md) has the exact
 statements and hypotheses.
 
-`src/subspace.rs` is extracted, and CI compares the extraction with the
-committed one: after changing that file run
-`cargo hax extract -p ark-transforms subspace` and rebuild the proofs.
+Proved in Lean, for `TwoAdic` over any field, about the code extracted from
+`src/two_adic.rs`, in `proofs/two-adic/lean/TwoAdic/Verification/`:
+`coset` and `new` return each documented error in its case and otherwise a
+domain with the right tables, and they accept exactly a primitive `2^k`-th
+root of unity, a nonzero shift and a field where `2^k ≠ 0` (`coset_spec`,
+`new_spec` in `Construct.lean`, `hasOrder_iff` in `Points.lean`);
+`point(i)` is `shift · ω^i` and `basis_row` writes the powers of that point
+(`point_spec`, `basis_row_spec` in `Points.lean`); `forward_rows`, for any
+number of rows, evaluates each row's polynomial at the points, which is the
+Reed–Solomon encoding of z-lean on the coset (`forward_rows_eval`,
+`forward_rows_evalCode` in `Rows.lean`), of minimum distance `2^k - d + 1`
+for messages of length `d` (`evalCode_minDistance` in `Model.lean`);
+`inverse_rows` interpolates, each transform undoes the other, and zero rows
+or a wrong length give the documented error with the buffer unchanged
+(`Rows.lean`). The proofs assume your `RingElement` and `FieldElement` impls
+(`add`, `sub`, `mul`, `inverse`, `==`, `ZERO`, `ONE`) are the field's
+operations.
+[`proofs/two-adic/NOTES.md`](proofs/two-adic/NOTES.md) has the exact
+statements and hypotheses.
+
+`src/subspace.rs` and `src/two_adic.rs` are extracted, and CI compares the
+extraction with the committed one: after changing one of them run
+`cargo hax extract -p ark-transforms subspace` or
+`cargo hax extract -p ark-transforms two-adic` and rebuild the proofs. Both
+files use index `while` loops, not iterator adaptors, because the extraction
+does not translate those.

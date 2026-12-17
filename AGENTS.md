@@ -13,7 +13,8 @@ Two kinds of agent arrive here.
 ## READMEs
 
 Every README in this repository is written for coding agents. The text for
-humans is one file, `crates/merkle-commitment/HUMANS.md`.
+humans is `crates/merkle-commitment/HUMANS.md`, and for `ark-codes`
+`crates/codes/HUMANS.md`.
 
 ### Which README "the README" is
 
@@ -34,7 +35,7 @@ directory your change is in.** For work on `ark-mc` that is
 |---|---|---|---|
 | `README.md` (root) | Index of the repository. | What each crate is, a link to its README, a few headline numbers. | How to call anything. |
 | `crates/merkle-commitment/README.md` | The front door of `ark-mc`. It is also the crate's rustdoc front page (`#![doc = include_str!]` in `lib.rs`) and what crates.io shows. | Whether to depend on it, the dependency line, a compiling example, "you have X, call Y", mistakes to avoid, the bench command, benchmark tables, the scope of the proofs, guarantees and limits. | How to work on the repository. |
-| `crates/merkle-commitment/HUMANS.md` | The maintainer's own text for people. | Motivation and background. | **Never edit it** unless the user asks for that file by name. Link to it freely. |
+| `crates/merkle-commitment/HUMANS.md`, `crates/codes/HUMANS.md` | The maintainer's own text for people. | Motivation and background. | **Never edit it** unless the user asks for that file by name. Link to it freely. |
 | `crates/hashers/README.md`, `crates/hardware/README.md` | The front door of each supporting crate. | What the crate provides, what is tested and proved. | `ark-mc` usage. |
 | `benches/README.md` | How to run and read the comparison benchmarks. | One command per benchmark, its variables, how to report numbers. | Results (those are in the `ark-mc` README). |
 | `crates/merkle-commitment/benches/README.md` | The crate's own criterion benchmarks. | Baseline and comparison commands. | |
@@ -84,6 +85,11 @@ directory your change is in.** For work on `ark-mc` that is
 - `crates/transforms/src/subspace.rs` is extracted the same way
   (`cargo hax extract -p ark-transforms subspace`); its proofs and their
   limits are in `crates/transforms/proofs/subspace/NOTES.md`.
+- `crates/transforms/src/two_adic.rs` likewise
+  (`cargo hax extract -p ark-transforms two-adic`), in its own Lean project:
+  `crates/transforms/proofs/two-adic/NOTES.md`. Extracted files use index
+  `while` loops; an iterator adaptor or a `core` method Aeneas has no model
+  of (`reverse_bits`, for one) breaks the extraction.
 - `crates/codes/src/reed_solomon.rs` is extracted the same way
   (`cargo hax extract -p ark-codes reed-solomon`, feature `reed-solomon`).
   Its Lean project requires the ark-transforms one by path, so a change to

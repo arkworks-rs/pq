@@ -2,7 +2,7 @@
 
 > **This README is written for coding agents, not for people.** It is terse
 > and exact on purpose. The text for humans is
-> [HUMANS.md](https://github.com/arkworks-rs/pq/blob/main/crates/merkle-commitment/HUMANS.md).
+> [HUMANS.md](https://github.com/arkworks-rs/pq/blob/main/crates/codes/HUMANS.md).
 
 Error-correcting codes. The crate has two parts:
 
@@ -158,7 +158,9 @@ number of rows) return the novel-basis encoding of z-lean; `decode` returns
 code's minimum distance; every documented error. The proofs assume your
 `RingElement` and `FieldElement` impls are the field's operations.
 `generator_row` writes the row that, applied to a message, gives that
-position of its codeword. `ReedSolomon<TwoAdic>` is not proved.
+position of its codeword. `ReedSolomon<TwoAdic>` is not proved; the
+`TwoAdic` domain under it is, in `ark-transforms`
+(`crates/transforms/proofs/two-adic/NOTES.md`).
 [`proofs/reed-solomon/NOTES.md`](proofs/reed-solomon/NOTES.md) has the exact
 statements and hypotheses.
 

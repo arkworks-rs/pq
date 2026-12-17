@@ -254,6 +254,7 @@ jobs:
       LEAN_PROJECT: crates/merkle-commitment/proofs/sha256-direct/lean
       PORTABLE_PROJECT: crates/hashers/proofs/sha256-portable/lean
       TRANSFORMS_PROJECT: crates/transforms/proofs/subspace/lean
+      TWO_ADIC_PROJECT: crates/transforms/proofs/two-adic/lean
       CODES_PROJECT: crates/codes/proofs/reed-solomon/lean
     steps:
       - uses: actions/checkout@v4
@@ -286,6 +287,7 @@ jobs:
           cargo hax extract --locked -p ark-hashers sha256-portable
           cargo hax extract --locked -p ark-mc sha256-direct
           cargo hax extract --locked -p ark-transforms subspace
+          cargo hax extract --locked -p ark-transforms two-adic
           cargo hax extract --locked -p ark-codes reed-solomon
       - name: The extraction is the committed one
         run: |
@@ -313,9 +315,11 @@ jobs:
             ${{ env.PORTABLE_PROJECT }}/.lake
             ${{ env.TRANSFORMS_PROJECT }}/.lake
             !${{ env.TRANSFORMS_PROJECT }}/.lake/packages/mathlib
+            ${{ env.TWO_ADIC_PROJECT }}/.lake
+            !${{ env.TWO_ADIC_PROJECT }}/.lake/packages/mathlib
             ${{ env.CODES_PROJECT }}/.lake
             !${{ env.CODES_PROJECT }}/.lake/packages/mathlib
-          key: lake-${{ runner.os }}-${{ hashFiles('crates/merkle-commitment/proofs/sha256-direct/lean/lake-manifest.json', 'crates/merkle-commitment/proofs/sha256-direct/lean/lean-toolchain', 'crates/transforms/proofs/subspace/lean/lake-manifest.json', 'crates/transforms/proofs/subspace/lean/lean-toolchain', 'crates/codes/proofs/reed-solomon/lean/lake-manifest.json') }}
+          key: lake-${{ runner.os }}-${{ hashFiles('crates/merkle-commitment/proofs/sha256-direct/lean/lake-manifest.json', 'crates/merkle-commitment/proofs/sha256-direct/lean/lean-toolchain', 'crates/transforms/proofs/subspace/lean/lake-manifest.json', 'crates/transforms/proofs/subspace/lean/lean-toolchain', 'crates/transforms/proofs/two-adic/lean/lake-manifest.json', 'crates/codes/proofs/reed-solomon/lean/lake-manifest.json') }}
       - name: Fetch Mathlib's build cache
         working-directory: ${{ env.LEAN_PROJECT }}
         run: lake exe cache get
@@ -331,6 +335,14 @@ jobs:
         run: lake exe cache get
       - name: lake build (ark-transforms)
         working-directory: ${{ env.TRANSFORMS_PROJECT }}
+        run: lake build
+      # The radix-2 transform of ark-transforms against polynomial evaluation
+      # on a coset, z-lean's Reed–Solomon encoding.
+      - name: Fetch Mathlib's build cache (ark-transforms, two-adic)
+        working-directory: ${{ env.TWO_ADIC_PROJECT }}
+        run: lake exe cache get
+      - name: lake build (ark-transforms, two-adic)
+        working-directory: ${{ env.TWO_ADIC_PROJECT }}
         run: lake build
       - name: Axioms of the headline theorems (ark-transforms)
         run: crates/transforms/proofs/check-axioms.sh

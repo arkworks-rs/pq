@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Print the axioms of the headline theorems of the subspace proofs and fail
-# unless each depends on exactly Lean's three standard axioms. Run from
-# anywhere after `lake build` in proofs/subspace/lean.
+# Print the axioms of the headline theorems of the subspace and two-adic
+# proofs and fail unless each depends on exactly Lean's three standard
+# axioms. Run from anywhere after `lake build` in proofs/subspace/lean and
+# proofs/two-adic/lean.
 set -euo pipefail
 
-theorems=(
+subspace=(
   ArkTransforms.SubspaceModel.layers_encode
   ark_transforms.refine.forward_rows_encode
   ark_transforms.refine.forward_rows_encode_message
@@ -46,24 +47,58 @@ theorems=(
   ark_transforms.refine.basis_row_spec_of_affine
   ArkTransforms.SubspaceModel.encode_eq_sum_basis
 )
+two_adic=(
+  ArkTransforms.TwoAdicModel.layers_eval
+  ArkTransforms.TwoAdicModel.forward_eval
+  ArkTransforms.TwoAdicModel.forward_eq_reedSolomonEncode
+  ArkTransforms.TwoAdicModel.inverse_eval
+  ArkTransforms.TwoAdicModel.forward_inverse
+  ArkTransforms.TwoAdicModel.coset_check_iff
+  ArkTransforms.TwoAdicModel.point_injective
+  ArkTransforms.TwoAdicModel.evalCode_eq_linearMap
+  ArkTransforms.TwoAdicModel.evalCode_minDistance
+  ark_transforms.refine.coset_spec
+  ark_transforms.refine.new_spec
+  ark_transforms.refine.hasOrder_iff
+  ark_transforms.refine.point_spec
+  ark_transforms.refine.log_size_spec
+  ark_transforms.refine.basis_row_spec
+  ark_transforms.refine.forward_rows_eval
+  ark_transforms.refine.forward_rows_evalCode
+  ark_transforms.refine.inverse_rows_interpolate
+  ark_transforms.refine.inverse_rows_eval
+  ark_transforms.refine.inverse_rows_forward_rows
+  ark_transforms.refine.forward_rows_inverse_rows
+  ark_transforms.refine.forward_rows_error_spec
+  ark_transforms.refine.inverse_rows_error_spec
+)
 standard='[propext, Classical.choice, Quot.sound]'
+here=$(cd "$(dirname "$0")" && pwd)
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-{
-  echo 'import Subspace'
-  for t in "${theorems[@]}"; do echo "#print axioms $t"; done
-} > "$work/axioms.lean"
-for t in "${theorems[@]}"; do
-  echo "'$t' depends on axioms: $standard"
-done > "$work/expected"
 
-cd "$(dirname "$0")/subspace/lean"
-# Lean wraps a long line; join continuation lines (they start with a space).
-lake env lean "$work/axioms.lean" | perl -0pe 's/\n / /g' > "$work/actual"
-cat "$work/actual"
-if ! diff -u "$work/expected" "$work/actual"; then
-  echo "axiom check failed: output differs from the expected lines above" >&2
-  exit 1
-fi
-echo "axiom check passed: ${#theorems[@]} theorems"
+# check <project directory> <library> <theorem>...
+check() {
+  local project=$1 library=$2
+  shift 2
+  {
+    echo "import $library"
+    for t in "$@"; do echo "#print axioms $t"; done
+  } > "$work/axioms.lean"
+  for t in "$@"; do
+    echo "'$t' depends on axioms: $standard"
+  done > "$work/expected"
+  # Lean wraps a long line; join continuation lines (they start with a space).
+  (cd "$here/$project/lean" && lake env lean "$work/axioms.lean") \
+    | perl -0pe 's/\n / /g' > "$work/actual"
+  cat "$work/actual"
+  if ! diff -u "$work/expected" "$work/actual"; then
+    echo "axiom check failed ($project): output differs from the expected lines above" >&2
+    exit 1
+  fi
+  echo "axiom check passed ($project): $# theorems"
+}
+
+check subspace Subspace "${subspace[@]}"
+check two-adic TwoAdic "${two_adic[@]}"

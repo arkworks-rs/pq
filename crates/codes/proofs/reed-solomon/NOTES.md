@@ -87,7 +87,12 @@ The proofs reuse the ark-transforms theorems (`forward_rows_encode_message`,
 
 ## Not proved
 
-- `ReedSolomon<TwoAdic>`: `TwoAdic` is not extracted.
+- `ReedSolomon<TwoAdic>`. The `TwoAdic` domain itself is proved in
+  ark-transforms (`crates/transforms/proofs/two-adic/NOTES.md`: `forward_rows`
+  is Reed–Solomon encoding on the coset, `inverse_rows` interpolates, the
+  minimum distance). The theorems here about `new`, `encode`, `decode`,
+  `min_distance` and `generator_row` are stated for `ReedSolomon<Subspace>`
+  and have not been restated for that domain.
 
 ## Rust changes made for the extraction
 

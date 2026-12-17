@@ -14,7 +14,7 @@ names the file that holds it. Paths are relative to `lean/`.
 impl is excluded (Aeneas mistranslates it). No external function is assumed:
 `Subspace/Assumptions/` is empty and the extraction has no axiom.
 
-`two_adic.rs` is not extracted.
+`two_adic.rs` is extracted and proved separately: `../two-adic/NOTES.md`.
 
 ## What is proved
 
@@ -207,7 +207,7 @@ panics, overflows or indexes out of range under the stated hypotheses.
 - `ReedSolomon` of ark-codes is extracted and proved separately, on top of
   these theorems: `crates/codes/proofs/reed-solomon/NOTES.md`.
 - `Subspace::new` (a call to `affine` with offset `ZERO`): no separate theorem.
-- Nothing about `TwoAdic`.
+- `TwoAdic` is not covered here; its proofs are in `../two-adic/NOTES.md`.
 
 ## Toolchain
 
