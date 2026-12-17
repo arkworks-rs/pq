@@ -9,6 +9,9 @@
 - Lean proofs of the verifier with `Round` rules: the constructors, one
   `verify_step`, and soundness of a run
   (`proofs/sc-verifier/NOTES.md`).
+- Lean proof that a run of the verifier is z-lean's sumcheck protocol, with
+  its soundness bound `n · maxIndDegree(p) / |F|` (`rust_accepts_iff`,
+  `rust_sumcheck_soundness`).
 - The field is any type implementing `RingElement` and `FieldElement` of
   `ark-interop`; depend on that crate for them (ark-sc does not re-export
   them).

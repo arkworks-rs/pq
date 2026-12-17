@@ -15,6 +15,9 @@ hax creates this file once and never modifies anything under
 * `StepSpec.lean`: one `verify_step` with a `Round` (`verify_step_round`).
 * `Soundness.lean`: a run of `verify_step` calls is sound, with the bound
   of z-lean's `sequence_soundness_prob` (`verifier_soundness`).
+* `Sumcheck.lean`: such a run is a run of z-lean's sumcheck protocol
+  (`rust_accepts_iff`), so it has z-lean's soundness bound
+  (`rust_sumcheck_soundness`).
 See `../NOTES.md` for what is and is not proved. -/
 import ScVerifier.Extraction
 import ScVerifier.Verification.Model
@@ -24,3 +27,4 @@ import ScVerifier.Verification.RoundSpec
 import ScVerifier.Verification.Constructors
 import ScVerifier.Verification.StepSpec
 import ScVerifier.Verification.Soundness
+import ScVerifier.Verification.Sumcheck

@@ -6,6 +6,8 @@ set -euo pipefail
 
 theorems=(
   ark_sc.refine.verifier_soundness
+  ark_sc.refine.rust_accepts_iff
+  ark_sc.refine.rust_sumcheck_soundness
   ark_sc.refine.verify_step_round
   ark_sc.refine.roundStep
   ark_sc.refine.coefficients_with_spec

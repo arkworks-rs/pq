@@ -59,6 +59,40 @@ from the claim if the round says so (`RoundModel.polyOf`).
   every step and ends with the true final value is at most
   `∑ j, err_j / |F|`.
 
+### As sumcheck
+
+z-lean's sumcheck (`SumcheckProtocol`, `sumcheckProtocol` in
+`SumcheckProtocol/IP/Statement.lean`) proves `∑_{x ∈ D^n} p(x) = claim` for
+`p : CMvPolynomial n F`: round `j` sends a univariate polynomial of degree
+`≤ indDegreeK p j`, checked by summing it over `D`, and the run ends with
+the claim `p(r)`. A run of `Round` steps is that protocol when every round
+sums over one domain (`Sumcheck.lean`):
+
+| Rust round | `RoundModel.dom` | z-lean round polynomial (`RoundModel.full q`) | degree |
+|---|---|---|---|
+| plain Boolean | `[0, 1]` | `q` | `≤ d` |
+| eq-factored (Gruen) | `[0, 1]` | `L_w · q`, `L_w(X) = (1 − w)(1 − X) + wX` | `≤ d + 1` |
+| `domain_sum` | its domain | `q` | `≤ d` |
+
+An eq-factored round checks and reduces exactly as a plain round for
+`L_w · q` (`sumFun_full`, `nextFun_full`), so the degree bound z-lean
+needs for it is `err = d + 1`.
+
+- `rustProver`: the z-lean prover whose round `j` message is
+  `ofUnivariate (full q_j)`, `q_j` the polynomial the Rust message
+  describes (z-lean's `ofUnivariate`, `Properties/EvalFormVerifier.lean`).
+- `rust_accepts_iff`: if every round's `dom` is `st.domain` and its `err`
+  is at most `indDegreeK st.polynomial j`, the extracted verifier accepts
+  every step from `st.claim` and ends with `p(r)` iff z-lean's verifier
+  accepts that prover's transcript at `r` (`AcceptsOnChallenges`).
+- `rust_sumcheck_soundness`: under the same hypotheses, if `st.claim` is
+  not `honestClaim st.domain st.polynomial`, the probability over uniform
+  `r` that the extracted verifier accepts every step and ends with `p(r)`
+  is at most `soundnessError st.polynomial = n · maxIndDegree p / |F|`.
+
+The value form needs no separate argument: `polyOf` already decodes a
+value-form message to its polynomial, so both forms are covered.
+
 `../check-axioms.sh` checks that the headline theorems depend only on
 `propext`, `Classical.choice` and `Quot.sound`.
 
@@ -83,6 +117,9 @@ from the claim if the round says so (`RoundModel.polyOf`).
   and `Round::encode_coefficients`: completeness.
 - Fiat–Shamir: the hash-based transcript.
 - Rules other than `Round` (a caller's own `StepRule`).
+- A run whose rounds sum over different domains (a univariate skip, then
+  Boolean rounds) is not one z-lean sumcheck; `verifier_soundness` still
+  bounds it, `rust_sumcheck_soundness` does not apply.
 
 ## Toolchain
 

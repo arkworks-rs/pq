@@ -198,7 +198,8 @@ Library code does not panic.
 
 The verifier core (`src/core_fns.rs`) and `Round` (`src/round.rs`) are
 extracted to Lean and proved against z-lean's step-rule specification
-(`IOPKnowledge/StepRule.lean`, `StepSequence.lean`). Files, hypotheses and
+(`IOPKnowledge/StepRule.lean`, `StepSequence.lean`) and against z-lean's
+sumcheck protocol (`SumcheckProtocol`). Files, hypotheses and
 limits:
 [`proofs/sc-verifier/NOTES.md`](https://github.com/arkworks-rs/pq/blob/main/crates/sc/proofs/sc-verifier/NOTES.md).
 
@@ -214,6 +215,14 @@ limits:
   true final value with probability at most `∑_j agreement_bound_j / |F|`
   (`verifier_soundness`). This is the interactive protocol; Fiat–Shamir is
   out of scope.
+- That run is sumcheck in z-lean's sense (`SumcheckProtocol`): when every
+  round sums over one domain `D` (Boolean rounds, plain or eq-factored, or
+  domain sums over the same `D`), the extracted verifier accepts every step
+  and ends with `p(r)` exactly when z-lean's sumcheck verifier accepts the
+  same round polynomials (`rust_accepts_iff`). So with a false claim about
+  `∑_{x ∈ D^n} p(x)` it accepts with probability at most
+  `n · maxIndDegree(p) / |F|` (`rust_sumcheck_soundness`, from z-lean's
+  `soundness_dishonest`).
 
 The hypothesis is that your `RingElement`/`FieldElement` impl is a field
 (and `clone` is the identity, as for any `Copy` type).

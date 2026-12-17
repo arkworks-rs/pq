@@ -104,7 +104,8 @@ directory your change is in.** For work on `ark-mc` that is
 - `crates/sc` (`ark-sc`, sumcheck): its verifier core (`src/core_fns.rs`)
   and `Round` (`src/round.rs`) are extracted
   (`cargo hax extract -p ark-sc sc-verifier`) and proved against z-lean's
-  `IOPKnowledge/StepRule.lean` and `StepSequence.lean`; proofs and limits
+  `IOPKnowledge/StepRule.lean` and `StepSequence.lean` and its sumcheck
+  protocol (`SumcheckProtocol`); proofs and limits
   are in `crates/sc/proofs/sc-verifier/NOTES.md`. Keep those files as index
   `while` loops with no early return inside a loop. Its README, with a
   compiling example, is `crates/sc/README.md`; its changes go in
