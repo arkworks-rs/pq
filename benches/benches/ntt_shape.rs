@@ -22,7 +22,8 @@
 //! ark-transforms takes more than that percentage of the naive time (both
 //! are measured in the same process on the same machine).
 
-use ark_transforms::{Domain, FieldElement, RingElement, TwoAdic};
+use ark_interop::{FieldElement, RingElement};
+use ark_transforms::{Domain, TwoAdic};
 use std::time::Instant;
 
 const P: u64 = 0xFFFF_FFFF_0000_0001;
