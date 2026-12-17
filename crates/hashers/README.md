@@ -43,4 +43,4 @@ Tested against the `blake3` crate for every input length and against the
 official empty-input vector. **Unverified**: there is no formal specification
 or proof.
 
-If you add `ark-hashers` to a project, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
+If you depend on `ark-hashers`, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).

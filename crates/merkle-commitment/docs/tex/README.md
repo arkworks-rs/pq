@@ -30,4 +30,4 @@ with the TeX Live 2023 installation currently used to validate this repository.
 Run `make -C crates/merkle-commitment/docs/tex clean` to remove intermediate
 TeX products while retaining the downloaded source cache and checked-in PDF.
 
-If you add `ark-mc` to a project, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
+If you depend on `ark-mc`, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).

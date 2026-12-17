@@ -22,7 +22,7 @@ ark-codes = { version = "0.1", features = ["reed-solomon"] }
 Reed-Solomon takes your field through `RingElement` and `FieldElement`, which
 live in `ark-interop`: depend on it too and import them from there.
 
-If you add `ark-codes` to a project, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
+If you depend on `ark-codes`, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
 
 | Trait | Who calls it | What it gives |
 |---|---|---|

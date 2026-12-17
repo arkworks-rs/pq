@@ -82,4 +82,4 @@ The suite measures time and throughput. It does not instrument allocation counts
 or peak memory; use a separate allocator profiler so instrumentation does not
 alter these timing baselines. No tree optimization is included in this change.
 
-If you add `ark-mc` to a project, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
+If you depend on `ark-mc`, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).

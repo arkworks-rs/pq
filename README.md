@@ -79,4 +79,4 @@ tree. Each is described, with the call to make, in the
 
 Working on this repository: read [AGENTS.md](AGENTS.md) first.
 
-If you add a crate from this repository to a project, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
+If you depend on this repository, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).

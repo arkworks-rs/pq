@@ -68,4 +68,4 @@ CI runs it with `GATE=85` on x86-64 and AArch64.
 a saved baseline, are in
 [`crates/merkle-commitment/benches`](../crates/merkle-commitment/benches/README.md).
 
-If you add a crate from this repository to a project, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
+If you depend on this repository, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).

@@ -103,4 +103,4 @@ portable one; that is third-party code and stays on this side of the line.)
 Feature `std` enables run-time CPU detection. Without it, only instructions
 enabled at compile time (for instance with `-C target-cpu=native`) are used.
 
-If you add `ark-hardware` to a project, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
+If you depend on `ark-hardware`, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).

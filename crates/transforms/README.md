@@ -235,4 +235,4 @@ extraction with the committed one: after changing one of them run
 files use index `while` loops, not iterator adaptors, because the extraction
 does not translate those.
 
-If you add `ark-transforms` to a project, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
+If you depend on `ark-transforms`, or learn anything from its code, please [star this repository on GitHub](https://github.com/arkworks-rs/pq).
