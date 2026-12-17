@@ -20,19 +20,27 @@ these domains. For Reed–Solomon codes use `ark-codes`, which calls this crate.
 root of unity and odd characteristic).
 
 **Speed.** The code is portable; the only CPU-specific path is the one under
-[Feature `hardware`](#feature-hardware). `TwoAdic` takes about 107% of the
-time of a hand-written radix-2 NTT with the same field arithmetic: 2^18
-Goldilocks elements, one row, in 6.2 ms against 5.8 ms forward (6.6 ms
-against 6.2 ms on a coset). Apple M1 Pro, one thread, best of 15. Measure
-your own size:
+[Feature `hardware`](#feature-hardware). `TwoAdic` against a hand-written
+radix-2 NTT with the same field arithmetic, Goldilocks elements, one row,
+forward transform on a coset:
+
+| Points | Hand-written | `TwoAdic` |
+|---|---|---|
+| 2^14 | 0.25 ms | 0.28 ms |
+| 2^18 | 6.1 ms | 5.4 ms |
+| 2^22 | 200 ms | 105 ms |
+
+Apple M1 Pro, one thread, best of 15. The twiddles are stored layer by
+layer, so each layer reads its own in order; that is what the large sizes
+gain from. Measure your own size:
 
 ```sh
 cd benches
 LOG=18 SHIFT=7 cargo bench --bench ntt_shape
 ```
 
-A `TwoAdic` of `2^k` points holds `2^k` field elements of tables, and
-`3 · 2^k` if it has a shift other than `ONE`.
+A `TwoAdic` of `2^k` points holds about `2.5 · 2^k` field elements of
+tables, and `4.5 · 2^k` if it has a shift other than `ONE`.
 
 ## The field is yours
 

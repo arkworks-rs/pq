@@ -26,11 +26,11 @@ variable {E : Type} [Field E]
 twiddle table `tw`. -/
 def Chain (n R : ℕ) (tw : ℕ → E) (f : ℕ → E) (s : ℕ) (g : ℕ → E) : Prop :=
   ∃ D : ℕ → ℕ → E, D 0 = f ∧ D s = g ∧ ∀ s' < s,
-    IsLayer2 (2 ^ s' * R) (2 ^ (n - s' - 1)) (fun m => tw (m / R * 2 ^ (n - s' - 1)))
+    IsLayer2 (2 ^ s' * R) (2 ^ (n - s' - 1)) (fun m => tw (2 ^ s' - 1 + m / R))
       (D s') (D (s' + 1))
 
 theorem chain_step (n R : ℕ) (tw f g g' : ℕ → E) (s : ℕ) (h : Chain n R tw f s g)
-    (hs : IsLayer2 (2 ^ s * R) (2 ^ (n - s - 1)) (fun m => tw (m / R * 2 ^ (n - s - 1))) g g') :
+    (hs : IsLayer2 (2 ^ s * R) (2 ^ (n - s - 1)) (fun m => tw (2 ^ s - 1 + m / R)) g g') :
     Chain n R tw f (s + 1) g' := by
   obtain ⟨D, h0, hs', hD⟩ := h
   refine ⟨Function.update D (s + 1) g', ?_, by rw [Function.update_self], ?_⟩
@@ -63,7 +63,7 @@ theorem two_pow_split (n s : ℕ) (hs : s < n) : 2 ^ n = 2 * 2 ^ s * 2 ^ (n - s 
 theorem transform_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
     (n : ℕ) (hn : n < System.Platform.numBits) (rows : Std.Usize) (hrows : 0 < rows.val)
     (data table : Slice E) (size : Std.Usize) (hsize : size.val = 2 ^ n)
-    (hlen : data.val.length = 2 ^ n * rows.val) (htab : 2 ^ n / 2 ≤ table.val.length) :
+    (hlen : data.val.length = 2 ^ n * rows.val) (htab : 2 ^ n - 1 ≤ table.val.length) :
     two_adic.TwoAdic.transform_loop inst rows data table size 1#usize ⦃ r =>
       r.val.length = data.val.length ∧ Chain n rows.val (fn table) (fn data) n (fn r) ⦄ := by
   unfold two_adic.TwoAdic.transform_loop
@@ -101,16 +101,13 @@ theorem transform_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingEl
           (by rw [hdl, hlen, hhalf, hi1v, hsplit, hr1]; ring)
           (by
             intro j hj
-            rw [hi1v]
-            rw [hhalf] at hj
-            have : j * 2 ^ (n - s - 1) < 2 ^ s * 2 ^ (n - s - 1) :=
-              Nat.mul_lt_mul_of_pos_right hj hB
-            have h2 : 2 ^ n / 2 = 2 ^ s * 2 ^ (n - s - 1) := by
-              rw [hsplit, mul_assoc, Nat.mul_div_cancel_left _ (by norm_num)]
+            rw [hhalf] at hj ⊢
+            have : 2 ^ (s + 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (by omega)
+            rw [pow_succ] at this
             omega)
           as ⟨ d1, hd1l, hd1' ⟩
         have hd1 : IsLayer2 (half.val * rows.val) i1.val
-            (fun m => fn table (m / rows.val * i1.val)) (fn d) (fn d1) := by
+            (fun m => fn table (half.val - 1 + m / rows.val)) (fn d) (fn d1) := by
           rw [hr1, Nat.mul_one]
           simpa only [Nat.div_one] using hd1'
         step as ⟨ half1, hhalf1 ⟩
@@ -137,12 +134,9 @@ theorem transform_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingEl
           (by rw [hdl, hlen, hhalf, hi1v, hsplit]; ring)
           (by
             intro j hj
-            rw [hi1v]
-            rw [hhalf] at hj
-            have : j * 2 ^ (n - s - 1) < 2 ^ s * 2 ^ (n - s - 1) :=
-              Nat.mul_lt_mul_of_pos_right hj hB
-            have h2 : 2 ^ n / 2 = 2 ^ s * 2 ^ (n - s - 1) := by
-              rw [hsplit, mul_assoc, Nat.mul_div_cancel_left _ (by norm_num)]
+            rw [hhalf] at hj ⊢
+            have : 2 ^ (s + 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (by omega)
+            rw [pow_succ] at this
             omega)
           as ⟨ d1, hd1l, hd1 ⟩
         step as ⟨ half1, hhalf1 ⟩
@@ -166,32 +160,28 @@ theorem transform_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingEl
       exact ⟨hdl, hchain⟩
   · exact ⟨0, by omega, by simp, rfl, fun _ => fn data, rfl, rfl, fun s' h => by omega⟩
 
-/-- A chain on `R` rows with a table of powers of `ω` is, on each row, the
-chain of the model with twiddles `ω^(j · 2^(n-s-1))`. -/
+/-- A chain on `R` rows with a table of twiddles laid out layer by layer is,
+on each row, the chain of the model with twiddles `ω^(j · 2^(n-s-1))`. -/
 theorem chain_row (n R : ℕ) (hR : 0 < R) (ω : E) (tw f g : ℕ → E)
-    (htw : ∀ j < 2 ^ n / 2, tw j = ω ^ j) (h : Chain n R tw f n g) (k : ℕ) (hk : k < R) :
+    (htw : ∀ s < n, ∀ j < 2 ^ s, tw (2 ^ s - 1 + j) = ω ^ (j * 2 ^ (n - s - 1)))
+    (h : Chain n R tw f n g) (k : ℕ) (hk : k < R) :
     ∃ D : ℕ → ℕ → E, D 0 = (fun x => f (x * R + k)) ∧ D n = (fun x => g (x * R + k)) ∧
       ∀ s < n, IsLayer2 (2 ^ s) (2 ^ (n - s - 1)) (fun j => ω ^ (j * 2 ^ (n - s - 1)))
         (D s) (D (s + 1)) := by
   obtain ⟨D, h0, hn, hD⟩ := h
   refine ⟨fun s x => D s (x * R + k), by beta_reduce; rw [h0], by beta_reduce; rw [hn],
     fun s hs => ?_⟩
-  have hrow := IsLayer2.row (tw := fun j => tw (j * 2 ^ (n - s - 1))) hk (hD s hs)
-  refine IsLayer2.congr hrow (fun j hj => htw _ ?_)
-  have hsplit := two_pow_split n s hs
-  have hB : 0 < 2 ^ (n - s - 1) := by positivity
-  have : j * 2 ^ (n - s - 1) < 2 ^ s * 2 ^ (n - s - 1) := Nat.mul_lt_mul_of_pos_right hj hB
-  have h2 : 2 ^ n / 2 = 2 ^ s * 2 ^ (n - s - 1) := by
-    rw [hsplit, mul_assoc, Nat.mul_div_cancel_left _ (by norm_num)]
-  omega
+  have hrow := IsLayer2.row (tw := fun j => tw (2 ^ s - 1 + j)) hk (hD s hs)
+  exact IsLayer2.congr hrow (fun j hj => htw s hs j hj)
 
 /-- **`transform`**, row by row: the bit-reversal permutation of the row,
-then the layers with twiddles `ω^(j · 2^(n-s-1))`, where `table[j] = ω^j`. -/
+then the layers with twiddles `ω^(j · 2^(n-s-1))`, read from a table laid out
+layer by layer: `table[2^s - 1 + j] = ω^(j · 2^(n-s-1))`. -/
 theorem transform_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω₀ shift : E) (n : ℕ) (wf : WF self ω₀ shift n)
     (rows : Std.Usize) (hrows : 0 < rows.val) (data table : Slice E)
-    (hlen : data.val.length = 2 ^ n * rows.val) (ω : E) (htabl : 2 ^ n / 2 ≤ table.val.length)
-    (htab : ∀ j < 2 ^ n / 2, fn table j = ω ^ j) :
+    (hlen : data.val.length = 2 ^ n * rows.val) (ω : E) (htabl : 2 ^ n - 1 ≤ table.val.length)
+    (htab : ∀ s < n, ∀ j < 2 ^ s, fn table (2 ^ s - 1 + j) = ω ^ (j * 2 ^ (n - s - 1))) :
     two_adic.TwoAdic.transform inst self rows data table ⦃ r =>
       r.val.length = data.val.length ∧ ∀ k < rows.val, ∃ D : ℕ → ℕ → E,
         IsBitRevPerm n (row data rows.val k) (D 0) ∧ D n = row r rows.val k ∧

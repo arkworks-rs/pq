@@ -17,8 +17,13 @@ pub struct TwoAdic<E> {
     size_inverse: E,
     /// `ω^j` for `j < size / 2`.
     powers: Vec<E>,
-    /// `ω^-j` for `j < size / 2`.
-    inverse_powers: Vec<E>,
+    /// The twiddles of the forward transform, layer by layer: for
+    /// `half = 1, 2, 4, …, size / 2`, entry `half - 1 + j` is
+    /// `ω^(j · size / (2 · half))` for `j < half`. Each layer reads its
+    /// `half` entries in order.
+    layers: Vec<E>,
+    /// The same for the inverse transform, with `ω^-1`.
+    inverse_layers: Vec<E>,
     /// `shift^j` for `j < size`; empty if `shift` is `ONE`.
     shift_powers: Vec<E>,
     /// `shift^-j / size` for `j < size`; empty if `shift` is `ONE`.
@@ -75,13 +80,15 @@ impl<E: FieldElement> TwoAdic<E> {
         let half = points / 2;
         // The group itself needs no table of shift powers.
         let scaled = if shift != E::ONE { points } else { 0 };
+        let root_powers = powers(root, half);
         Ok(Self {
             log_size,
             shift,
             shift_inverse,
             size_inverse,
-            powers: powers(root, half),
-            inverse_powers: powers(root_inverse, half),
+            layers: layered(&root_powers),
+            inverse_layers: layered(&powers(root_inverse, half)),
+            powers: root_powers,
             shift_powers: powers_from(E::ONE, shift, scaled),
             inverse_scale: powers_from(size_inverse, shift_inverse, scaled),
         })
@@ -120,8 +127,9 @@ impl<E: FieldElement> TwoAdic<E> {
         }
     }
 
-    /// The transform over the group with the given table of root powers, in
-    /// place: entry `i` becomes `∑_j c_j · table[1]^(i·j)`.
+    /// The transform over the group with the given table of twiddles, laid
+    /// out as `layers` is, in place: entry `i` becomes `∑_j c_j · ω^(i·j)`
+    /// for the `ω` the table was built from.
     fn transform(&self, rows: usize, data: &mut [E], table: &[E]) {
         let size = self.points();
         bit_reverse(size, rows, data);
@@ -172,13 +180,13 @@ impl<E: FieldElement> Domain for TwoAdic<E> {
             // `p(shift · x) = ∑ (c_j · shift^j) x^j`.
             scale_entries(rows, data, &self.shift_powers);
         }
-        self.transform(rows, data, &self.powers);
+        self.transform(rows, data, &self.layers);
         Ok(())
     }
 
     fn inverse_rows(&self, rows: usize, data: &mut [E]) -> Result<(), Error> {
         check_shape(self.points(), rows, data.len())?;
-        self.transform(rows, data, &self.inverse_powers);
+        self.transform(rows, data, &self.inverse_layers);
         if self.shift != E::ONE {
             // `inverse_scale[j]` is `shift^-j / size`.
             scale_entries(rows, data, &self.inverse_scale);
@@ -231,7 +239,7 @@ fn next_reversed(mut j: usize, size: usize) -> usize {
 
 /// The butterflies pairing entries `half` apart: in block `block < stride` of
 /// `2 * half` entries, entries `u` at `j` and `v` at `half + j` become
-/// `u + t·v` and `u - t·v` for `t = table[j * stride]`.
+/// `u + t·v` and `u - t·v` for `t = table[half - 1 + j]`.
 fn butterfly_layer<E: RingElement>(
     half: usize,
     stride: usize,
@@ -245,7 +253,7 @@ fn butterfly_layer<E: RingElement>(
         let base = block * 2 * span;
         let mut j = 0usize;
         while j < half {
-            let twiddle = table[j * stride];
+            let twiddle = table[half - 1 + j];
             let low = base + j * rows;
             let high = low + span;
             let mut r = 0usize;
@@ -269,7 +277,7 @@ fn butterfly_layer_one<E: RingElement>(half: usize, stride: usize, data: &mut [E
         let base = block * 2 * half;
         let mut j = 0usize;
         while j < half {
-            let twiddle = table[j * stride];
+            let twiddle = table[half - 1 + j];
             let low = base + j;
             let high = low + half;
             let u = data[low];
@@ -307,6 +315,25 @@ fn powers<E: RingElement>(base: E, count: usize) -> Vec<E> {
         out.push(power);
         power = power.mul(base);
         i += 1;
+    }
+    out
+}
+
+/// The entries of `table`, a table of `ω^j` whose length is a power of two,
+/// laid out layer by layer: for `half = 1, 2, 4, …, table.len()`, entry
+/// `half - 1 + j` is `table[j · table.len() / half]` for `j < half`.
+fn layered<E: Copy>(table: &[E]) -> Vec<E> {
+    let mut out = Vec::with_capacity(table.len());
+    let mut half = 1usize;
+    while half <= table.len() {
+        let stride = table.len() / half;
+        let mut j = 0usize;
+        while j < half {
+            out.push(table[j * stride]);
+            j += 1;
+        }
+        // No overflow: a slice has at most `isize::MAX` entries.
+        half *= 2;
     }
     out
 }

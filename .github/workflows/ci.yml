@@ -180,9 +180,9 @@ jobs:
         run: |
           GATE=85 ROW=512 SALT=16 LOG=16 cargo bench --locked --features lib-hardware --bench your_shape
           GATE=85 ROW=64 SALT=0 LOG=18 cargo bench --locked --features lib-hardware --bench your_shape
-          # The portable NTT against a hand-written one; it measures about 107%.
-          GATE=125 LOG=18 SHIFT=7 cargo bench --locked --bench ntt_shape
-          GATE=125 LOG=18 SHIFT=1 cargo bench --locked --bench ntt_shape
+          # The portable NTT against a hand-written one; it measures about 89%.
+          GATE=100 LOG=18 SHIFT=7 cargo bench --locked --bench ntt_shape
+          GATE=100 LOG=18 SHIFT=1 cargo bench --locked --bench ntt_shape
 
   # Bare-metal targets have no `std` to link, so a successful build shows the
   # crates are `no_std`. `ark-hardware` is built without its `std` feature.

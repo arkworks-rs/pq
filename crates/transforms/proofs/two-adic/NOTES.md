@@ -96,6 +96,12 @@ entry `j` of row `r` is at index `j * rows + r`.
   shift other than 1 they hold `shift^j` and `(2^n)⁻¹ · shift⁻¹^j` for
   `j < 2^n` (the `WF` fields `shift_powers` and `inverse_scale`).
   `powers_from_spec`: `powers_from(start, base, count)` is `start · base^j`.
+- The twiddles are read from a table laid out layer by layer: entry
+  `2^s - 1 + j`, for `j < 2^s`, is `ω^(j · 2^(n-s-1))`, the twiddle at offset
+  `j` of the layer with `half = 2^s`. `layered_spec` (`Construct.lean`):
+  `layered(table)` builds that layout from a table of `ω^j`;
+  `coset_spec` shows the struct holds it for `ω` and for `ω⁻¹` (the `WF`
+  fields `layers` and `inverse_layers`).
 
 `TwoAdic/Verification/Rows.lean`, the transforms. Each takes `rows ≥ 1` and
 `data.len() = 2^n · rows`:

@@ -113,7 +113,12 @@ theorem forward_rows_spec (inst : FieldElement E) (hl : RingLawful inst.RingElem
       exact wf.shift_powers x (by rw [wf.len_shift_powers hne]; exact hx)
   step with hscaled as ⟨ d1, hd1l, hd1 ⟩
   step with vec_deref_spec as ⟨ s, hs ⟩
-  obtain ⟨htabl, htab⟩ := table_fn self.powers s hs (2 ^ n / 2) ω wf.len_powers wf.powers
+  have htabl : 2 ^ n - 1 ≤ s.val.length := by rw [hs]; exact wf.len_layers
+  have htab : ∀ s' < n, ∀ j < 2 ^ s', fn s (2 ^ s' - 1 + j) = ω ^ (j * 2 ^ (n - s' - 1)) := by
+    intro s' hs' j hj
+    unfold fn
+    rw [hs]
+    exact wf.layers s' hs' j hj
   step with transform_spec inst hl self ω shift n wf rows hrows d1 s (by rw [hd1l, hlen]) ω
     htabl htab as ⟨ d2, hd2l, hd2 ⟩
   refine ⟨hd2l.trans hd1l, fun k hk => ?_⟩
@@ -184,8 +189,12 @@ theorem inverse_rows_spec (inst : FieldElement E) (hl : RingLawful inst.RingElem
   simp only [core.result.Result.Insts.CoreOpsTry_traitTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitTryTResultInfallibleE.branch, bind_tc_ok, bind_ok]
   step with vec_deref_spec as ⟨ s, hs ⟩
-  obtain ⟨htabl, htab⟩ := table_fn self.inverse_powers s hs (2 ^ n / 2) ω⁻¹
-    wf.len_inverse_powers wf.inverse_powers
+  have htabl : 2 ^ n - 1 ≤ s.val.length := by rw [hs]; exact wf.len_inverse_layers
+  have htab : ∀ s' < n, ∀ j < 2 ^ s', fn s (2 ^ s' - 1 + j) = ω⁻¹ ^ (j * 2 ^ (n - s' - 1)) := by
+    intro s' hs' j hj
+    unfold fn
+    rw [hs]
+    exact wf.inverse_layers s' hs' j hj
   step with transform_spec inst hl self ω shift n wf rows hrows data s hlen ω⁻¹
     htabl htab as ⟨ d1, hd1l, hd1 ⟩
   rw [hl.one]

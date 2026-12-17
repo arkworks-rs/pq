@@ -8,7 +8,7 @@ open Std.Do
 
 `butterfly_layer_one(half, stride, data, table)` is `butterfly_layer` for one
 row, without the loop over rows. On `2 · half · stride` entries it is the
-model's `IsLayer2 half stride (j ↦ table[j · stride])`
+model's `IsLayer2 half stride (j ↦ table[half - 1 + j])`
 (`butterfly_layer_one_spec`). -/
 
 namespace ark_transforms.refine
@@ -20,23 +20,23 @@ variable {E : Type} [Field E]
 theorem butterfly_one_mid_spec (inst : RingElement E) (hl : RingLawful inst)
     (half stride : Std.Usize) (data0 table : Slice E) (base : Std.Usize)
     (hfit : base.val + 2 * half.val ≤ data0.val.length)
-    (htab : ∀ j < half.val, j * stride.val < table.val.length) :
-    two_adic.butterfly_layer_one_loop0_loop0 inst half stride data0 table base 0#usize ⦃ r =>
+    (htab : ∀ j < half.val, half.val - 1 + j < table.val.length) :
+    two_adic.butterfly_layer_one_loop0_loop0 inst half data0 table base 0#usize ⦃ r =>
       r.val.length = data0.val.length ∧
       (∀ m < half.val,
         fn r (base.val + m) = fn data0 (base.val + m) +
-          fn data0 (base.val + half.val + m) * fn table (m * stride.val) ∧
+          fn data0 (base.val + half.val + m) * fn table (half.val - 1 + m) ∧
         fn r (base.val + half.val + m) = fn data0 (base.val + m) -
-          fn data0 (base.val + half.val + m) * fn table (m * stride.val)) ∧
+          fn data0 (base.val + half.val + m) * fn table (half.val - 1 + m)) ∧
       ∀ m, (m < base.val ∨ base.val + 2 * half.val ≤ m) → fn r m = fn data0 m ⦄ := by
   unfold two_adic.butterfly_layer_one_loop0_loop0
   apply loop.spec_decr_nat (fun p : Slice E × Std.Usize => half.val - p.2.val)
     (fun p => p.2.val ≤ half.val ∧ p.1.val.length = data0.val.length ∧
       (∀ m < p.2.val,
         fn p.1 (base.val + m) = fn data0 (base.val + m) +
-          fn data0 (base.val + half.val + m) * fn table (m * stride.val) ∧
+          fn data0 (base.val + half.val + m) * fn table (half.val - 1 + m) ∧
         fn p.1 (base.val + half.val + m) = fn data0 (base.val + m) -
-          fn data0 (base.val + half.val + m) * fn table (m * stride.val)) ∧
+          fn data0 (base.val + half.val + m) * fn table (half.val - 1 + m)) ∧
       ∀ m, (m < base.val ∨ (base.val + p.2.val ≤ m ∧ m < base.val + half.val) ∨
         base.val + half.val + p.2.val ≤ m) → fn p.1 m = fn data0 m)
   · rintro ⟨d, j⟩ ⟨hj, hdl, hdone, hrest⟩
@@ -48,6 +48,7 @@ theorem butterfly_one_mid_spec (inst : RingElement E) (hl : RingLawful inst)
       have hjv : j.val < half.val := by scalar_tac
       have hts := htab j.val hjv
       step as ⟨ i, hi ⟩
+      step as ⟨ i0, hi0 ⟩
       step as ⟨ tw, htw1, htw ⟩
       step as ⟨ low, hlow ⟩
       step as ⟨ high, hhigh ⟩
@@ -63,8 +64,8 @@ theorem butterfly_one_mid_spec (inst : RingElement E) (hl : RingLawful inst)
       simp only [bind_ok]
       step as ⟨ s, hs1, hs ⟩
       step as ⟨ j1, hj1 ⟩
-      have htwv : tw = fn table (j.val * stride.val) := by
-        rw [htw, fn_eq table _ (by scalar_tac), hi]
+      have htwv : tw = fn table (half.val - 1 + j.val) := by
+        rw [htw, fn_eq table _ (by scalar_tac), hi0, hi]
       have huv : u = fn data0 (base.val + j.val) := by
         rw [hu, fn_eq d _ (by scalar_tac), hlow]
         exact hrest _ (Or.inr (Or.inl ⟨le_refl _, by omega⟩))
@@ -96,15 +97,15 @@ theorem butterfly_one_mid_spec (inst : RingElement E) (hl : RingLawful inst)
   · refine ⟨by scalar_tac, rfl, fun m hm => by simp at hm, fun m _ => rfl⟩
 
 /-- **One butterfly layer on a single row** is `IsLayer2` with `H = half`,
-`B = stride` and the twiddle `table[j · stride]` at offset `j`. -/
+`B = stride` and the twiddle `table[half - 1 + j]` at offset `j`. -/
 theorem butterfly_layer_one_spec (inst : RingElement E) (hl : RingLawful inst)
     (half stride : Std.Usize) (data table : Slice E)
     (hstride : 0 < stride.val) (hpos : 0 < half.val)
     (hlen : data.val.length = 2 * half.val * stride.val)
-    (htab : ∀ j < half.val, j * stride.val < table.val.length) :
+    (htab : ∀ j < half.val, half.val - 1 + j < table.val.length) :
     two_adic.butterfly_layer_one inst half stride data table ⦃ r =>
       r.val.length = data.val.length ∧
-      IsLayer2 half.val stride.val (fun m => fn table (m * stride.val)) (fn data) (fn r) ⦄ := by
+      IsLayer2 half.val stride.val (fun m => fn table (half.val - 1 + m)) (fn data) (fn r) ⦄ := by
   unfold two_adic.butterfly_layer_one
   have hmax : data.val.length ≤ Std.Usize.max := by scalar_tac
   unfold two_adic.butterfly_layer_one_loop0
@@ -112,9 +113,9 @@ theorem butterfly_layer_one_spec (inst : RingElement E) (hl : RingLawful inst)
     (fun p => p.2.val ≤ stride.val ∧ p.1.val.length = data.val.length ∧
       (∀ q < p.2.val, ∀ m < half.val,
         fn p.1 (2 * half.val * q + m) = fn data (2 * half.val * q + m) +
-          fn data (2 * half.val * q + half.val + m) * fn table (m * stride.val) ∧
+          fn data (2 * half.val * q + half.val + m) * fn table (half.val - 1 + m) ∧
         fn p.1 (2 * half.val * q + half.val + m) = fn data (2 * half.val * q + m) -
-          fn data (2 * half.val * q + half.val + m) * fn table (m * stride.val)) ∧
+          fn data (2 * half.val * q + half.val + m) * fn table (half.val - 1 + m)) ∧
       ∀ m, 2 * half.val * p.2.val ≤ m → fn p.1 m = fn data m)
   · rintro ⟨d, block⟩ ⟨hb, hdl, hdone, hrest⟩
     simp only at hb hdl hdone hrest
