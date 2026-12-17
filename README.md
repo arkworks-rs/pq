@@ -13,7 +13,7 @@ own README is. How to call a crate is in that crate's README, not here.
 
 | Crate | What it is | Read |
 |---|---|---|
-| `ark-mc` | Merkle commitments: commit, batch-open, verify. SHA-256, BLAKE3 or your own hasher; salted (hiding) or plain leaves; any arity per layer. **This is the crate you want.** | [README](crates/merkle-commitment/README.md) |
+| `ark-mc` | Merkle commitments: commit, batch-open, verify. SHA-256, BLAKE3 or your own hasher; salted (hiding) or plain leaves; any arity per layer. | [README](crates/merkle-commitment/README.md) |
 | `ark-hashers` | The portable hash code `ark-mc` uses. No `unsafe`. | [README](crates/hashers/README.md) |
 | `ark-hardware` | Optional CPU-specific fast paths: hashing (SHA-NI, AArch64 SHA2, AVX-512) and the GF(2^128) butterflies of the additive transform (AVX-512, VPCLMULQDQ). The only crate with `unsafe`. | [README](crates/hardware/README.md) |
 | `ark-transforms` | Evaluation domains and their transforms: radix-2 NTT over roots of unity, additive NTT over binary subspaces. Both are proved in Lean against a specification. Bring your own field. | [README](crates/transforms/README.md) |
@@ -25,7 +25,23 @@ Benchmarks against a hand-written tree and other libraries are in
 > **Warning:** experimental research code. It has not received a security
 > review.
 
-## Why use `ark-mc` instead of writing the tree
+## Why depend on these instead of writing your own
+
+Each of these looks like an afternoon of code: a Merkle tree is twenty lines,
+an NTT is fifty, Reed–Solomon is an NTT with padding. The part a hand-written
+version leaves out is the part that fails without an error.
+
+| You would write | What goes wrong | What the crate does |
+|---|---|---|
+| A Merkle tree | No domain separation, a length read from the proof, a verifier that panics on a malformed opening. Four of five model-written trees had such a failure: [notmerklecommitments](https://github.com/z-tech/notmerklecommitments). | `ark-mc` binds the length and every vertex index, shares siblings in a batch opening, and rejects a malformed opening with `false`. |
+| An NTT or an additive FFT | A root of the wrong order, a zero shift or a dependent basis is accepted and gives wrong values. | `ark-transforms` returns a named error for each. Lean proves that the constructors accept exactly the valid domains and that the transforms equal direct evaluation. |
+| Reed–Solomon | Evaluation points or a basis other than the ones the security analysis assumes; a decoder that accepts a word that is not a codeword. | `ark-codes` gives encoding of many messages in one call, one codeword position from the message, an exact decoder and the minimum distance. Over binary subspaces Lean proves all four. |
+
+Speed against hand-written code is measured, and gated in CI, for `ark-mc`
+only (next section). `ark-transforms` and `ark-codes` have no such comparison
+in this repository yet; each README says when not to use it.
+
+## `ark-mc` against a hand-written tree
 
 A Merkle tree over BLAKE3 is twenty lines. Those twenty lines hash one leaf
 and one parent per call, do not separate domains, and give you nothing for
