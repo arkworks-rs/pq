@@ -16,3 +16,10 @@
 - `Product`, the product of tables.
 - Provers `Vsbw` and `EqFactored` (split eq tables), both binding orders,
   tables shorter than `2^n`.
+- `Blendy`, a streaming prover for a product of tables read from a
+  `Source`: stages of `k` rounds with one pass each, then the in-memory
+  rounds once the tables fit a caller-given bound; both orders.
+- `SmallValue` and the trait `Small`: round one over tables of small values
+  in small-value arithmetic only, then `Vsbw` rounds; both orders.
+- `Source::order` now states the entry order of a pass (bit-reversed for
+  `Order::HighFirst`).

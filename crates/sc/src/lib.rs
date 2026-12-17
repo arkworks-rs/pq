@@ -5,18 +5,22 @@
 extern crate alloc;
 
 mod affine;
+mod blendy;
 mod composition;
 mod core_fns;
 mod eq_factored;
 mod round;
+mod small_value;
 mod vsbw;
 
 pub use affine::Affine;
 pub use ark_transforms::{FieldElement, RingElement};
+pub use blendy::Blendy;
 pub use composition::Product;
 pub use core_fns::{mask, prove_step, verify_step, verify_step_masked, verify_step_outputs};
 pub use eq_factored::{EqFactored, EqFactoredOutput};
 pub use round::Round;
+pub use small_value::{Small, SmallValue};
 pub use vsbw::Vsbw;
 
 /// The Fiat–Shamir transcript, supplied by the caller.
@@ -214,7 +218,11 @@ pub trait Source<F> {
     /// The number of tables read together; each entry is that many values.
     fn width(&self) -> usize;
 
-    /// The order in which a pass yields entries.
+    /// The order in which a pass yields entries. [`Order::LowFirst`]: entry
+    /// `p` of a pass is table index `p` (bit 0 changes fastest).
+    /// [`Order::HighFirst`]: entry `p` is the table index whose `n` bits are
+    /// those of `p` reversed (bit `n − 1` changes fastest). Either way the
+    /// variable a strategy of that order binds first changes fastest.
     fn order(&self) -> Order;
 
     /// Starts a new pass.

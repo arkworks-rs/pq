@@ -26,7 +26,7 @@ and never owns the loop.
 | Fiat–Shamir | `Transcript` | you |
 | The rule of one step: message layout, challenge, next claim as a linear form | `StepRule`; `Round` implements it | the crate, or you |
 | The value a claim holds | `Claim`: `F` itself, or `Affine` (linear in hidden pads) | the crate, or you |
-| The prover's tables and how it computes messages | `Strategy`; `Vsbw`, `EqFactored` implement it | the crate, or you |
+| The prover's tables and how it computes messages | `Strategy`; `Vsbw`, `EqFactored`, `Blendy`, `SmallValue` implement it | the crate, or you |
 | What is summed | `Composition`; `Product` implements it | the crate, or you |
 | The loop, phases, commitments, pads, the final check | none | you |
 
@@ -100,6 +100,8 @@ fn main() -> Result<(), Error> {
 | A message, want to subtract pads before sending | `mask(&mut msg, &pads)` |
 | Tables in memory, `∑_x g(f(x))` | `Vsbw::new(tables, n, order, composition, rule)` |
 | Tables in memory, `∑_x eq(w, x) · g(f(x))` | `EqFactored::new(tables, w, order, composition, omit)` |
+| Tables too large for memory, read in passes, `∑_x ∏_t f_t(x)` | `Blendy::new(source, order, Product::new(d)?, rule, k, memory)` |
+| Tables of small values (integers, GF(2) bits), `∑_x ∏_t f_t(x)` | implement `Small<F>` for the value type, then `SmallValue::new(&[&t1, …], n, order, Product::new(d)?, rule)` |
 | A prover, a transcript, a buffer | `prove_step(&mut prover, &mut t, &mut buf)` |
 
 Rules: claim, message and next claim.
@@ -142,10 +144,41 @@ See `tests/sumcheck.rs`, `masked_run`.
 |---|---|---|---|
 | `Vsbw` | `∑_x g(f(x))` | the tables | linear time; any `Round::coefficients`/`values` rule of the composition's degree |
 | `EqFactored` | `∑_x eq(w, x) · g(f(x))` | the tables plus about `2 · 2^(n/2)` for eq | Gruen messages, split eq tables |
+| `Blendy` | `∏_t f_t(x)` from a `Source` | `2^s` eq + `3 (d+1)^k + d · 2^k`, then `d · 2^(n − s_switch)` | stages of `k` rounds, one pass each; then in-memory rounds |
+| `SmallValue` | `∏_t f_t(x)` over `&[S]` | the borrowed tables plus `d · 2^(n−1)` | round one in small-value arithmetic, then as `Vsbw` |
 
-Both take `Order::LowFirst` (variable 0, bit 0 of an index, bound first) or
-`Order::HighFirst`, and tables shorter than `2^n` (missing entries are zero).
-Neither allocates inside `message` or `bind`.
+All take `Order::LowFirst` (variable 0, bit 0 of an index, bound first) or
+`Order::HighFirst`, and tables shorter than `2^n` (missing entries are zero;
+a `Source` yields all `2^n` entries, zeros included). None allocates inside
+`message` or `bind`. `Blendy` and `SmallValue` give the same messages,
+challenges and final values as `Vsbw` on the same tables and transcript
+(`tests/streaming.rs`).
+
+**`Blendy`** (Chiesa, Fenzi, Gruen, Zhang, ePrint 2024/524). The rounds
+run in stages of `k`. At the start of a stage after `s` bound variables,
+one pass over the source builds, for each assignment of the later
+variables, the `2^k` window values of each table with the bound variables
+fixed (through an eq table of `2^s` entries), multiplies the `d` window
+polynomials in coefficient form and adds the product to an accumulator of
+`(d + 1)^k` coefficients; the stage's `k` messages come from that
+accumulator. At the first stage boundary where `d · 2^(n − s) ≤ memory`,
+one more pass loads the partly bound tables and the rest are `Vsbw`
+rounds. Passes: one per stage before the switch, plus one for the switch.
+`order` must equal `source.order()` (`Error::Shape` otherwise); for
+`Order::HighFirst` the source yields entries in bit-reversed index order
+(see the `Source::order` doc). `memory = 0` streams every round;
+`memory ≥ d · 2^n` loads everything in one pass. `n = 0` and `k = 0` are
+`Error::Shape`; a source error, or a pass shorter than `2^n`, is
+`Error::Source`.
+
+**`SmallValue`** (after Bagad, Domb, Thaler and Gruen). The tables are
+`&[S]` for a caller type implementing `Small<F>`: a zero, an accumulator
+with `acc_one`, `acc_mul` (by a small value), `acc_add`, and lifts into `F`.
+Round one multiplies small values only (about `d²/2` per pair) and lifts
+`d + 1` sums; binding lifts and folds into field tables, and later rounds
+are `Vsbw` rounds. One round only uses small values. The accumulator must
+be exact for the sums formed (for example `u64` values below `2^16`,
+`d ≤ 4`, a `u128` accumulator); GF(2) bits use AND and XOR.
 
 ## Errors
 
@@ -170,5 +203,8 @@ Library code does not panic.
 - No proofs yet. The core functions and `Round` are written as index `while`
   loops so they can be extracted with hax and proved against z-lean's
   `IOPKnowledge/StepRule.lean` and `StepSequence.lean`.
-- Streaming provers (Blendy, window provers) and small-value provers are not
-  written yet; `Source` and `Unreduced` are their interfaces.
+- Not done: window provers; `Blendy` and `SmallValue` for compositions
+  other than `Product`, or with Gruen's eq factor; small-value rounds past
+  round one; `Unreduced` is not used by any strategy yet (`SmallValue`
+  multiplies small values, not field elements, so it has its own trait
+  `Small`).

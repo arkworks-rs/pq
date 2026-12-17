@@ -50,6 +50,53 @@ pub(crate) fn fold<F: FieldElement>(t: &mut Vec<F>, order: Order, half: usize, r
     t.truncate(new_len);
 }
 
+/// Binds the first variable (in `order`) of every table to `r`.
+pub(crate) fn fold_all<F: FieldElement>(tables: &mut [Vec<F>], order: Order, half: usize, r: F) {
+    let mut t = 0;
+    while t < tables.len() {
+        fold(&mut tables[t], order, half, r);
+        t += 1;
+    }
+}
+
+/// Writes to `acc` (length `degree + 1`) the coefficients of the round
+/// polynomial `X ↦ ∑_k g(lo_k + X (hi_k − lo_k))` of tables of logical size
+/// `2 · half`. `lo` and `hi` are scratch of length `arity`.
+pub(crate) fn round_coefficients<F: FieldElement, G: Composition<F>>(
+    tables: &[Vec<F>],
+    order: Order,
+    half: usize,
+    comp: &G,
+    lo: &mut [F],
+    hi: &mut [F],
+    acc: &mut [F],
+) {
+    let mut longest = 0;
+    let mut t = 0;
+    while t < tables.len() {
+        longest = longest.max(tables[t].len());
+        t += 1;
+    }
+    let live = live_pairs(order, longest, half);
+    let mut j = 0;
+    while j < acc.len() {
+        acc[j] = F::ZERO;
+        j += 1;
+    }
+    let mut k = 0;
+    while k < live {
+        let (i0, i1) = pair(order, k, half);
+        let mut t = 0;
+        while t < tables.len() {
+            lo[t] = at(&tables[t], i0);
+            hi[t] = at(&tables[t], i1);
+            t += 1;
+        }
+        comp.accumulate(lo, hi, F::ONE, acc);
+        k += 1;
+    }
+}
+
 /// Proves `∑_{x ∈ {0,1}^n} g(f_1(x), …, f_a(x))` with tables in memory.
 ///
 /// Each round sends the round polynomial in the encoding of the [`Round`]
@@ -139,32 +186,15 @@ impl<F: FieldElement, G: Composition<F>> Strategy<F> for Vsbw<F, G> {
         if out.len() != self.rule.message_len() {
             return Err(Error::Length);
         }
-        let half = self.half();
-        let mut longest = 0;
-        let mut t = 0;
-        while t < self.tables.len() {
-            longest = longest.max(self.tables[t].len());
-            t += 1;
-        }
-        let live = live_pairs(self.order, longest, half);
-        let mut j = 0;
-        while j < self.acc.len() {
-            self.acc[j] = F::ZERO;
-            j += 1;
-        }
-        let mut k = 0;
-        while k < live {
-            let (i0, i1) = pair(self.order, k, half);
-            let mut t = 0;
-            while t < self.tables.len() {
-                self.lo[t] = at(&self.tables[t], i0);
-                self.hi[t] = at(&self.tables[t], i1);
-                t += 1;
-            }
-            self.comp
-                .accumulate(&self.lo, &self.hi, F::ONE, &mut self.acc);
-            k += 1;
-        }
+        round_coefficients(
+            &self.tables,
+            self.order,
+            self.half(),
+            &self.comp,
+            &mut self.lo,
+            &mut self.hi,
+            &mut self.acc,
+        );
         self.rule.encode_coefficients(&self.acc, out)?;
         self.pending = true;
         Ok(())
@@ -175,11 +205,7 @@ impl<F: FieldElement, G: Composition<F>> Strategy<F> for Vsbw<F, G> {
             return Err(Error::Sequence);
         }
         let half = self.half();
-        let mut t = 0;
-        while t < self.tables.len() {
-            fold(&mut self.tables[t], self.order, half, *challenge);
-            t += 1;
-        }
+        fold_all(&mut self.tables, self.order, half, *challenge);
         self.bound += 1;
         self.pending = false;
         Ok(())
