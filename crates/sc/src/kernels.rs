@@ -1,0 +1,350 @@
+//! The inner loops of the zero-check passes as a swappable set, and the
+//! portable implementation of each.
+
+use ark_interop::FieldElement;
+
+/// The inner loops a zero-check prover spends its time in. A strategy takes
+/// the set as a type parameter (default [`Portable`]); a field with faster
+/// code for some of them (GF(2^128) on AVX-512, for one) supplies its own
+/// set. Every implementation must give the same results as [`Portable`].
+///
+/// Entries are read LSB-first: bit `i` of a packed table is bit `i % 64` of
+/// word `i / 64`; a bit past the end of `words` is zero.
+pub trait Kernels<F> {
+    /// `out[j] = ∑_{c < 2^k} weights[c] · bit(j · 2^k + c)`: binds the `k`
+    /// lowest variables of a bit table by `weights` (length `2^k`), the
+    /// table read from bit 0 of `words`.
+    fn fold_low_bits(words: &[u64], k: u32, weights: &[F], out: &mut [F]);
+
+    /// `out[i] = ∑_h weights_high[h] · bit(h · 2^k_low + i)` for
+    /// `i < out.len()` (at most `2^k_low`): binds the high variables of a
+    /// bit table by `weights_high`. Overwrites `out`.
+    fn fold_high_bits(words: &[u64], k_low: u32, weights_high: &[F], out: &mut [F]);
+
+    /// One in-memory eq-factored round of `a · b`. With `r_prev`, first
+    /// binds the lowest variable of `a` and `b` in place:
+    /// `a[k] = a[2k] + r_prev · (a[2k+1] − a[2k])` for `k < 2 · e.len()`,
+    /// the same for `b`. Then, over the pairs `k < e.len()` of the (bound)
+    /// tables, returns
+    /// `(∑_k e[k] a[2k+1] b[2k+1], ∑_k e[k] (a[2k+1] − a[2k]) (b[2k+1] − b[2k]))`,
+    /// the round's `G(1)` and `G(∞)`.
+    ///
+    /// `a` and `b` hold `4 · e.len()` entries with `r_prev`, `2 · e.len()`
+    /// without; pairs that do not fit are left out.
+    fn eq_round_pass(a: &mut [F], b: &mut [F], e: &[F], r_prev: Option<F>) -> (F, F);
+}
+
+/// The generic kernels: any field, no `unsafe`. With the `parallel` feature
+/// a long [`eq_round_pass`](Kernels::eq_round_pass) is split over rayon's
+/// threads.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Portable;
+
+impl<F: FieldElement> Kernels<F> for Portable {
+    fn fold_low_bits(words: &[u64], k: u32, weights: &[F], out: &mut [F]) {
+        let stride = match 1usize.checked_shl(k) {
+            Some(s) => s,
+            None => usize::MAX,
+        };
+        bits_fold_low(
+            words,
+            words.len().saturating_mul(64),
+            stride,
+            weights,
+            0,
+            out,
+        );
+    }
+
+    fn fold_high_bits(words: &[u64], k_low: u32, weights_high: &[F], out: &mut [F]) {
+        bits_fold_high(
+            words,
+            words.len().saturating_mul(64),
+            k_low,
+            weights_high,
+            out,
+        );
+    }
+
+    fn eq_round_pass(a: &mut [F], b: &mut [F], e: &[F], r_prev: Option<F>) -> (F, F) {
+        let f = if r_prev.is_some() { 4 } else { 2 };
+        let mut m = e.len();
+        if a.len() / f < m {
+            m = a.len() / f;
+        }
+        if b.len() / f < m {
+            m = b.len() / f;
+        }
+        let used = m * f;
+        ab_pass(&mut a[..used], &mut b[..used], &e[..m], r_prev, true)
+    }
+}
+
+/// Bit `i` of a packed table with `limit` valid bits.
+#[inline(always)]
+fn bit(words: &[u64], limit: usize, i: usize) -> bool {
+    if i >= limit {
+        return false;
+    }
+    match words.get(i / 64) {
+        Some(w) => (w >> (i % 64)) & 1 == 1,
+        None => false,
+    }
+}
+
+/// Byte `idx` (bits `8 idx … 8 idx + 7`) of a packed table with `limit`
+/// valid bits.
+#[inline(always)]
+fn byte(words: &[u64], limit: usize, idx: usize) -> usize {
+    let b0 = idx.saturating_mul(8);
+    if b0 >= limit {
+        return 0;
+    }
+    let w = match words.get(b0 / 64) {
+        Some(w) => *w,
+        None => return 0,
+    };
+    let v = ((w >> (b0 % 64)) & 0xff) as usize;
+    if limit - b0 < 8 {
+        v & ((1usize << (limit - b0)) - 1)
+    } else {
+        v
+    }
+}
+
+/// `table[x] = ∑_{bit r of x set} w[r]` for the 256 bytes `x`, `w` the
+/// (at most) eight weights of one byte position; missing weights are zero.
+#[inline(always)]
+fn subset_sums<F: FieldElement>(w: &[F], table: &mut [F; 256]) {
+    table[0] = F::ZERO;
+    let mut x = 1usize;
+    while x < 256 {
+        let low = x.trailing_zeros() as usize;
+        let wr = if low < w.len() { w[low] } else { F::ZERO };
+        table[x] = table[x & (x - 1)].add(wr);
+        x += 1;
+    }
+}
+
+/// `out[j] = ∑_{c < stride} weights[c] · bit((start + j) · stride + c)`,
+/// bits at or past `limit` zero, missing weights zero.
+///
+/// For a stride that is a power of two of at least 8, with `weights` of
+/// that length and enough outputs to pay for the tables, it uses one
+/// 256-entry subset-sum table per byte position of the window: one lookup
+/// and one addition per input byte, no multiplication.
+pub(crate) fn bits_fold_low<F: FieldElement>(
+    words: &[u64],
+    limit: usize,
+    stride: usize,
+    weights: &[F],
+    start: usize,
+    out: &mut [F],
+) {
+    let tables_pay = stride >= 8 && stride.is_power_of_two() && weights.len() == stride;
+    if tables_pay && out.len() >= 32 {
+        let per = stride / 8;
+        let base = start.saturating_mul(per);
+        let mut j = 0;
+        while j < out.len() {
+            out[j] = F::ZERO;
+            j += 1;
+        }
+        let mut table = [F::ZERO; 256];
+        let mut q = 0;
+        while q < per {
+            subset_sums(&weights[8 * q..8 * q + 8], &mut table);
+            let mut j = 0;
+            while j < out.len() {
+                let idx = base.saturating_add(j.saturating_mul(per)).saturating_add(q);
+                out[j] = out[j].add(table[byte(words, limit, idx)]);
+                j += 1;
+            }
+            q += 1;
+        }
+        return;
+    }
+    let mut j = 0;
+    while j < out.len() {
+        let first = start.saturating_add(j).saturating_mul(stride);
+        let mut acc = F::ZERO;
+        let mut c = 0;
+        while c < stride && c < weights.len() {
+            if bit(words, limit, first.saturating_add(c)) {
+                acc = acc.add(weights[c]);
+            }
+            c += 1;
+        }
+        out[j] = acc;
+        j += 1;
+    }
+}
+
+/// `out[i] = ∑_h weights_high[h] · bit(h · 2^k_low + i)`, bits at or past
+/// `limit` zero. Rows go in groups of eight: one 256-entry subset-sum table
+/// of the group's weights, then one lookup per (column, group).
+pub(crate) fn bits_fold_high<F: FieldElement>(
+    words: &[u64],
+    limit: usize,
+    k_low: u32,
+    weights_high: &[F],
+    out: &mut [F],
+) {
+    let stride = match 1usize.checked_shl(k_low) {
+        Some(s) => s,
+        None => usize::MAX,
+    };
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = F::ZERO;
+        i += 1;
+    }
+    let mut table = [F::ZERO; 256];
+    let mut g = 0;
+    while g < weights_high.len() {
+        let end = if g + 8 < weights_high.len() {
+            g + 8
+        } else {
+            weights_high.len()
+        };
+        subset_sums(&weights_high[g..end], &mut table);
+        let mut i = 0;
+        while i < out.len() {
+            let mut idx = 0usize;
+            let mut r = 0;
+            while r < end - g {
+                let pos = (g + r).saturating_mul(stride).saturating_add(i);
+                if bit(words, limit, pos) {
+                    idx |= 1 << r;
+                }
+                r += 1;
+            }
+            out[i] = out[i].add(table[idx]);
+            i += 1;
+        }
+        g += 8;
+    }
+}
+
+/// The fold-and-sum of [`Kernels::eq_round_pass`] on one contiguous run:
+/// `a`, `b` hold `f · e.len()` entries, `f = 4` with `r`, else 2.
+fn ab_run<F: FieldElement>(a: &mut [F], b: &mut [F], e: &[F], r: Option<F>) -> (F, F) {
+    let mut g1 = F::ZERO;
+    let mut ginf = F::ZERO;
+    let mut k = 0;
+    while k < e.len() {
+        let (a0, a1, b0, b1) = match r {
+            Some(r) => {
+                let (x0, x1, x2, x3) = (a[4 * k], a[4 * k + 1], a[4 * k + 2], a[4 * k + 3]);
+                let (y0, y1, y2, y3) = (b[4 * k], b[4 * k + 1], b[4 * k + 2], b[4 * k + 3]);
+                let a0 = x0.add(r.mul(x1.sub(x0)));
+                let a1 = x2.add(r.mul(x3.sub(x2)));
+                let b0 = y0.add(r.mul(y1.sub(y0)));
+                let b1 = y2.add(r.mul(y3.sub(y2)));
+                a[2 * k] = a0;
+                a[2 * k + 1] = a1;
+                b[2 * k] = b0;
+                b[2 * k + 1] = b1;
+                (a0, a1, b0, b1)
+            }
+            None => (a[2 * k], a[2 * k + 1], b[2 * k], b[2 * k + 1]),
+        };
+        let ek = e[k];
+        g1 = g1.add(ek.mul(a1.mul(b1)));
+        ginf = ginf.add(ek.mul(a1.sub(a0).mul(b1.sub(b0))));
+        k += 1;
+    }
+    (g1, ginf)
+}
+
+/// [`ab_run`] over the whole of `a`, `b`, split over threads when `par`,
+/// the feature is on and the run is long. Each chunk binds into its own
+/// front; the chunks are then moved down in order.
+pub(crate) fn ab_pass<F: FieldElement>(
+    a: &mut [F],
+    b: &mut [F],
+    e: &[F],
+    r: Option<F>,
+    par: bool,
+) -> (F, F) {
+    #[cfg(feature = "parallel")]
+    if par && e.len() >= 2 * crate::par::MIN_SPLIT {
+        use rayon::prelude::*;
+        let f = if r.is_some() { 4 } else { 2 };
+        let cp = crate::par::chunk_len(e.len());
+        let (g1, ginf) = a
+            .par_chunks_mut(f * cp)
+            .zip(b.par_chunks_mut(f * cp))
+            .zip(e.par_chunks(cp))
+            .map(|((ac, bc), ec)| ab_run(ac, bc, ec, r))
+            .reduce(|| (F::ZERO, F::ZERO), |x, y| (x.0.add(y.0), x.1.add(y.1)));
+        if r.is_some() {
+            compact(a, e.len(), cp);
+            compact(b, e.len(), cp);
+        }
+        return (g1, ginf);
+    }
+    let _ = par;
+    ab_run(a, b, e, r)
+}
+
+/// After a chunked in-place bind of `pairs` new pairs, `cp` per chunk,
+/// chunk `j`'s `2 · cp` results sit at `4 j cp`; move them to `2 j cp`.
+#[cfg(feature = "parallel")]
+fn compact<F: FieldElement>(t: &mut [F], pairs: usize, cp: usize) {
+    let mut j = 1;
+    while j * cp < pairs {
+        let len = if (j + 1) * cp <= pairs {
+            cp
+        } else {
+            pairs - j * cp
+        };
+        let src = 4 * j * cp;
+        t.copy_within(src..src + 2 * len, 2 * j * cp);
+        j += 1;
+    }
+}
+
+/// One contiguous run of [`odd_pass`].
+fn odd_run<F: FieldElement>(c: &mut [F], e: &[F], r: Option<F>) -> F {
+    let mut s = F::ZERO;
+    let mut k = 0;
+    while k < e.len() {
+        let c1 = match r {
+            Some(r) => {
+                let (x0, x1, x2, x3) = (c[4 * k], c[4 * k + 1], c[4 * k + 2], c[4 * k + 3]);
+                let c0 = x0.add(r.mul(x1.sub(x0)));
+                let c1 = x2.add(r.mul(x3.sub(x2)));
+                c[2 * k] = c0;
+                c[2 * k + 1] = c1;
+                c1
+            }
+            None => c[2 * k + 1],
+        };
+        s = s.add(e[k].mul(c1));
+        k += 1;
+    }
+    s
+}
+
+/// With `r`, binds the lowest variable of `c` (`4 · e.len()` entries) in
+/// place; then returns `∑_k e[k] c[2k+1]` over the bound table.
+pub(crate) fn odd_pass<F: FieldElement>(c: &mut [F], e: &[F], r: Option<F>, par: bool) -> F {
+    #[cfg(feature = "parallel")]
+    if par && e.len() >= 2 * crate::par::MIN_SPLIT {
+        use rayon::prelude::*;
+        let f = if r.is_some() { 4 } else { 2 };
+        let cp = crate::par::chunk_len(e.len());
+        let s = c
+            .par_chunks_mut(f * cp)
+            .zip(e.par_chunks(cp))
+            .map(|(cc, ec)| odd_run(cc, ec, r))
+            .reduce(|| F::ZERO, |x, y| x.add(y));
+        if r.is_some() {
+            compact(c, e.len(), cp);
+        }
+        return s;
+    }
+    let _ = par;
+    odd_run(c, e, r)
+}

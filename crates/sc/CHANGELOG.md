@@ -4,6 +4,9 @@
 
 ### Added
 
+- `ZeroCheck` and `RsSkip` accept a point without the skipped variables' coordinates: no eq factor on them
+  (`E(z) = 1`).
+
 - The crate. Traits `StepRule`, `Strategy`, `Claim`, `Transcript`,
   `Composition`, `Source`, `Unreduced`; `Point`, `Order`, `Error`.
 - Lean proofs of the verifier with `Round` rules: the constructors, one
@@ -35,3 +38,24 @@
   in small-value arithmetic only, then `Vsbw` rounds; both orders.
 - `Source::order` now states the entry order of a pass (bit-reversed for
   `Order::HighFirst`).
+- `ZeroCheck`, a prover for `∑_x eq(r, x) (a b − c)(x) = claim` over
+  `Table`s: an optional skip, windows of 1 to 4 rounds read in one pass
+  each, then in-memory eq-factored rounds once the tables fit a memory
+  bound. Rounds use `Round::coefficients(3, Some(1))`; the rule type
+  `ZeroCheckRule` dispatches the first step to the skip's rule.
+  `ZeroCheckConfig`, `ZeroCheckOutput`; `capture` for a table bound by the
+  skip and by caller weights on high variables.
+- The trait `Table` (`read`, `fold_low`, `fold_high`) with `Values`,
+  `Smalls` and `Bits` (subset-sum tables per byte, no multiplication per
+  entry); the function `fold_high`.
+- `MulSub`, the composition `a · b − c`.
+- `EqPoint`, an eq point with coordinates marked fixed.
+- `eq_round`, the round polynomial of a degree-2 eq-factored round from the
+  claim, `G(1)` and `G(∞)`.
+- The trait `SkipKernel`, the univariate skip `RsSkip` (verifier side
+  `Round::domain_sum`) and `NoSkip`.
+- `WindowPass`, `window_round`, `memory_round` and `MAX_WINDOW`: the
+  zero-check's passes for a caller with its own schedule.
+- The trait `Kernels` and its generic implementation `Portable`.
+- Feature `parallel` (optional dependency `rayon`): the zero-check passes
+  split over threads with results equal to the serial ones.

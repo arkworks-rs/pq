@@ -13,6 +13,13 @@ workspace = true
 # The field traits (`RingElement`, `FieldElement`). That crate has no
 # dependency of its own.
 ark-interop = { version = "0.1.0", path = "../interop" }
+# Splits the zero-check passes over threads; off by default.
+rayon = { version = "1.10", optional = true }
+
+[features]
+# Split the passes of `ZeroCheck`, `RsSkip`, `WindowPass` and the portable
+# kernels over rayon's threads. Results do not change.
+parallel = ["dep:rayon"]
 
 [dev-dependencies]
 # GF(2^128) for the characteristic-2 tests.

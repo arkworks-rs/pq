@@ -56,6 +56,8 @@ jobs:
             features: reed-solomon
           - package: ark-sc
             features: ""
+          - package: ark-sc
+            features: parallel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -95,6 +97,16 @@ jobs:
         with:
           toolchain: ${{ matrix.toolchain }}
       - run: cargo test --locked --no-fail-fast --workspace ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
+
+  # ark-sc's split passes (zero-check, skip, kernels) against the serial ones.
+  sc-parallel:
+    name: test (ark-sc, parallel)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --no-fail-fast -p ark-sc
+      - run: cargo test --locked --no-fail-fast -p ark-sc --features parallel
 
   # The SHA-256 kernels need their instructions detected at run time (`std`):
   # the default Linux targets enable none of them at compile time. The job

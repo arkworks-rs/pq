@@ -11,18 +11,35 @@ mod blendy;
 mod composition;
 mod core_fns;
 mod eq_factored;
+mod eq_point;
+mod gruen;
+mod kernels;
+mod mul_sub;
+mod par;
 mod round;
+mod skip;
 mod small_value;
+mod table;
 mod vsbw;
+mod window;
+mod zero_check;
 
 pub use affine::Affine;
 pub use blendy::Blendy;
 pub use composition::Product;
 pub use core_fns::{mask, prove_step, verify_step, verify_step_masked, verify_step_outputs};
 pub use eq_factored::{EqFactored, EqFactoredOutput};
+pub use eq_point::EqPoint;
+pub use gruen::eq_round;
+pub use kernels::{Kernels, Portable};
+pub use mul_sub::MulSub;
 pub use round::Round;
+pub use skip::{NoSkip, RsSkip, SkipKernel};
 pub use small_value::{Small, SmallValue};
+pub use table::{fold_high, Bits, Smalls, Table, Values};
 pub use vsbw::Vsbw;
+pub use window::{memory_round, window_round, WindowPass, MAX_WINDOW};
+pub use zero_check::{ZeroCheck, ZeroCheckConfig, ZeroCheckOutput, ZeroCheckRule};
 
 /// The Fiat–Shamir transcript, supplied by the caller.
 ///

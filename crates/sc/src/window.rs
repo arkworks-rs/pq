@@ -1,0 +1,434 @@
+//! The pieces of an eq-factored zero-check of `a · b − c` that a caller can
+//! drive without [`ZeroCheck`](crate::ZeroCheck): the window pass over
+//! tables, the window's round values, and the in-memory round.
+
+use alloc::vec;
+use alloc::vec::Vec;
+
+use ark_interop::FieldElement;
+
+use crate::kernels::{odd_pass, Kernels};
+use crate::par::{for_slots, threads};
+use crate::table::Table;
+use crate::Error;
+
+/// The largest window width.
+pub const MAX_WINDOW: u32 = 4;
+
+/// `3^w`.
+pub(crate) fn pow3(w: u32) -> usize {
+    let mut p = 1;
+    let mut i = 0;
+    while i < w {
+        p *= 3;
+        i += 1;
+    }
+    p
+}
+
+/// `log2(len)` if `len` is a power of two.
+pub(crate) fn log2_exact(len: usize) -> Option<u32> {
+    if len.is_power_of_two() {
+        Some(len.trailing_zeros())
+    } else {
+        None
+    }
+}
+
+/// One pass over three tables that yields the accumulator of a window of
+/// `w` rounds of the eq-factored zero-check of `a · b − c`.
+///
+/// After `p` variables are bound by weights `prefix` (length `2^p`: the
+/// tensor of the skip's weights and of the eq tables of the challenges so
+/// far), the window is the next `w` variables and the suffix the `s`
+/// variables after it, `p + w + s = n`. For each suffix `y` the pass binds
+/// the prefix through [`Table::fold_low`] to get the `2^w` window values of
+/// each table, extends `a` and `b` to `{0, 1, ∞}^w` (`∞`: the difference
+/// of the values at 1 and 0, the leading coefficient), multiplies, subtracts
+/// `c` (whose `∞` values are zero), and adds the result weighted by
+/// `eq(r_suffix, y)`:
+///
+/// `acc[v] = ∑_y eq(r_suffix, y) · (ã(v, y) · b̃(v, y) − c̃(v, y))`,
+///
+/// `v` in base 3, digit `i` (`0`, `1`, `2` for `∞`) for window variable
+/// `i`. The suffix eq is given split, `eq(r_suffix, y) = e_lo[y mod L] ·
+/// e_hi[y / L]` with `L = e_lo.len()`, so memory for it is about
+/// `2 · 2^(s/2)`.
+///
+/// Memory: per slot (one slot per thread with `parallel`)
+/// `3 · 2^w · block + 4 · 3^w` field elements, allocated in
+/// [`new`](Self::new); [`run`](Self::run) does not allocate. Passes: one
+/// read of each table per call.
+#[derive(Debug)]
+pub struct WindowPass<F> {
+    max_window: u32,
+    block: usize,
+    slots: usize,
+    per: usize,
+    scratch: Vec<F>,
+    /// `map[u]`: the base-3 index of the Boolean window point `u`.
+    map: Vec<usize>,
+    parallel: bool,
+}
+
+impl<F: FieldElement> WindowPass<F> {
+    /// Buffers for windows of up to `max_window` rounds and suffix blocks of
+    /// up to `block` entries (`e_lo.len()`). With `parallel` (and the
+    /// feature) one slot per rayon thread, else one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Shape`] unless `1 ≤ max_window ≤ 4` and `block ≥ 1`.
+    pub fn new(max_window: u32, block: usize, parallel: bool) -> Result<Self, Error> {
+        if max_window == 0 || max_window > MAX_WINDOW || block == 0 {
+            return Err(Error::Shape);
+        }
+        let slots = if parallel { threads() } else { 1 };
+        let nw = 1usize << max_window;
+        let per = nw
+            .checked_mul(block)
+            .and_then(|x| x.checked_mul(3))
+            .and_then(|x| x.checked_add(4 * pow3(max_window)))
+            .ok_or(Error::Shape)?;
+        let total = per.checked_mul(slots).ok_or(Error::Shape)?;
+        let mut map = vec![0usize; nw];
+        let mut u = 0;
+        while u < nw {
+            let mut v = 0;
+            let mut p3 = 1;
+            let mut i = 0;
+            while i < max_window {
+                if (u >> i) & 1 == 1 {
+                    v += p3;
+                }
+                p3 *= 3;
+                i += 1;
+            }
+            map[u] = v;
+            u += 1;
+        }
+        Ok(Self {
+            max_window,
+            block,
+            slots,
+            per,
+            scratch: vec![F::ZERO; total],
+            map,
+            parallel,
+        })
+    }
+
+    /// Writes the window accumulator (length `3^w`) to `acc`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Shape`] if the tables differ in `num_vars`, `w` is 0 or
+    /// above `max_window`, or `prefix`, `e_lo`, `e_hi` are not powers of two
+    /// with `p + w + log2(e_lo.len()) + log2(e_hi.len()) = n`;
+    /// [`Error::Length`] if `e_lo` is longer than `block`, a table is longer
+    /// than `2^n`, or `acc.len() ≠ 3^w`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run<T: Table<F> + ?Sized>(
+        &mut self,
+        a: &T,
+        b: &T,
+        c: &T,
+        prefix: &[F],
+        w: u32,
+        e_lo: &[F],
+        e_hi: &[F],
+        acc: &mut [F],
+    ) -> Result<(), Error> {
+        let n = a.num_vars();
+        if b.num_vars() != n || c.num_vars() != n || w == 0 || w > self.max_window {
+            return Err(Error::Shape);
+        }
+        let p = log2_exact(prefix.len()).ok_or(Error::Shape)?;
+        let l = log2_exact(e_lo.len()).ok_or(Error::Shape)?;
+        let h = log2_exact(e_hi.len()).ok_or(Error::Shape)?;
+        if p as u64 + w as u64 + l as u64 + h as u64 != n as u64 {
+            return Err(Error::Shape);
+        }
+        let size = 1usize.checked_shl(n).ok_or(Error::Shape)?;
+        if a.len() > size || b.len() > size || c.len() > size {
+            return Err(Error::Length);
+        }
+        let n3 = pow3(w);
+        if e_lo.len() > self.block || acc.len() != n3 {
+            return Err(Error::Length);
+        }
+        let live = max3(a.len(), b.len(), c.len());
+        let slots = self.slots;
+        let per = self.per;
+        let map = &self.map[..1usize << w];
+        let max_window = self.max_window;
+        let block = self.block;
+        for_slots(&mut self.scratch, per, slots, self.parallel, |s, buf| {
+            let h0 = s * e_hi.len() / slots;
+            let h1 = (s + 1) * e_hi.len() / slots;
+            let job = Job {
+                a,
+                b,
+                c,
+                prefix,
+                w,
+                e_lo,
+                e_hi,
+                map,
+                live,
+                cap: (1usize << max_window) * block,
+                cap3: pow3(max_window),
+            };
+            job.slot(h0, h1, buf);
+        });
+        let mut v = 0;
+        while v < n3 {
+            acc[v] = F::ZERO;
+            v += 1;
+        }
+        let part_at = 3 * (1usize << max_window) * block + 3 * pow3(max_window);
+        let mut s = 0;
+        while s < slots {
+            let part = &self.scratch[s * per + part_at..s * per + part_at + n3];
+            let mut v = 0;
+            while v < n3 {
+                acc[v] = acc[v].add(part[v]);
+                v += 1;
+            }
+            s += 1;
+        }
+        Ok(())
+    }
+}
+
+fn max3(a: usize, b: usize, c: usize) -> usize {
+    let m = if a > b { a } else { b };
+    if m > c {
+        m
+    } else {
+        c
+    }
+}
+
+/// What one slot of a window pass reads.
+struct Job<'j, F, T: ?Sized> {
+    a: &'j T,
+    b: &'j T,
+    c: &'j T,
+    prefix: &'j [F],
+    w: u32,
+    e_lo: &'j [F],
+    e_hi: &'j [F],
+    map: &'j [usize],
+    live: usize,
+    /// The capacity of one fold buffer, `2^max_window · block`.
+    cap: usize,
+    /// `3^max_window`.
+    cap3: usize,
+}
+
+impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
+    /// Suffix blocks `h0 .. h1` into the slot's partial accumulator.
+    fn slot(&self, h0: usize, h1: usize, buf: &mut [F]) {
+        let (fa, rest) = buf.split_at_mut(self.cap);
+        let (fb, rest) = rest.split_at_mut(self.cap);
+        let (fc, rest) = rest.split_at_mut(self.cap);
+        let (xa, rest) = rest.split_at_mut(self.cap3);
+        let (xb, rest) = rest.split_at_mut(self.cap3);
+        let (inner, part) = rest.split_at_mut(self.cap3);
+        let nw = 1usize << self.w;
+        let n3 = pow3(self.w);
+        let bl = self.e_lo.len();
+        let span = nw * bl;
+        let mut v = 0;
+        while v < n3 {
+            part[v] = F::ZERO;
+            v += 1;
+        }
+        let mut h = h0;
+        while h < h1 {
+            let j0 = h * span;
+            if j0.saturating_mul(self.prefix.len()) >= self.live {
+                break;
+            }
+            self.a.fold_low(self.prefix, j0, &mut fa[..span]);
+            self.b.fold_low(self.prefix, j0, &mut fb[..span]);
+            self.c.fold_low(self.prefix, j0, &mut fc[..span]);
+            let mut v = 0;
+            while v < n3 {
+                inner[v] = F::ZERO;
+                v += 1;
+            }
+            let mut l = 0;
+            while l < bl {
+                let base = l * nw;
+                let mut u = 0;
+                while u < nw {
+                    xa[self.map[u]] = fa[base + u];
+                    xb[self.map[u]] = fb[base + u];
+                    u += 1;
+                }
+                extend(&mut xa[..n3], self.w);
+                extend(&mut xb[..n3], self.w);
+                let el = self.e_lo[l];
+                let mut v = 0;
+                while v < n3 {
+                    inner[v] = inner[v].add(el.mul(xa[v].mul(xb[v])));
+                    v += 1;
+                }
+                let mut u = 0;
+                while u < nw {
+                    let m = self.map[u];
+                    inner[m] = inner[m].sub(el.mul(fc[base + u]));
+                    u += 1;
+                }
+                l += 1;
+            }
+            let eh = self.e_hi[h];
+            let mut v = 0;
+            while v < n3 {
+                part[v] = part[v].add(eh.mul(inner[v]));
+                v += 1;
+            }
+            h += 1;
+        }
+    }
+}
+
+/// Fills the entries of `x` (base 3, `w` digits) that have a digit `2`
+/// from those with digits `0`, `1` only: digit `2` of a coordinate is the
+/// value at 1 minus the value at 0.
+fn extend<F: FieldElement>(x: &mut [F], w: u32) {
+    let mut s = 1;
+    let mut d = 0;
+    while d < w {
+        let outer = x.len() / (3 * s);
+        let mut hi = 0;
+        while hi < outer {
+            let mut lo = 0;
+            while lo < s {
+                let base = hi * 3 * s + lo;
+                x[base + 2 * s] = x[base + s].sub(x[base]);
+                lo += 1;
+            }
+            hi += 1;
+        }
+        s *= 3;
+        d += 1;
+    }
+}
+
+/// `(G(1), G(∞))` of round `i = challenges.len()` of a window, from the
+/// window accumulator of [`WindowPass::run`].
+///
+/// Window variables before `i` are bound to `challenges` (a degree-2
+/// polynomial with values `P(0)`, `P(1)` and leading coefficient `P(∞)` is
+/// `P(0)(1 − x) + P(1) x + P(∞) x (x − 1)` at `x`); variable `i` is set to
+/// `1` or `∞`; variables after `i` are summed over `{0, 1}` with weights
+/// `eq(coords[j], ·)`. `coords` are the eq coordinates of the `w` window
+/// variables (only those after `i` are used).
+///
+/// # Errors
+///
+/// [`Error::Shape`] unless `1 ≤ w ≤ 4` and `challenges.len() < w`;
+/// [`Error::Length`] unless `acc.len() = 3^w` and `coords.len() = w`.
+pub fn window_round<F: FieldElement>(
+    acc: &[F],
+    w: u32,
+    challenges: &[F],
+    coords: &[F],
+) -> Result<(F, F), Error> {
+    if w == 0 || w > MAX_WINDOW || challenges.len() >= w as usize {
+        return Err(Error::Shape);
+    }
+    if acc.len() != pow3(w) || coords.len() != w as usize {
+        return Err(Error::Length);
+    }
+    let i = challenges.len();
+    let mut g1 = F::ZERO;
+    let mut ginf = F::ZERO;
+    let mut v = 0;
+    while v < acc.len() {
+        let mut rest = v;
+        let mut weight = F::ONE;
+        let mut target = 0;
+        let mut j = 0;
+        let mut keep = true;
+        while j < w as usize {
+            let d = rest % 3;
+            rest /= 3;
+            if j < i {
+                let x = challenges[j];
+                weight = weight.mul(match d {
+                    0 => F::ONE.sub(x),
+                    1 => x,
+                    _ => x.mul(x).sub(x),
+                });
+            } else if j == i {
+                target = d;
+                if d == 0 {
+                    keep = false;
+                }
+            } else {
+                let r = coords[j];
+                match d {
+                    0 => weight = weight.mul(F::ONE.sub(r)),
+                    1 => weight = weight.mul(r),
+                    _ => keep = false,
+                }
+            }
+            j += 1;
+        }
+        if keep {
+            let t = weight.mul(acc[v]);
+            if target == 1 {
+                g1 = g1.add(t);
+            } else {
+                ginf = ginf.add(t);
+            }
+        }
+        v += 1;
+    }
+    Ok((g1, ginf))
+}
+
+/// One in-memory eq-factored round of `a · b − c` on field tables:
+/// `(G(1), G(∞))` with `G(1) = ∑_k e[k] (a[2k+1] b[2k+1] − c[2k+1])` and
+/// `G(∞) = ∑_k e[k] (a[2k+1] − a[2k]) (b[2k+1] − b[2k])`, after binding the
+/// lowest variable of each table to `r_prev` in place if given
+/// ([`Kernels::eq_round_pass`] for `a`, `b`).
+///
+/// `e[k]` is the eq weight of pair `k` (the variables after the round's).
+/// With `r_prev` the tables hold `4 · e.len()` entries and the bound ones
+/// are the first `2 · e.len()`; without, `2 · e.len()`.
+///
+/// # Errors
+///
+/// [`Error::Length`] if a table has another length.
+pub fn memory_round<F: FieldElement, K: Kernels<F>>(
+    a: &mut [F],
+    b: &mut [F],
+    c: &mut [F],
+    e: &[F],
+    r_prev: Option<F>,
+) -> Result<(F, F), Error> {
+    memory_round_with::<F, K>(a, b, c, e, r_prev, true)
+}
+
+pub(crate) fn memory_round_with<F: FieldElement, K: Kernels<F>>(
+    a: &mut [F],
+    b: &mut [F],
+    c: &mut [F],
+    e: &[F],
+    r_prev: Option<F>,
+    par: bool,
+) -> Result<(F, F), Error> {
+    let f = if r_prev.is_some() { 4 } else { 2 };
+    let need = e.len().checked_mul(f).ok_or(Error::Length)?;
+    if a.len() != need || b.len() != need || c.len() != need {
+        return Err(Error::Length);
+    }
+    let (g1, ginf) = K::eq_round_pass(a, b, e, r_prev);
+    let c1 = odd_pass(c, e, r_prev, par);
+    Ok((g1.sub(c1), ginf))
+}
