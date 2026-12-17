@@ -16,9 +16,10 @@ name = "hax"
 git = "https://github.com/cryspen/hax-lean"
 rev = "v0.3.42"
 
-# The ark-transforms items that `ReedSolomon` calls (`Domain`, `RingElement`,
-# `Error`, and `Subspace` with its `Domain` impl), extracted by the `subspace`
-# scenario of crates/transforms/hax.toml, and the theorems about them.
+# The ark-transforms items that `ReedSolomon` calls (`Domain`, `Error`, and
+# `Subspace` with its `Domain` impl), extracted by the `subspace` scenario of
+# crates/transforms/hax.toml, and the theorems about them. That project
+# brings the element traits of ark-interop with it.
 [[require]]
 name = "Subspace"
 path = "../../../../transforms/proofs/subspace/lean"

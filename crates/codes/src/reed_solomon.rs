@@ -2,7 +2,8 @@
 
 use alloc::vec::Vec;
 
-use ark_transforms::{Domain, RingElement};
+use ark_interop::RingElement;
+use ark_transforms::Domain;
 
 use crate::{Code, Decoder, Distance, Encoder, Error, LinearCode};
 

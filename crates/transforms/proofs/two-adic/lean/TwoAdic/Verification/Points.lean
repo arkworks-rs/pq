@@ -38,7 +38,7 @@ theorem WF.primitive {self : two_adic.TwoAdic E} {ω shift : E} {n : ℕ}
     (wf : WF self ω shift n) : IsPrimitiveRoot ω (2 ^ n) :=
   (hasOrder_iff ω n).mp wf.order
 
-theorem points_spec (inst : FieldElement E) (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ)
+theorem points_spec (inst : ark_interop.FieldElement E) (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ)
     (wf : WF self ω shift n) :
     two_adic.TwoAdic.points inst self ⦃ r => r.val = 2 ^ n ⦄ := by
   unfold two_adic.TwoAdic.points
@@ -49,7 +49,7 @@ theorem points_spec (inst : FieldElement E) (self : two_adic.TwoAdic E) (ω shif
   exact Nat.mod_eq_of_lt (pow_lt_size hb)
 
 /-- `root_power(i)` is `ω^i` for `i < 2^n`. -/
-theorem root_power_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem root_power_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (index : Std.Usize) (hi : index.val < 2 ^ n) :
     two_adic.TwoAdic.root_power inst self index ⦃ r => r = ω ^ index.val ⦄ := by
@@ -103,7 +103,7 @@ theorem root_power_spec (inst : FieldElement E) (hl : RingLawful inst.RingElemen
       rw [this, zero_sub]
 
 open Classical in
-theorem point_at_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem point_at_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (index : Std.Usize) :
     two_adic.TwoAdic.point_at inst self index ⦃ r =>
@@ -125,7 +125,7 @@ theorem point_at_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementI
 
 open Classical in
 /-- **`point(i)` is `shift · ω^i`**, and `None` past the end of the domain. -/
-theorem point_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem point_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (index : Std.Usize) :
     two_adic.TwoAdic.Insts.Ark_transformsDomain.point inst self index ⦃ r =>
@@ -135,13 +135,13 @@ theorem point_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst
   exact point_at_spec inst hl self ω shift n wf index
 
 /-- `log_size()` is `n`. -/
-theorem log_size_spec (inst : FieldElement E) (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ)
+theorem log_size_spec (inst : ark_interop.FieldElement E) (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ)
     (wf : WF self ω shift n) :
     two_adic.TwoAdic.Insts.Ark_transformsDomain.log_size inst self ⦃ r => r.val = n ⦄ := by
   unfold two_adic.TwoAdic.Insts.Ark_transformsDomain.log_size
   exact (WP.spec_ok _).mpr wf.log_size
 
-theorem basis_row_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem basis_row_loop_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (out : Slice E) (x : E) :
     two_adic.TwoAdic.Insts.Ark_transformsDomain.basis_row_loop inst out x 1 0#usize ⦃ r =>
       r.val.length = out.val.length ∧ ∀ j < out.val.length, fn r j = x ^ j ⦄ := by
@@ -176,7 +176,7 @@ theorem basis_row_loop_spec (inst : FieldElement E) (hl : RingLawful inst.RingEl
 /-- **`basis_row(i, out)`**: `Err(Index)` for `i ≥ 2^n`, then `Err(Length)`
 for `out.len() > 2^n` (with `out` unchanged), and otherwise `Ok` with
 `out[j] = (shift · ω^i)^j`, the monomials at `point(i)`. -/
-theorem basis_row_spec (inst : FieldElement E) (hl : RingLawful inst.RingElementInst)
+theorem basis_row_spec (inst : ark_interop.FieldElement E) (hl : RingLawful inst.RingElementInst)
     (self : two_adic.TwoAdic E) (ω shift : E) (n : ℕ) (wf : WF self ω shift n)
     (index : Std.Usize) (out : Slice E) :
     two_adic.TwoAdic.Insts.Ark_transformsDomain.basis_row inst self index out ⦃ r =>

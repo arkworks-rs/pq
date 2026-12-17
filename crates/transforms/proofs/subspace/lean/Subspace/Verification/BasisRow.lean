@@ -62,7 +62,7 @@ variable {E : Type} [Field E]
 
 /-- The inner loop: `out[F + j] = out[j] · f` for `j < F` while `F + j` is in
 range; the first `F` entries are unchanged. -/
-theorem basis_row_inner_spec (inst : FieldElement E) (hl : Lawful inst)
+theorem basis_row_inner_spec (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (out0 : Slice E) (F : Std.Usize) (f : E) (hF : 2 * F.val ≤ Std.Usize.max) :
     subspace.Subspace.Insts.Ark_transformsDomain.basis_row_loop0_loop0 inst out0 F f 0#usize
       ⦃ r => r.val.length = out0.val.length ∧ (∀ i < F.val, fn r i = fn out0 i) ∧
@@ -113,7 +113,7 @@ theorem basis_row_inner_spec (inst : FieldElement E) (hl : Lawful inst)
 
 /-- The outer loop: after the layers below `layer`, the first
 `min(2 ^ layer, len)` entries are the basis polynomials at the point. -/
-theorem basis_row_outer_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem basis_row_outer_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (index : Std.Usize) (out0 : Slice E) (hlen : out0.val.length ≤ 2 ^ m)
     (h0 : fn out0 0 = 1) :
@@ -180,7 +180,7 @@ theorem basis_row_outer_spec [CharP E 2] (inst : FieldElement E) (hl : Lawful in
 well formed `Subspace` of dimension `m`, for `index < 2 ^ m` and an `out` of
 at most `2 ^ m` entries, `basis_row(index, out)` returns `Ok`, keeps the
 length of `out`, and entry `j` is basis polynomial `j` at point `index`. -/
-theorem basis_row_spec [CharP E 2] (inst : FieldElement E) (hf : LawfulField inst)
+theorem basis_row_spec [CharP E 2] (inst : ark_interop.FieldElement E) (hf : LawfulField inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (index : Std.Usize) (out : Slice E) (hidx : index.val < 2 ^ m)
     (hlen : out.val.length ≤ 2 ^ m) :
@@ -212,7 +212,7 @@ theorem basis_row_spec [CharP E 2] (inst : FieldElement E) (hf : LawfulField ins
 
 /-- The error paths of `basis_row`: an index `≥ 2 ^ m` gives `Err(Index)`,
 and an `out` longer than `2 ^ m` gives `Err(Length)`; `out` is unchanged. -/
-theorem basis_row_error_spec (inst : FieldElement E)
+theorem basis_row_error_spec (inst : ark_interop.FieldElement E)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (index : Std.Usize) (out : Slice E)
     (hbad : 2 ^ m ≤ index.val ∨ 2 ^ m < out.val.length) :
@@ -232,7 +232,7 @@ theorem basis_row_error_spec (inst : FieldElement E)
     exact (WP.spec_ok _).mpr ⟨fun h => absurd h hi, fun _ _ => rfl⟩
 
 /-- `basis_row_spec` for any struct that `affine(basis, offset)` returned. -/
-theorem basis_row_spec_of_affine [CharP E 2] (inst : FieldElement E) (hf : LawfulField inst)
+theorem basis_row_spec_of_affine [CharP E 2] (inst : ark_interop.FieldElement E) (hf : LawfulField inst)
     (basis : Slice E) (offset : E) (self : subspace.Subspace E)
     (h : AffinePost basis offset (core.result.Result.Ok self))
     (index : Std.Usize) (out : Slice E) (hidx : index.val < 2 ^ basis.val.length)

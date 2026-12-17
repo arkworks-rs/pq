@@ -28,6 +28,7 @@ name = "ark-codes"
 version = "0.1.0"
 dependencies = [
  "ark-codes",
+ "ark-interop",
  "ark-transforms",
 ]
 
@@ -36,6 +37,7 @@ name = "ark-hardware"
 version = "0.1.0"
 dependencies = [
  "ark-hashers",
+ "ark-interop",
  "ark-transforms",
  "blake3",
  "sha2",
@@ -48,6 +50,10 @@ dependencies = [
  "blake3",
  "sha2",
 ]
+
+[[package]]
+name = "ark-interop"
+version = "0.1.0"
 
 [[package]]
 name = "ark-mc"
@@ -66,6 +72,7 @@ name = "ark-transforms"
 version = "0.1.0"
 dependencies = [
  "ark-hardware",
+ "ark-interop",
 ]
 
 [[package]]

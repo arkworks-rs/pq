@@ -68,7 +68,7 @@ theorem check_shape_ok (size rows len : Std.Usize) (hrows : rows.val ≠ 0)
     core.Usize.Insts.CoreCmpPartialEqUsize, WP.spec_ok]
 
 /-- The layers loop on `rows` rows: every row reaches the end of the layers. -/
-theorem forward_rows_loop_spec_rows [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_rows_loop_spec_rows [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (data : Slice E) (layer : Std.Usize) (hlayer : layer.val = m)
     (hlen : data.val.length = 2 ^ m * rows.val) :
@@ -113,7 +113,7 @@ row.**  The rows are entry-major (entry `j` of row `r` at index
 well formed `Subspace` over a linearly independent basis the transform
 returns `Ok`, and entry `i` of row `r` of the result is the value at point
 `i` of the polynomial whose novel-basis coefficients are row `r` of `data`. -/
-theorem forward_rows_encode_rows [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_rows_encode_rows [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0)
     (rows : Std.Usize) (hrows : 0 < rows.val)
@@ -148,7 +148,7 @@ theorem forward_rows_encode_rows [CharP E 2] (inst : FieldElement E) (hl : Lawfu
 /-- The same with every row a message of `k ≤ 2 ^ m` entries followed by
 zeros, as `ark-codes` lays out the rows before the transform: entry `i` of
 row `r` of the result is the encoding of message `c r`. -/
-theorem forward_rows_encode_message_rows [CharP E 2] (inst : FieldElement E) (hl : Lawful inst)
+theorem forward_rows_encode_message_rows [CharP E 2] (inst : ark_interop.FieldElement E) (hl : Lawful inst)
     (self : subspace.Subspace E) (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (hind : ∀ L < m, (Wpoly β L).eval (β L) ≠ 0)
     (rows : Std.Usize) (hrows : 0 < rows.val)
@@ -171,7 +171,7 @@ theorem forward_rows_encode_message_rows [CharP E 2] (inst : FieldElement E) (hl
 
 /-- `forward_rows_encode_rows` for any `Subspace` that `affine` returned:
 `WF` and the nonzero hypotheses are discharged by `affine_spec`. -/
-theorem forward_rows_encode_rows_of_affine [CharP E 2] (inst : FieldElement E)
+theorem forward_rows_encode_rows_of_affine [CharP E 2] (inst : ark_interop.FieldElement E)
     (hf : LawfulField inst) (basis : Slice E) (offset : E) (self : subspace.Subspace E)
     (h : AffinePost basis offset (core.result.Result.Ok self))
     (rows : Std.Usize) (hrows : 0 < rows.val)
@@ -190,7 +190,7 @@ theorem forward_rows_encode_rows_of_affine [CharP E 2] (inst : FieldElement E)
 
 /-- `forward_rows_encode_message_rows` for any `Subspace` that `affine`
 returned. -/
-theorem forward_rows_encode_message_rows_of_affine [CharP E 2] (inst : FieldElement E)
+theorem forward_rows_encode_message_rows_of_affine [CharP E 2] (inst : ark_interop.FieldElement E)
     (hf : LawfulField inst) (basis : Slice E) (offset : E) (self : subspace.Subspace E)
     (h : AffinePost basis offset (core.result.Result.Ok self))
     (rows : Std.Usize) (hrows : 0 < rows.val)
@@ -241,7 +241,7 @@ theorem check_shape_spec (size rows len : Std.Usize) :
 /-- The error paths of `forward_rows`: zero rows give `Err(Rows)`, a length
 other than `2 ^ m * rows` gives `Err(Length)`, and in both cases `data` is
 returned unchanged. -/
-theorem forward_rows_error_spec (inst : FieldElement E) (self : subspace.Subspace E)
+theorem forward_rows_error_spec (inst : ark_interop.FieldElement E) (self : subspace.Subspace E)
     (β : ℕ → E) (offset : E) (m : ℕ) (wf : WF self β offset m)
     (rows : Std.Usize) (data : Slice E)
     (hbad : rows.val = 0 ∨ data.val.length ≠ 2 ^ m * rows.val) :

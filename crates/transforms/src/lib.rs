@@ -12,40 +12,7 @@ mod two_adic;
 pub use subspace::Subspace;
 pub use two_adic::TwoAdic;
 
-/// The arithmetic a transform runs on: what this crate needs from an element
-/// of a commutative ring.
-///
-/// Implement it for your own type. The crate ships no ring and no field.
-///
-/// `add` and `mul` must be associative and commutative with identities
-/// [`ZERO`](RingElement::ZERO) and [`ONE`](RingElement::ONE), `mul` must
-/// distribute over `add`, and `sub` must undo `add`.
-pub trait RingElement: Copy + Eq + Send + Sync {
-    /// The additive identity.
-    const ZERO: Self;
-    /// The multiplicative identity.
-    const ONE: Self;
-
-    /// `self + rhs`.
-    #[must_use]
-    fn add(self, rhs: Self) -> Self;
-
-    /// `self - rhs`.
-    #[must_use]
-    fn sub(self, rhs: Self) -> Self;
-
-    /// `self * rhs`.
-    #[must_use]
-    fn mul(self, rhs: Self) -> Self;
-}
-
-/// A [`RingElement`] of a field: every element except `ZERO` has an inverse.
-///
-/// Only building a domain asks for this. The transforms do not divide.
-pub trait FieldElement: RingElement {
-    /// `1 / self`, or `None` for `ZERO`.
-    fn inverse(self) -> Option<Self>;
-}
+use ark_interop::RingElement;
 
 /// A set of `2^log_size` distinct points, a polynomial basis for it, and the
 /// transform between coefficients in that basis and values at the points.

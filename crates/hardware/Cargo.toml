@@ -25,6 +25,8 @@ ark-hashers = { version = "0.1.0", path = "../hashers" }
 # only the 1.8 releases the CI tests are accepted (`min-blake3` runs the
 # oldest, the lock file holds the newest).
 blake3 = { version = ">=1.8.3, <1.9", default-features = false, optional = true }
+# `gf2-128`: the element traits, implemented for `gf2_128::Element`.
+ark-interop = { version = "0.1.0", path = "../interop", optional = true }
 
 [features]
 default = []
@@ -34,7 +36,7 @@ std = ["blake3?/std"]
 sha256 = []
 blake3 = ["dep:blake3"]
 # Butterflies of the additive transform over GF(2^128) (AVX-512, VPCLMULQDQ).
-gf2-128 = []
+gf2-128 = ["dep:ark-interop"]
 
 [dev-dependencies]
 ark-transforms = { version = "0.1.0", path = "../transforms" }

@@ -14,6 +14,13 @@ names the file that holds it. Paths are relative to `lean/`.
 impl is excluded (Aeneas mistranslates it). No external function is assumed:
 `Subspace/Assumptions/` is empty and the extraction has no axiom.
 
+`RingElement` and `FieldElement` are in ark-interop and are extracted there
+(`cargo hax extract -p ark-interop interop`, to
+`crates/interop/proofs/interop/lean`). `lakefile.toml` requires that project
+by path, and `Subspace/Assumptions/TypesExternal.lean` imports
+`Interop.Extraction.Types`, so the names `ark_interop.RingElement` and
+`ark_interop.FieldElement` resolve.
+
 `two_adic.rs` is extracted and proved separately: `../two-adic/NOTES.md`.
 
 ## What is proved
