@@ -37,6 +37,23 @@ fn fold_low_bits_equals_portable() {
 }
 
 #[test]
+fn fold_values_equals_portable() {
+    let mut rng = Rng(14);
+    for k in [1u32, 2, 3, 4, 6, 7] {
+        for outs in [0usize, 3, 9, 1 << 12] {
+            for short in [0usize, 1, 7] {
+                let w = els(&mut rng, 1 << k);
+                let x = els(&mut rng, (outs << k).saturating_sub(short));
+                let (mut got, mut want) = (els(&mut rng, outs), els(&mut rng, outs));
+                <Hw as Kernels<Element>>::fold_values(&x, k, &w, &mut got);
+                <Portable as Kernels<Element>>::fold_values(&x, k, &w, &mut want);
+                assert_eq!(got, want, "k = {k}, outs = {outs}, short = {short}");
+            }
+        }
+    }
+}
+
+#[test]
 fn fold_high_bits_equals_portable() {
     let mut rng = Rng(12);
     for k_low in [6u32, 7, 9, 13] {

@@ -8,7 +8,7 @@ use alloc::vec::Vec;
 use ark_interop::FieldElement;
 
 use crate::kernels::{odd_pass, Kernels};
-use crate::par::{for_slots, threads};
+use crate::par::{for_slots, for_slots_out, threads};
 use crate::table::Table;
 use crate::Error;
 
@@ -177,6 +177,55 @@ impl<F: FieldElement> WindowPass<F> {
         e_hi: &[F],
         acc: &mut [F],
     ) -> Result<(), Error> {
+        self.pass::<T, K>([a, b, c], prefix, w, e_lo, e_hi, acc, None)
+    }
+
+    /// [`run_with`](Self::run_with), also storing the tables bound by
+    /// `prefix`: `out[t][j] = ∑_{x < 2^p} prefix[x] · t.entry(j · 2^p + x)`
+    /// for every `j < out[t].len()`, which must be the number of bound
+    /// entries that can be nonzero, `⌈t.len() / 2^p⌉`. Those are the tables
+    /// of the in-memory phase: a later pass reads them with the window's
+    /// challenges as its prefix. The blocks past the stored entries of `a`
+    /// or `b` (which add no product) are still read for the tables that
+    /// have entries there.
+    ///
+    /// # Errors
+    ///
+    /// As for [`run_with`](Self::run_with); [`Error::Length`] if an output
+    /// has another length.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_store_with<T: Table<F> + ?Sized, K: Kernels<F>>(
+        &mut self,
+        tables: [&T; 3],
+        prefix: &[F],
+        w: u32,
+        e_lo: &[F],
+        e_hi: &[F],
+        acc: &mut [F],
+        out: [&mut [F]; 3],
+    ) -> Result<(), Error> {
+        let mut t = 0;
+        while t < 3 {
+            if out[t].len() != tables[t].len().div_ceil(prefix.len().max(1)) {
+                return Err(Error::Length);
+            }
+            t += 1;
+        }
+        self.pass::<T, K>(tables, prefix, w, e_lo, e_hi, acc, Some(out))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pass<T: Table<F> + ?Sized, K: Kernels<F>>(
+        &mut self,
+        tables: [&T; 3],
+        prefix: &[F],
+        w: u32,
+        e_lo: &[F],
+        e_hi: &[F],
+        acc: &mut [F],
+        out: Option<[&mut [F]; 3]>,
+    ) -> Result<(), Error> {
+        let [a, b, c] = tables;
         let n = a.num_vars();
         if b.num_vars() != n || c.num_vars() != n || w == 0 || w > self.max_window {
             return Err(Error::Shape);
@@ -195,9 +244,20 @@ impl<F: FieldElement> WindowPass<F> {
         if e_lo.len() > self.block || acc.len() != n3 {
             return Err(Error::Length);
         }
+        let store = out.is_some();
         // A block past the stored entries of `a` or of `b` has a zero product.
         let ab_live = if a.len() < b.len() { a.len() } else { b.len() };
-        let live = if ab_live > c.len() { ab_live } else { c.len() };
+        let mut live = if ab_live > c.len() { ab_live } else { c.len() };
+        if store {
+            // Every stored entry is written.
+            let mut t = 0;
+            while t < 3 {
+                if tables[t].len() > live {
+                    live = tables[t].len();
+                }
+                t += 1;
+            }
+        }
         let slots = self.slots;
         let per = self.per;
         let map = &self.map[..1usize << w];
@@ -205,30 +265,40 @@ impl<F: FieldElement> WindowPass<F> {
         let block = self.block;
         // The slots share the blocks that hold stored entries; the rest add
         // nothing.
-        let raw = (1usize << w)
-            .saturating_mul(e_lo.len())
-            .saturating_mul(prefix.len());
+        let span = (1usize << w).saturating_mul(e_lo.len());
+        let raw = span.saturating_mul(prefix.len());
         let hl = live.div_ceil(raw);
         let hl = if hl < e_hi.len() { hl } else { e_hi.len() };
-        for_slots(&mut self.scratch, per, slots, self.parallel, |s, buf| {
-            let h0 = s * hl / slots;
-            let h1 = (s + 1) * hl / slots;
-            let job = Job {
-                a,
-                b,
-                c,
-                prefix,
-                w,
-                e_lo,
-                e_hi,
-                map,
-                live,
-                ab_live,
-                cap: (1usize << max_window) * block,
-                cap3: pow3(max_window),
-            };
-            job.slot::<K>(h0, h1, buf);
-        });
+        let job = Job {
+            a,
+            b,
+            c,
+            prefix,
+            w,
+            e_lo,
+            e_hi,
+            map,
+            live,
+            ab_live,
+            cap: (1usize << max_window) * block,
+            cap3: pow3(max_window),
+        };
+        // Slot `s` takes the blocks `[s hl / slots, (s + 1) hl / slots)`.
+        let first = |s: usize| s * hl / slots;
+        match out {
+            None => for_slots(&mut self.scratch, per, slots, self.parallel, |s, buf| {
+                job.slot::<K>(first(s), first(s + 1), buf, None);
+            }),
+            Some(out) => for_slots_out(
+                &mut self.scratch,
+                per,
+                slots,
+                self.parallel,
+                out,
+                |s| first(s) * span,
+                |s, buf, out| job.slot::<K>(first(s), first(s + 1), buf, Some(out)),
+            ),
+        }
         let mut v = 0;
         while v < n3 {
             acc[v] = F::ZERO;
@@ -260,7 +330,7 @@ struct Job<'j, F, T: ?Sized> {
     e_hi: &'j [F],
     map: &'j [usize],
     /// The entries past which every table is zero, the product `a · b`
-    /// included.
+    /// included (with a store: every stored table).
     live: usize,
     /// The entries past which `a` or `b` is zero.
     ab_live: usize,
@@ -271,13 +341,23 @@ struct Job<'j, F, T: ?Sized> {
 }
 
 impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
-    /// Suffix blocks `h0 .. h1` into the slot's partial accumulator.
-    fn slot<K: Kernels<F>>(&self, h0: usize, h1: usize, buf: &mut [F]) {
+    /// Suffix blocks `h0 .. h1` into the slot's partial accumulator; with
+    /// `out`, the bound entries of those blocks (`out[t][0]` is entry
+    /// `h0 · span` of table `t`) are stored.
+    fn slot<K: Kernels<F>>(
+        &self,
+        h0: usize,
+        h1: usize,
+        buf: &mut [F],
+        mut out: Option<[&mut [F]; 3]>,
+    ) {
         let (fa, rest) = buf.split_at_mut(self.cap);
         let (fb, rest) = rest.split_at_mut(self.cap);
         let (fc, rest) = rest.split_at_mut(self.cap);
         let (_, rest) = rest.split_at_mut(2 * self.cap3);
         let (inner, part) = rest.split_at_mut(self.cap3);
+        let fold = [fa, fb, fc];
+        let tables = [self.a, self.b, self.c];
         let nw = 1usize << self.w;
         let n3 = pow3(self.w);
         let bl = self.e_lo.len();
@@ -290,43 +370,88 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
         let mut h = h0;
         while h < h1 {
             let j0 = h * span;
-            if j0.saturating_mul(self.prefix.len()) >= self.live {
+            let at = j0.saturating_mul(self.prefix.len());
+            if at >= self.live {
                 break;
             }
-            // A block past the stored entries of a table folds to zero:
-            // past `a`'s or `b`'s the products vanish, past `c`'s its term.
-            let at = j0.saturating_mul(self.prefix.len());
-            let c_here = at < self.c.len();
-            if c_here {
-                self.c.fold_low(self.prefix, j0, &mut fc[..span]);
+            // Bind the prefix of each table that has entries in this block
+            // (into the store where there is one); a block past the stored
+            // entries of a table folds to zero: past `a`'s or `b`'s the
+            // products vanish, past `c`'s its term.
+            let mut here = [false; 3];
+            let mut t = 0;
+            while t < 3 {
+                let needed = if t == 2 {
+                    at < self.c.len()
+                } else {
+                    at < self.ab_live || (out.is_some() && at < tables[t].len())
+                };
+                if needed {
+                    here[t] = true;
+                    match &mut out {
+                        Some(o) => {
+                            let off = j0 - h0 * span;
+                            let room = o[t].len().saturating_sub(off);
+                            if room >= span {
+                                tables[t].fold_low(self.prefix, j0, &mut o[t][off..off + span]);
+                            } else {
+                                tables[t].fold_low(self.prefix, j0, &mut fold[t][..span]);
+                                let mut i = 0;
+                                while i < room {
+                                    o[t][off + i] = fold[t][i];
+                                    i += 1;
+                                }
+                            }
+                        }
+                        None => tables[t].fold_low(self.prefix, j0, &mut fold[t][..span]),
+                    }
+                }
+                t += 1;
             }
             let mut v = 0;
             while v < n3 {
                 inner[v] = F::ZERO;
                 v += 1;
             }
-            if at < self.ab_live {
-                self.a.fold_low(self.prefix, j0, &mut fa[..span]);
-                self.b.fold_low(self.prefix, j0, &mut fb[..span]);
-                K::window_products(
-                    self.w,
-                    &fa[..span],
-                    &fb[..span],
-                    self.e_lo,
-                    &mut inner[..n3],
-                );
-            }
-            let mut l = 0;
-            while c_here && l < bl {
-                let base = l * nw;
-                let el = self.e_lo[l];
-                let mut u = 0;
-                while u < nw {
-                    let m = self.map[u];
-                    inner[m] = inner[m].sub(el.mul(fc[base + u]));
-                    u += 1;
+            let ab = at < self.ab_live;
+            let c_here = here[2];
+            if ab || c_here {
+                let off = j0 - h0 * span;
+                let [fa, fb, fc] = &fold;
+                // Whether table `t`'s values of this block are in the store
+                // (else in its fold buffer).
+                let stored = |t: usize| match &out {
+                    Some(o) => o[t].len().saturating_sub(off) >= span,
+                    None => false,
+                };
+                let (in_a, in_b, in_c) = (stored(0), stored(1), stored(2));
+                let ua: &[F] = match (&out, in_a) {
+                    (Some(o), true) => &o[0][off..off + span],
+                    _ => &fa[..span],
+                };
+                let ub: &[F] = match (&out, in_b) {
+                    (Some(o), true) => &o[1][off..off + span],
+                    _ => &fb[..span],
+                };
+                let uc: &[F] = match (&out, in_c) {
+                    (Some(o), true) => &o[2][off..off + span],
+                    _ => &fc[..span],
+                };
+                if ab {
+                    K::window_products(self.w, ua, ub, self.e_lo, &mut inner[..n3]);
                 }
-                l += 1;
+                let mut l = 0;
+                while c_here && l < bl {
+                    let base = l * nw;
+                    let el = self.e_lo[l];
+                    let mut u = 0;
+                    while u < nw {
+                        let m = self.map[u];
+                        inner[m] = inner[m].sub(el.mul(uc[base + u]));
+                        u += 1;
+                    }
+                    l += 1;
+                }
             }
             let eh = self.e_hi[h];
             let mut v = 0;

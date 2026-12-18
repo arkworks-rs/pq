@@ -14,8 +14,9 @@
 //!   VPCLMULQDQ. [`Kernels::detect`] returns `None` on a CPU without them.
 //!
 //! The free functions of this module ([`fold_low_bits`], [`fold_high_bits`],
-//! [`eq_round_pass`], [`window_products`]) take the second where the CPU has
-//! it and the first otherwise.
+//! [`eq_round_pass`], [`eq_round_into`], [`fold_values`],
+//! [`window_products`]) take the second where the CPU has it and the first
+//! otherwise.
 //!
 //! A packed bit table is a slice of `u64` words, entry `i` being bit
 //! `i % 64` of word `i / 64`. Every kernel works on the slices it is given; splitting a pass
@@ -123,6 +124,21 @@ impl Kernels {
         portable::eq_round_into(a, b, e, r, out_a, out_b)
     }
 
+    /// [`portable::fold_values`] on the CPU kernels.
+    ///
+    /// # Panics
+    /// As [`portable::fold_values`].
+    #[inline]
+    #[allow(unused_variables, clippy::unused_self)]
+    pub fn fold_values(self, src: &[u128], k: u32, weights: &[u128], out: &mut [u128]) {
+        check_fold_values(src, k, weights, out);
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: as in `fold_low_bits`.
+        unsafe {
+            backend::fold_values(src, k, weights, out);
+        }
+    }
+
     /// [`portable::window_products`] on the CPU kernels.
     ///
     /// # Panics
@@ -194,6 +210,18 @@ pub fn eq_round_into(
     }
 }
 
+/// [`portable::fold_values`], on the CPU kernels where the CPU has them.
+///
+/// # Panics
+/// As [`portable::fold_values`].
+#[inline]
+pub fn fold_values(src: &[u128], k: u32, weights: &[u128], out: &mut [u128]) {
+    match Kernels::detect() {
+        Some(cpu) => cpu.fold_values(src, k, weights, out),
+        None => portable::fold_values(src, k, weights, out),
+    }
+}
+
 /// [`portable::window_products`], on the CPU kernels where the CPU has them.
 ///
 /// # Panics
@@ -253,6 +281,15 @@ fn check_eq_into(a: &[u128], b: &[u128], e: &[u128], out_a: &[u128], out_b: &[u1
     );
     assert_eq!(out_a.len(), 2 * e.len(), "out_a.len() != 2 e.len()");
     assert_eq!(out_b.len(), 2 * e.len(), "out_b.len() != 2 e.len()");
+}
+
+fn check_fold_values(src: &[u128], k: u32, weights: &[u128], out: &[u128]) {
+    assert!((2..=6).contains(&k), "k = {k} is outside 2..=6");
+    assert_eq!(weights.len(), 1 << k, "weights.len() != 2^k");
+    assert!(
+        src.len() <= out.len().saturating_mul(1 << k),
+        "src.len() > out.len() * 2^k"
+    );
 }
 
 fn check_window(w: u32, u: &[u128], v: &[u128], e: &[u128], acc: &[u128]) {
@@ -371,8 +408,8 @@ fn extend<T: Copy>(w: usize, values: &mut [T; 27], add: impl Fn(T, T) -> T) {
 /// the CPU kernels return the same.
 pub mod portable {
     use super::{
-        check_eq_into, check_eq_round, check_fold_high, check_fold_low, check_window, extend, mul,
-        transpose8,
+        check_eq_into, check_eq_round, check_fold_high, check_fold_low, check_fold_values,
+        check_window, extend, mul, transpose8,
     };
 
     /// The 256 sums of the subsets of eight weights: entry `s` is the sum of
@@ -527,6 +564,27 @@ pub mod portable {
 
     /// The products of a window of `w` rounds (1 <= w <= 3) of two tables.
     ///
+    /// `out[j] = sum over c < 2^k of weights[c] * src[j * 2^k + c]`: binds the
+    /// `k` lowest variables of a field table. Entries past the end of `src`
+    /// are zero.
+    ///
+    /// # Panics
+    /// If `k` is outside 2..=6, `weights.len() != 2^k`, or
+    /// `src.len() > out.len() * 2^k`.
+    pub fn fold_values(src: &[u128], k: u32, weights: &[u128], out: &mut [u128]) {
+        check_fold_values(src, k, weights, out);
+        let per = 1usize << k;
+        for (j, o) in out.iter_mut().enumerate() {
+            let mut acc = 0;
+            for (c, &w) in weights.iter().enumerate() {
+                if let Some(&x) = src.get(j * per + c) {
+                    acc ^= mul(w, x);
+                }
+            }
+            *o = acc;
+        }
+    }
+
     /// Suffix `s` has the 2^w values `u[s * 2^w + x]` and `v[s * 2^w + x]`,
     /// bit `i` of `x` being coordinate `i`. Each is extended to the 3^w
     /// points of {0, 1, inf}^w (index `sum d_i 3^i`, digit 2 for inf, the
@@ -1329,6 +1387,59 @@ mod backend {
         (sum1, suminf)
     }
 
+    // fold_values --------------------------------------------------------
+    //
+    // Four outputs at a time: the 2^k inputs of an output, four per vector,
+    // times the weights in the same lanes, summed unreduced; then a 4 x 4
+    // transpose turns the four vectors of lane sums into one vector of the
+    // four outputs, reduced once.
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    pub(super) fn fold_values(src: &[u128], k: u32, weights: &[u128], out: &mut [u128]) {
+        let per = 1usize << k;
+        let q = per / 4;
+        let zero = _mm512_setzero_si512();
+        let mut wv = [zero; 16];
+        for (v, w) in wv.iter_mut().enumerate().take(q) {
+            // SAFETY: weights `4 v .. 4 v + 4` are inside `weights` (2^k).
+            *w = unsafe { load(weights.as_ptr().add(4 * v)) };
+        }
+        let full = (src.len() / (4 * per)).min(out.len() / 4);
+        for g in 0..full {
+            let mut sums = [[zero; 3]; 4];
+            for (t, sum) in sums.iter_mut().enumerate() {
+                let base = (4 * g + t) * per;
+                for (v, &w) in wv.iter().enumerate().take(q) {
+                    // SAFETY: elements `base + 4 v .. + 4` are inside the
+                    // `4 (g + 1) per <= src.len()` of `src`.
+                    let x = unsafe { load(src.as_ptr().add(base + 4 * v)) };
+                    let (l, m, h) = product(x, w);
+                    sum[0] = _mm512_xor_si512(sum[0], l);
+                    sum[1] = _mm512_xor_si512(sum[1], m);
+                    sum[2] = _mm512_xor_si512(sum[2], h);
+                }
+            }
+            // Lane `t` of part `i`: the sum of the lanes of output `t`.
+            let part = |i: usize| {
+                let c = transpose4([sums[0][i], sums[1][i], sums[2][i], sums[3][i]]);
+                _mm512_ternarylogic_epi64::<0x96>(c[0], c[1], _mm512_xor_si512(c[2], c[3]))
+            };
+            let r = reduce3(part(0), part(1), part(2));
+            // SAFETY: outputs `4 g .. 4 g + 4` are inside `out`.
+            unsafe { store(out.as_mut_ptr().add(4 * g), r) };
+        }
+        // The rest one at a time (entries past `src` are zero).
+        for (j, o) in out.iter_mut().enumerate().skip(4 * full) {
+            let mut acc = 0;
+            for (c, &w) in weights.iter().enumerate() {
+                if let Some(&x) = src.get(j * per + c) {
+                    acc ^= mul(w, x);
+                }
+            }
+            *o = acc;
+        }
+    }
+
     // window_products ----------------------------------------------------
 
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
@@ -1734,6 +1845,38 @@ mod tests {
                 check("dispatch", &|x, y| eq_round_into(&a, &b, &e, r, x, y));
                 if let Some(cpu) = cpu {
                     check("cpu", &|x, y| cpu.eq_round_into(&a, &b, &e, r, x, y));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fold_values_equals_the_reference() {
+        let mut rng = Rng(23);
+        for k in 2..=6u32 {
+            let weights = rng.elements(1 << k);
+            for outs in [1usize, 4, 7, 33] {
+                for short in [0usize, 1, 5] {
+                    let len = (outs << k).saturating_sub(short);
+                    let src = rng.elements(len);
+                    let want: Vec<u128> = (0..outs)
+                        .map(|j| {
+                            (0..1usize << k)
+                                .filter(|c| (j << k) + c < len)
+                                .fold(0, |a, c| a ^ rmul(weights[c], src[(j << k) + c]))
+                        })
+                        .collect();
+                    let mut got = std::vec![0u128; outs];
+                    portable::fold_values(&src, k, &weights, &mut got);
+                    assert_eq!(got, want, "portable k {k} outs {outs}");
+                    got.fill(0);
+                    fold_values(&src, k, &weights, &mut got);
+                    assert_eq!(got, want, "dispatch k {k} outs {outs}");
+                    if let Some(cpu) = cpu() {
+                        got.fill(0);
+                        cpu.fold_values(&src, k, &weights, &mut got);
+                        assert_eq!(got, want, "cpu k {k} outs {outs}");
+                    }
                 }
             }
         }

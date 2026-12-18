@@ -169,6 +169,21 @@ impl Kernels<Element> for Hw {
         (Element(g1), Element(ginf))
     }
 
+    fn fold_values(src: &[Element], k: u32, weights: &[Element], out: &mut [Element]) {
+        let exact = (2..=6).contains(&k)
+            && weights.len() == 1 << k
+            && src.len() <= out.len().saturating_mul(1 << k);
+        if !exact {
+            return <Portable as Kernels<Element>>::fold_values(src, k, weights, out);
+        }
+        hw::fold_values(
+            Element::as_words(src),
+            k,
+            Element::as_words(weights),
+            Element::as_words_mut(out),
+        );
+    }
+
     fn window_products(w: u32, u: &[Element], v: &[Element], e: &[Element], acc: &mut [Element]) {
         let exact = (1..=3).contains(&w)
             && Some(u.len()) == e.len().checked_mul(1 << w)

@@ -113,7 +113,7 @@ fn main() -> Result<(), Error> {
 | Bind the high variables, keep `k_low` low ones | `fold_high(&t, k_low, &weights_high, &mut out)` |
 | After a skip, one table bound by the skip and by your weights on high variables | `zero_check.capture(table, k_low, &weights_high, &mut out)` |
 | `G(1)`, `G(∞)` and the claim of a degree-2 eq-factored round, want the round polynomial | `eq_round(claim, scale, r_j, g1, ginf)` → `[c0, c1, c2, c3]` |
-| Your own zero-check driver | `WindowPass::new(max_window, block, parallel)` + `run` (or `run_with::<T, K>`), `window_round`, `memory_round::<F, Portable>` |
+| Your own zero-check driver | `WindowPass::new(max_window, block, parallel)` + `run` (or `run_with::<T, K>`, `run_store_with::<T, K>` to store the bound tables), `window_round`, `memory_round::<F, Portable>` |
 | A zero-check over GF(2^128) on AVX-512 | feature `hardware`; `ZeroCheck::<Element, T, NoSkip, Hw>::build(..)` with `ark-hardware`'s `Element` |
 | Many zero-checks of one size, without reallocating | `ZeroCheck::build_in(.., buffers)`, then `finish_in()` returns the output and the `ZeroCheckBuffers` for the next |
 | `a · b − c` in memory with eq | `EqFactored::new(vec![a, b, c], w, order, MulSub, omit)` |
@@ -160,7 +160,7 @@ See `tests/sumcheck.rs`, `masked_run`.
 | `EqFactored` | `∑_x eq(w, x) · g(f(x))` | the tables plus about `2 · 2^(n/2)` for eq | Gruen messages, split eq tables |
 | `Blendy` | `∏_t f_t(x)` from a `Source` | `2^s` eq + `3 (d+1)^k + d · 2^k`, then `d · 2^(n − s_switch)` | stages of `k` rounds, one pass each; then in-memory rounds |
 | `SmallValue` | `∏_t f_t(x)` over `&[S]` | the borrowed tables plus `d · 2^(n−1)` | round one in small-value arithmetic, then as `Vsbw` |
-| `ZeroCheck` | `∑_x eq(r, x) (a b − c)(x)` over `Table`s | `2^p` prefix weights, window buffers, then `3 · 2^m + 3 · 2^(m−1) + 2^(m−1)` (`c`'s share left out when `c` is empty) | optional skip, windows of `w` rounds (one pass each), then in-memory rounds; low variable first only |
+| `ZeroCheck` | `∑_x eq(r, x) (a b − c)(x)` over `Table`s | `2^p` prefix weights, window buffers, then the stored tables, `⌈len / 2^p⌉` and `2^w` times fewer entries of each | optional skip, windows of `w` rounds (one pass each), over the stored tables once they fit `memory`; low variable first only |
 
 All take `Order::LowFirst` (variable 0, bit 0 of an index, bound first) or
 `Order::HighFirst`, and tables shorter than `2^n` (missing entries are zero;
@@ -317,17 +317,20 @@ a skip.
 
 **`ZeroCheck`** (`src/zero_check.rs`). Proves `∑_x eq(r, x) (a b − c)(x) =
 claim`, variable 0 first: the optional skip; windows of `config.window`
-(`1 ..= 4`) rounds, one `WindowPass` each, the bound prefix applied by
-weights (the skip's, then the eq tables of the challenges); at the first
-window boundary where `3 · 2^m · size_of::<F>() ≤ config.memory`, one pass
-materializes three field tables of `2^m` and the remaining `m` rounds run in
-memory through kernels `K`, binding lazily in the next round's pass: the
-materializing pass also takes that round's sums (`eq_round_pass` without a
-binding), chunk by chunk while each chunk is in cache; each later round binds from one set of buffers into the other
-(`eq_round_into`, so a split pass needs no compaction); the eq table of
-`2^(m−1)` is halved in place. A `c` with no stored entries is skipped; a
-window pass skips the blocks past the stored entries of `a` or of `b` (their
-products are zero) and shares only the others among the threads. Every non-skip round
+(`1 ..= 4`) rounds to the end, one `WindowPass` each, the bound prefix
+applied by weights (the skip's, then the eq tables of the challenges). From
+the first window boundary where `3 · 2^m · size_of::<F>() ≤ config.memory`
+on, each pass also stores the tables bound up to the window's start
+(`WindowPass::run_store_with`, every entry that can be nonzero:
+`⌈len / 2^p⌉` of each table), and the next pass reads those, binding only
+the previous window's variables (by the eq table of its challenges, through
+`Kernels::fold_values`) into the other set of buffers: each pass reads
+tables `2^w` times shorter than the one before, and every round of a window
+after its first is free. `finish` binds the last window's variables of the
+last stored set. A `c` with no stored entries is skipped; a window pass
+skips the products of the blocks past the stored entries of `a` or of `b`
+(they are zero) and shares only the blocks with stored entries among the
+threads. Every non-skip round
 has the rule `Round::coefficients(3, Some(1))` (message `c0, c2, c3` of
 `h`); the strategy tracks its claim itself (from `claim`, then the skip
 rule's next claim, then `h(ρ)`). Its rule type `ZeroCheckRule` dispatches
@@ -335,18 +338,18 @@ the first step to the skip's rule (`is_skip()`); the skip rule must have
 challenge `F` and one output. `finish` returns `ZeroCheckOutput { values:
 [a, b, c] at the final point, eq, challenges }`; the final claim is
 `eq · (a b − c)`. `schedule()` shows the windows and where the tables are
-materialized. Memory: the borrowed tables, `2^p` prefix weights (`p` the
-variables bound at materialization; `2^n` with `memory = 0`), the window
-buffers, `3 · 2^m + 3 · 2^(m−1) + 2^(m−1)` field elements for the in-memory
-phase (two sets of buffers and the eq table; without `c`'s when it is empty); all
+first stored. Memory: the borrowed tables, `2^p` prefix weights (`p` the
+variables bound when the tables are first stored; `2^n` with `memory = 0`),
+the window buffers, and two sets of stored tables, `⌈len / 2^p⌉` and
+`2^w` times fewer entries of each; all
 allocated in the constructor, so `message` and `bind` do not allocate. The
-in-memory buffers can be handed from one zero-check to the next:
+stored tables' buffers can be handed from one zero-check to the next:
 `build_in(.., buffers)` reuses a `ZeroCheckBuffers` from an earlier
 `finish_in()` (each buffer long enough is used as it is, unzeroed: every
 entry the zero-check reads it writes first)
 (rayon's own bookkeeping aside, with `parallel`). Passes over the tables: the
-skip's `2^k` (one read, `2^k − 1` folds), one per window, one to
-materialize. `capture(table, k_low, weights_high, out)` (after the skip)
+skip's `2^k` (one read, `2^k − 1` folds), then one per window.
+`capture(table, k_low, weights_high, out)` (after the skip)
 binds one table by the skip's weights and by caller weights on high
 variables, leaving `k_low` free; it allocates `out.len()` with a skip.
 
@@ -354,7 +357,8 @@ variables, leaving `k_low` free; it allocates `out.len()` with a skip.
 loops as a type parameter of `ZeroCheck` (default `Portable`):
 `fold_low_bits`, `fold_high_bits`, `eq_round_pass` (bind by `r_prev` in
 place, then `(G(1), G(∞))` of `a b`), and, with portable defaults,
-`eq_round_into` (bind into separate outputs, inputs unchanged) and
+`eq_round_into` (bind into separate outputs, inputs unchanged),
+`fold_values` (bind the low variables of a field table by weights) and
 `window_products` (the `3^w` products of a window, summed over suffixes with
 eq weights). `Portable` is generic and safe; a field with faster code
 supplies its own set, which must give the same results. `ZeroCheck` calls
@@ -368,9 +372,9 @@ its portable code. Calls outside the shapes those kernels take go to
 `Portable`. `tests/hardware.rs` checks every kernel and whole runs against
 `Portable`, bit for bit.
 
-**Feature `parallel`** (`rayon`, off by default). Every pass (window,
-materialization, skip, `eq_round_pass`, `eq_round_into`, the fold of `c`,
-and `Hw`'s kernels) splits its index
+**Feature `parallel`** (`rayon`, off by default). Every pass (window, with
+or without a store, skip, `eq_round_pass`, `eq_round_into`, and `Hw`'s
+kernels) splits its index
 range into chunks, accumulates per chunk and merges in chunk order; field
 sums are exact, so the results are those of the serial run
 (`serial_equals_parallel_*`). `ZeroCheckConfig::parallel` and `RsSkip`'s

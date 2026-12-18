@@ -72,6 +72,13 @@
   sums in one pass, chunk by chunk. A window pass skips the blocks past the
   stored entries of `a` or of `b` (a zero product) and splits only the
   remaining blocks over the threads.
+- `ZeroCheck` runs windows to the end: from the first boundary where the
+  tables fit `memory`, each window pass also stores the tables bound so far
+  (`WindowPass::run_store_with`) and the next reads those, binding the
+  previous window's variables (`Kernels::fold_values`, portable default).
+  This replaces the materializing pass and the round-by-round in-memory
+  phase; messages and results are unchanged. `ZeroCheckBuffers` holds the
+  two sets of stored tables (the eq table is gone).
 - Feature `hardware` (optional dependency `ark-hardware` with `gf2-128`):
   `Hw`, the `Kernels` of GF(2^128) (`ark-hardware`'s `Element`) on
   `ark-hardware`'s AVX-512 zero-check kernels, equal to `Portable` bit for

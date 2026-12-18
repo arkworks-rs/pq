@@ -492,10 +492,11 @@ fn short_a_against_mle_gf2_128() {
     short_a_against_mle::<Element>();
 }
 
-/// Tables materialized in several chunks (`2^15` entries, some of `a` and
-/// `c` not stored): the verifier's chain holds and ends at the multilinear
-/// extensions; serial and parallel agree.
-fn materialize_in_chunks<F: TestField>() {
+/// Tables stored in many suffix blocks (`2^15` entries, some of `a` and `c`
+/// not stored, so the stored tables end inside a block): the verifier's
+/// chain holds and ends at the multilinear extensions; serial and parallel
+/// agree.
+fn stored_in_many_blocks<F: TestField>() {
     let mut rng = Rng(0xc4);
     let n = 15u32;
     let a: Vec<F> = rand_vec(&mut rng, (1 << n) - 5000);
@@ -505,7 +506,7 @@ fn materialize_in_chunks<F: TestField>() {
     let claim = zc_sum(&a, &b, &c, &r);
     let (ta, tb, tc) = (Values(&a, n), Values(&b, n), Values(&c, n));
     let mut runs = vec![];
-    for (window, memory) in [(1, usize::MAX), (2, 3 << 18)] {
+    for (window, memory) in [(1, usize::MAX), (2, 3 << 18), (3, 3 << 19)] {
         for parallel in [false, true] {
             let cfg = ZeroCheckConfig {
                 window,
@@ -526,16 +527,17 @@ fn materialize_in_chunks<F: TestField>() {
     }
     same(&runs[0], &runs[1]);
     same(&runs[2], &runs[3]);
+    same(&runs[4], &runs[5]);
 }
 
 #[test]
-fn materialize_in_chunks_prime() {
-    materialize_in_chunks::<F61>();
+fn stored_in_many_blocks_prime() {
+    stored_in_many_blocks::<F61>();
 }
 
 #[test]
-fn materialize_in_chunks_gf2_128() {
-    materialize_in_chunks::<Element>();
+fn stored_in_many_blocks_gf2_128() {
+    stored_in_many_blocks::<Element>();
 }
 
 /// Runs to the end through `finish_in`; the messages and the output.

@@ -9,13 +9,7 @@ use ark_interop::FieldElement;
 
 use crate::eq_point::EqPoint;
 use crate::gruen::{eq1, eval2, inner_poly, times_eq};
-use crate::kernels::{odd_into, odd_pass};
-use crate::kernels::{Kernels, Portable};
-use crate::par::{fold_low_split, pair_chunks};
-
-/// The `e` entries of a chunk of the materializing pass (`2·` that of each
-/// table): two tables of 2^13 GF(2^128) entries are 256 KiB.
-const MATERIALIZE_CHUNK: usize = 1 << 12;
+use crate::kernels::{Kernels, Mem, Portable};
 use crate::skip::{NoSkip, SkipKernel};
 use crate::table::Table;
 use crate::window::{pow3, window_round, WindowPass, MAX_WINDOW};
@@ -26,10 +20,12 @@ use crate::{Error, Round, StepRule, Strategy, Transcript};
 pub struct ZeroCheckConfig {
     /// Rounds per window pass, `1 ..= 4`.
     pub window: u32,
-    /// Bytes the three field tables may take once materialized: at the
-    /// first window boundary where `3 · 2^m · size_of::<F>() ≤ memory` (`m`
-    /// variables left), one pass loads them and the rest are in-memory
-    /// rounds. `0` streams every round; `usize::MAX` loads at once.
+    /// Bytes the three field tables may take once stored: from the first
+    /// window boundary where `3 · 2^m · size_of::<F>() ≤ memory` (`m`
+    /// variables left) on, each window pass also stores the tables bound
+    /// so far, and the next pass reads those instead of the input tables.
+    /// `0` reads the input tables in every pass; `usize::MAX` stores from
+    /// the first.
     pub memory: usize,
     /// Split the passes over rayon's threads (feature `parallel`; ignored
     /// without it). The results do not change.
@@ -128,10 +124,13 @@ pub struct ZeroCheckOutput<F> {
 ///    their weights (the skip's, then the eq tables of the challenges)
 ///    through [`Table::fold_low`]; the window's messages come from its
 ///    `3^w` accumulator ([`window_round`]).
-/// 3. At the first window boundary where the three tables fit
-///    `config.memory`, one pass materializes them as field tables; the
-///    remaining rounds are in memory ([`memory_round`](crate::memory_round)
-///    through the kernels `K`), binding lazily in the next round's pass.
+/// 3. From the first window boundary where the three tables fit
+///    `config.memory` on, each window pass also stores the tables bound up
+///    to the window's start as field tables
+///    ([`WindowPass::run_store_with`]), and the next pass reads those,
+///    binding the previous window's variables by the eq table of its
+///    challenges ([`Kernels::fold_values`] of `K`). Each pass thus reads
+///    tables `2^w` times shorter than the one before.
 ///
 /// Every non-skip round has the rule [`Round::coefficients`]`(3, Some(1))`;
 /// its message is `h = scale · eq(r_j, Y) · G(Y)` from `G(1)`, `G(∞)` and
@@ -141,12 +140,14 @@ pub struct ZeroCheckOutput<F> {
 /// [`ZeroCheckRule`], which dispatches the first step to the skip's rule.
 ///
 /// Memory: the borrowed tables; `2^p` prefix weights, `p` the variables
-/// bound when the tables are materialized (`2^n` if never); the window pass
-/// buffers; three field tables of `2^m` and an eq table of `2^(m−1)` for the
-/// in-memory phase. All allocated in the constructor (the in-memory ones
-/// reused from [`ZeroCheckBuffers`] with [`build_in`](Self::build_in));
-/// `message` and `bind` do not allocate. Passes over the tables: the skip's (one read plus
-/// `2^k − 1` folds), one per window, one to materialize.
+/// bound when the tables are first stored (`2^n` if never); the window pass
+/// buffers; the stored tables, at most `⌈len / 2^p⌉` entries of each table
+/// and `2^w` times fewer for the second set (the sets alternate). All
+/// allocated in the constructor (the stored ones reused from
+/// [`ZeroCheckBuffers`] with [`build_in`](Self::build_in)); `message` and
+/// `bind` do not allocate. Passes: the skip's (one read plus `2^k − 1`
+/// folds), then one per window, over the input tables until they are
+/// stored and over the stored ones after.
 ///
 /// Coordinates of `point` marked fixed have `1 − r_v` inverted in the
 /// constructor, the others in their round; the results are the same.
@@ -197,21 +198,18 @@ pub struct ZeroCheck<
     wpass: Option<WindowPass<F>>,
     e_lo: Vec<F>,
     e_hi: Vec<F>,
-    /// The materialized tables (`2^m` entries) and the second buffers
-    /// (`2^(m−1)`): a bound round reads one set and writes the other.
+    /// The stored tables, two sets: a pass reads one and writes the other.
     mem: [Vec<F>; 3],
     mem2: [Vec<F>; 3],
     /// Which set holds the current tables (0: `mem`).
     cur: usize,
-    /// Whether `c` has stored entries (else it is zero and skipped).
-    c_live: bool,
-    mem_len: usize,
-    e: Vec<F>,
-    e_len: usize,
-    r_prev: Option<F>,
-    materialized: bool,
+    /// The entries of each current stored table.
+    mem_lens: [usize; 3],
+    /// The variables bound in the current stored tables.
+    level: u32,
+    /// Whether the tables have been stored.
+    stored: bool,
     challenges: Vec<F>,
-    parallel: bool,
     _kernels: PhantomData<K>,
 }
 
@@ -259,8 +257,8 @@ where
     }
 }
 
-/// The buffers of the in-memory phase: three tables of `2^m`, three of
-/// `2^(m−1)` and an eq table of `2^(m−1)` (see [`ZeroCheck`]). Hand them
+/// The buffers of the stored tables: two sets of three (see
+/// [`ZeroCheck`]). Hand them
 /// from one zero-check to the next with [`ZeroCheck::build_in`] and
 /// [`ZeroCheck::finish_in`]: a buffer long enough is reused as it is (every
 /// entry the zero-check reads it writes first), a shorter one grows.
@@ -268,7 +266,6 @@ where
 pub struct ZeroCheckBuffers<F> {
     mem: [Vec<F>; 3],
     mem2: [Vec<F>; 3],
-    e: Vec<F>,
 }
 
 impl<F> Default for ZeroCheckBuffers<F> {
@@ -276,7 +273,6 @@ impl<F> Default for ZeroCheckBuffers<F> {
         Self {
             mem: [Vec::new(), Vec::new(), Vec::new()],
             mem2: [Vec::new(), Vec::new(), Vec::new()],
-            e: Vec::new(),
         }
     }
 }
@@ -292,7 +288,6 @@ impl<F> core::fmt::Debug for ZeroCheckBuffers<F> {
                 "mem2",
                 &[self.mem2[0].len(), self.mem2[1].len(), self.mem2[2].len()],
             )
-            .field("e", &self.e.len())
             .finish()
     }
 }
@@ -437,13 +432,18 @@ where
             }
             v += 1;
         }
-        // The schedule: windows until the tables fit, then memory.
+        // The schedule: windows to the end; the tables are stored from the
+        // first boundary where they fit.
         let mut windows = Vec::new();
         let mut p = k;
         let mut wmax = 1;
         let mut block = 1usize;
         let mut hi_max = 1usize;
-        while p < n && !fits::<F>(n - p, config.memory) {
+        let mut mem_start = n;
+        while p < n {
+            if mem_start == n && fits::<F>(n - p, config.memory) {
+                mem_start = p;
+            }
             let w = if config.window < n - p {
                 config.window
             } else {
@@ -463,7 +463,6 @@ where
             windows.push(w);
             p += w;
         }
-        let mem_start = p;
         let wpass = if windows.is_empty() {
             None
         } else {
@@ -486,26 +485,41 @@ where
             None => (None, 0),
         };
         let round = Round::coefficients(3, Some(1))?;
-        let m = (n - mem_start) as usize;
-        let c_live = !c.is_empty();
-        let ZeroCheckBuffers { mem, mem2, e } = buffers;
-        let (mem, mem2, e) = if mem_start < n {
-            let cm = if c_live { 1 << m } else { 0 };
+        let ZeroCheckBuffers { mem, mem2 } = buffers;
+        let (mem, mem2) = if mem_start < n {
+            // The first stored set, and the second (a window shorter).
+            let mut i = 0;
+            let mut at = k;
+            while at < mem_start {
+                at += windows[i];
+                i += 1;
+            }
+            let w1 = windows[i];
+            let first = |t: &T| t.len().div_ceil(1usize << mem_start);
+            let second = |t: &T| first(t).div_ceil(1usize << w1);
             let [m0, m1, m2] = mem;
             let [h0, h1, h2] = mem2;
             (
-                [at_least(m0, 1 << m), at_least(m1, 1 << m), at_least(m2, cm)],
                 [
-                    at_least(h0, 1 << (m - 1)),
-                    at_least(h1, 1 << (m - 1)),
-                    at_least(h2, cm / 2),
+                    at_least(m0, first(a)),
+                    at_least(m1, first(b)),
+                    at_least(m2, first(c)),
                 ],
-                at_least(e, 1 << (m - 1)),
+                [
+                    at_least(h0, second(a)),
+                    at_least(h1, second(b)),
+                    at_least(h2, second(c)),
+                ],
             )
         } else {
-            (mem, mem2, e)
+            (mem, mem2)
         };
-        let mut wts = vec![F::ZERO; 1usize << mem_start];
+        let wcap = if mem_start < n {
+            core::cmp::max(1usize << mem_start, 1usize << wmax)
+        } else {
+            1usize << n
+        };
+        let mut wts = vec![F::ZERO; wcap];
         wts[0] = F::ONE;
         Ok(Self {
             tables: [a, b, c],
@@ -548,14 +562,10 @@ where
             mem,
             mem2,
             cur: 0,
-            c_live,
-            mem_len: 0,
-            e,
-            e_len: 0,
-            r_prev: None,
-            materialized: false,
+            mem_lens: [0; 3],
+            level: 0,
+            stored: false,
             challenges: Vec::with_capacity(steps),
-            parallel: config.parallel,
             _kernels: PhantomData,
         })
     }
@@ -566,7 +576,7 @@ where
     }
 
     /// The window widths, in order, and the number of variables bound when
-    /// the tables are materialized (`n` if never).
+    /// the tables are first stored (`n` if never).
     pub fn schedule(&self) -> (&[u32], u32) {
         (&self.windows, self.mem_start)
     }
@@ -642,17 +652,73 @@ where
             self.point
                 .fill(s0 + l_lo, ms - l_lo, &mut self.e_hi[..hi_len])?;
             let pass = self.wpass.as_mut().ok_or(Error::Sequence)?;
-            let [a, b, c] = self.tables;
-            pass.run_with::<T, K>(
-                a,
-                b,
-                c,
-                &self.wts[..self.wlen],
-                w,
-                &self.e_lo[..lo_len],
-                &self.e_hi[..hi_len],
-                &mut self.wacc[..pow3(w)],
-            )?;
+            let prefix = &self.wts[..self.wlen];
+            let (e_lo, e_hi) = (&self.e_lo[..lo_len], &self.e_hi[..hi_len]);
+            let acc = &mut self.wacc[..pow3(w)];
+            if self.p < self.mem_start {
+                let [a, b, c] = self.tables;
+                pass.run_with::<T, K>(a, b, c, prefix, w, e_lo, e_hi, acc)?;
+            } else if !self.stored {
+                // The first stored set: the input tables bound so far.
+                let [a, b, c] = self.tables;
+                let lens = [
+                    a.len().div_ceil(prefix.len()),
+                    b.len().div_ceil(prefix.len()),
+                    c.len().div_ceil(prefix.len()),
+                ];
+                let [m0, m1, m2] = &mut self.mem;
+                pass.run_store_with::<T, K>(
+                    self.tables,
+                    prefix,
+                    w,
+                    e_lo,
+                    e_hi,
+                    acc,
+                    [&mut m0[..lens[0]], &mut m1[..lens[1]], &mut m2[..lens[2]]],
+                )?;
+                self.mem_lens = lens;
+                self.cur = 0;
+                self.stored = true;
+                self.level = self.p;
+            } else {
+                // The stored set bound by the previous window, into the other.
+                let (src, dst) = if self.cur == 0 {
+                    (&self.mem, &mut self.mem2)
+                } else {
+                    (&self.mem2, &mut self.mem)
+                };
+                let nv = self.n - self.level;
+                let ml = self.mem_lens;
+                let tab = |t: usize| Mem::<F, K> {
+                    values: &src[t][..ml[t]],
+                    n: nv,
+                    _kernels: PhantomData,
+                };
+                let (ta, tb, tc) = (tab(0), tab(1), tab(2));
+                let lens = [
+                    ml[0].div_ceil(prefix.len()),
+                    ml[1].div_ceil(prefix.len()),
+                    ml[2].div_ceil(prefix.len()),
+                ];
+                let [d0, d1, d2] = dst;
+                pass.run_store_with::<Mem<'_, F, K>, K>(
+                    [&ta, &tb, &tc],
+                    prefix,
+                    w,
+                    e_lo,
+                    e_hi,
+                    acc,
+                    [&mut d0[..lens[0]], &mut d1[..lens[1]], &mut d2[..lens[2]]],
+                )?;
+                self.mem_lens = lens;
+                self.cur ^= 1;
+                self.level = self.p;
+            }
+            if self.stored {
+                // The next pass binds only this window's variables.
+                self.wts[0] = F::ONE;
+                self.wlen = 1;
+            }
         }
         let w = self.windows[self.win_idx];
         let s = self.win_start as usize;
@@ -662,104 +728,6 @@ where
             &self.wch[..self.win_i as usize],
             &self.point.coords()[s..s + w as usize],
         )
-    }
-
-    /// `(G(1), G(∞))` of the current round, in memory.
-    fn memory_values(&mut self) -> Result<(F, F), Error> {
-        let m = (self.n - self.p) as usize;
-        let ntab = if self.c_live { 3 } else { 2 };
-        if !self.materialized {
-            // Materialize and take this round's sums chunk by chunk, each
-            // chunk of `a` and `b` summed while it is in cache.
-            let len = 1usize << m;
-            self.e_len = len / 2;
-            self.point
-                .fill(self.p as usize + 1, m - 1, &mut self.e[..self.e_len])?;
-            let [ta, tb, tc] = self.tables;
-            let wts = &self.wts[..self.wlen];
-            let e = &self.e[..self.e_len];
-            let par = self.parallel;
-            let [ma, mb, mc] = &mut self.mem;
-            let (g1, ginf) = pair_chunks(
-                &mut ma[..len],
-                &mut mb[..len],
-                e,
-                MATERIALIZE_CHUNK,
-                par,
-                |i, xa, xb, ec| {
-                    let start = 2 * i * MATERIALIZE_CHUNK;
-                    ta.fold_low(wts, start, xa);
-                    tb.fold_low(wts, start, xb);
-                    K::eq_round_pass(xa, xb, ec, None)
-                },
-            );
-            let c1 = if ntab == 3 {
-                fold_low_split(tc, wts, 0, &mut mc[..len], par);
-                odd_pass(&mut mc[..len], e, None, par)
-            } else {
-                F::ZERO
-            };
-            self.mem_len = len;
-            self.materialized = true;
-            self.cur = 0;
-            self.r_prev = None;
-            return Ok((g1.sub(c1), ginf));
-        } else {
-            // Drop the variable just bound from the eq table: the two
-            // weights of a coordinate sum to one.
-            let half = self.e_len / 2;
-            let mut i = 0;
-            while i < half {
-                self.e[i] = self.e[2 * i].add(self.e[2 * i + 1]);
-                i += 1;
-            }
-            self.e_len = half;
-        }
-        let len = self.mem_len;
-        let e = &self.e[..self.e_len];
-        let par = self.parallel;
-        let (g1, ginf, c1) = match self.r_prev.take() {
-            None => {
-                let [ma, mb, mc] = &mut self.mem;
-                let (g1, ginf) = K::eq_round_pass(&mut ma[..len], &mut mb[..len], e, None);
-                let c1 = if self.c_live {
-                    odd_pass(&mut mc[..len], e, None, par)
-                } else {
-                    F::ZERO
-                };
-                (g1, ginf, c1)
-            }
-            Some(r) => {
-                // `len = 4 · e.len()`: bind from the current set into the other.
-                if len != 4 * e.len() {
-                    return Err(Error::Sequence);
-                }
-                let half = len / 2;
-                let (src, dst) = if self.cur == 0 {
-                    (&self.mem, &mut self.mem2)
-                } else {
-                    (&self.mem2, &mut self.mem)
-                };
-                let [da, db, dc] = dst;
-                let (g1, ginf) = K::eq_round_into(
-                    &src[0][..len],
-                    &src[1][..len],
-                    e,
-                    r,
-                    &mut da[..half],
-                    &mut db[..half],
-                );
-                let c1 = if self.c_live {
-                    odd_into(&src[2][..len], e, r, &mut dc[..half], par)
-                } else {
-                    F::ZERO
-                };
-                self.cur ^= 1;
-                (g1, ginf, c1)
-            }
-        };
-        self.mem_len = 2 * self.e_len;
-        Ok((g1.sub(c1), ginf))
     }
 }
 
@@ -820,11 +788,7 @@ where
             return Ok(());
         }
         let v = self.p as usize;
-        let (g1, ginf) = if self.p < self.mem_start {
-            self.window_values()?
-        } else {
-            self.memory_values()?
-        };
+        let (g1, ginf) = self.window_values()?;
         let r = self.point.coords()[v];
         let inv = match self.inv_one_minus[v] {
             Some(x) => x,
@@ -876,24 +840,20 @@ where
             let r = self.point.coords()[v];
             self.inner = eval2(self.g, ch);
             self.scale = self.scale.mul(eq1(r, ch));
-            if self.p < self.mem_start {
-                self.wch[self.win_i as usize] = ch;
-                let one_minus = F::ONE.sub(ch);
-                let len = self.wlen;
-                let mut i = 0;
-                while i < len {
-                    self.wts[len + i] = self.wts[i].mul(ch);
-                    self.wts[i] = self.wts[i].mul(one_minus);
-                    i += 1;
-                }
-                self.wlen = 2 * len;
-                self.win_i += 1;
-                if self.win_i == self.windows[self.win_idx] {
-                    self.win_i = 0;
-                    self.win_idx += 1;
-                }
-            } else {
-                self.r_prev = Some(ch);
+            self.wch[self.win_i as usize] = ch;
+            let one_minus = F::ONE.sub(ch);
+            let len = self.wlen;
+            let mut i = 0;
+            while i < len {
+                self.wts[len + i] = self.wts[i].mul(ch);
+                self.wts[i] = self.wts[i].mul(one_minus);
+                i += 1;
+            }
+            self.wlen = 2 * len;
+            self.win_i += 1;
+            if self.win_i == self.windows[self.win_idx] {
+                self.win_i = 0;
+                self.win_idx += 1;
             }
             self.p += 1;
         }
@@ -927,15 +887,18 @@ where
             return Err(Error::Sequence);
         }
         let mut values = [F::ZERO; 3];
-        if self.materialized {
-            let r = self.r_prev.ok_or(Error::Sequence)?;
+        if self.stored {
+            // The last window's variables, bound by its eq table.
             let set = if self.cur == 0 { &self.mem } else { &self.mem2 };
-            let ntab = if self.c_live { 3 } else { 2 };
             let mut t = 0;
-            while t < ntab {
-                let x0 = set[t][0];
-                let x1 = set[t][1];
-                values[t] = x0.add(r.mul(x1.sub(x0)));
+            while t < 3 {
+                let mut v = F::ZERO;
+                let mut i = 0;
+                while i < self.wlen && i < self.mem_lens[t] {
+                    v = v.add(self.wts[i].mul(set[t][i]));
+                    i += 1;
+                }
+                values[t] = v;
                 t += 1;
             }
         } else {
@@ -954,7 +917,6 @@ where
             ZeroCheckBuffers {
                 mem: self.mem,
                 mem2: self.mem2,
-                e: self.e,
             },
         ))
     }

@@ -67,6 +67,18 @@ pub trait Kernels<F> {
         )
     }
 
+    /// `out[j] = ∑_{c < 2^k} weights[c] · src[j · 2^k + c]`: binds the `k`
+    /// lowest variables of a field table by `weights` (length `2^k`).
+    /// Entries past the end of `src` are zero.
+    ///
+    /// The provided version is the portable one.
+    fn fold_values(src: &[F], k: u32, weights: &[F], out: &mut [F])
+    where
+        F: FieldElement,
+    {
+        fold_values_portable(src, k, weights, out);
+    }
+
     /// The products of a window of `w` rounds of two tables: suffix `s`
     /// has the `2^w` values `u[s · 2^w + x]` and `v[s · 2^w + x]` (bit `i` of
     /// `x` for window variable `i`); each is extended to `{0, 1, ∞}^w`
@@ -80,6 +92,76 @@ pub trait Kernels<F> {
         F: FieldElement,
     {
         window_products_portable(w, u, v, e, acc);
+    }
+}
+
+/// [`Kernels::fold_values`] in plain Rust.
+pub(crate) fn fold_values_portable<F: FieldElement>(
+    src: &[F],
+    k: u32,
+    weights: &[F],
+    out: &mut [F],
+) {
+    let stride = match 1usize.checked_shl(k) {
+        Some(s) => s,
+        None => usize::MAX,
+    };
+    let mut j = 0;
+    while j < out.len() {
+        let base = j.saturating_mul(stride);
+        let mut acc = F::ZERO;
+        let mut c = 0;
+        while c < stride && c < weights.len() && base.saturating_add(c) < src.len() {
+            acc = acc.add(weights[c].mul(src[base + c]));
+            c += 1;
+        }
+        out[j] = acc;
+        j += 1;
+    }
+}
+
+/// A field table in memory whose bindings go through [`Kernels::fold_values`]
+/// of `K`: the tables of a [`ZeroCheck`](crate::ZeroCheck) after it stores
+/// them.
+pub(crate) struct Mem<'a, F, K> {
+    pub(crate) values: &'a [F],
+    pub(crate) n: u32,
+    pub(crate) _kernels: core::marker::PhantomData<fn() -> K>,
+}
+
+impl<F: FieldElement, K: Kernels<F>> crate::table::Table<F> for Mem<'_, F, K> {
+    fn num_vars(&self) -> u32 {
+        self.n
+    }
+
+    fn len(&self) -> usize {
+        self.values.len()
+    }
+
+    fn read(&self, start: usize, out: &mut [F]) {
+        let mut i = 0;
+        while i < out.len() {
+            let p = start.saturating_add(i);
+            out[i] = if p < self.values.len() {
+                self.values[p]
+            } else {
+                F::ZERO
+            };
+            i += 1;
+        }
+    }
+
+    fn fold_low(&self, weights: &[F], start: usize, out: &mut [F]) {
+        let k = weights.len().trailing_zeros();
+        let len = self.values.len();
+        let from = start.saturating_mul(weights.len());
+        let to = from.saturating_add(out.len().saturating_mul(weights.len()));
+        let src = if from < len {
+            &self.values[from..if to < len { to } else { len }]
+        } else {
+            &self.values[..0]
+        };
+        K::fold_values(src, k, weights, out);
     }
 }
 
@@ -393,38 +475,6 @@ pub(crate) fn ab_into<F: FieldElement>(
     }
     let _ = par;
     ab_into_run(a, b, e, r, oa, ob)
-}
-
-/// `out[k] = c[2k] + r · (c[2k+1] − c[2k])` for `k < 2 · e.len()` (`c` holds
-/// `4 · e.len()` entries), then `∑_k e[k] out[2k+1]`.
-pub(crate) fn odd_into<F: FieldElement>(c: &[F], e: &[F], r: F, out: &mut [F], par: bool) -> F {
-    #[cfg(feature = "parallel")]
-    if par && e.len() >= 2 * crate::par::MIN_SPLIT {
-        use rayon::prelude::*;
-        let cp = crate::par::chunk_len(e.len());
-        return out
-            .par_chunks_mut(2 * cp)
-            .zip(c.par_chunks(4 * cp))
-            .zip(e.par_chunks(cp))
-            .map(|((o, cc), ec)| odd_into_run(cc, ec, r, o))
-            .reduce(|| F::ZERO, |x, y| x.add(y));
-    }
-    let _ = par;
-    odd_into_run(c, e, r, out)
-}
-
-fn odd_into_run<F: FieldElement>(c: &[F], e: &[F], r: F, out: &mut [F]) -> F {
-    let mut s = F::ZERO;
-    let mut k = 0;
-    while k < e.len() {
-        let c0 = c[4 * k].add(r.mul(c[4 * k + 1].sub(c[4 * k])));
-        let c1 = c[4 * k + 2].add(r.mul(c[4 * k + 3].sub(c[4 * k + 2])));
-        out[2 * k] = c0;
-        out[2 * k + 1] = c1;
-        s = s.add(e[k].mul(c1));
-        k += 1;
-    }
-    s
 }
 
 /// [`ab_run`] over the whole of `a`, `b`, split over threads when `par`,
