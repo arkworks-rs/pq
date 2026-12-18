@@ -1704,10 +1704,20 @@ mod backend {
         indices
     };
 
+    // After transposing four rows of word pairs, window j has its four
+    // suffix values in the even (or odd) byte positions of each qword.
+    const fn pair_out(h: usize) -> [u8; 64] {
+        let mut v = [0; 64];
+        let mut i = 0;
+        while i < 64 {
+            v[i] = (8 * (i % 16) + 2 * (i / 16) + h) as u8;
+            i += 1;
+        }
+        v
+    }
+    static PAIR_OUT: [Line<[u8; 64]>; 2] = [Line(pair_out(0)), Line(pair_out(1))];
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
-    unsafe fn fold_row(src: *const u64, m: &[[__m512i; 2]; 8]) -> [__m512i; 2] {
-        // SAFETY: the caller supplies a full group of eight words.
-        let input = unsafe { load(src) };
+    fn fold_column_pair(input: __m512i, m: &[[__m512i; 2]; 8]) -> [__m512i; 2] {
         let mut lo = _mm512_setzero_si512();
         let mut hi = lo;
         for i in 0..8 {
@@ -1716,7 +1726,7 @@ mod backend {
             lo = _mm512_xor_si512(lo, _mm512_gf2p8affine_epi64_epi8::<0>(col, m[i][0]));
             hi = _mm512_xor_si512(hi, _mm512_gf2p8affine_epi64_epi8::<0>(col, m[i][1]));
         }
-        core::array::from_fn(|h| _mm512_permutex2var_epi8(lo, index_vector(&WINDOWS_OUT[h]), hi))
+        core::array::from_fn(|h| _mm512_permutex2var_epi8(lo, index_vector(&PAIR_OUT[h]), hi))
     }
 
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
@@ -1741,13 +1751,20 @@ mod backend {
         });
         for (g, ws) in e.as_chunks::<4>().0.iter().enumerate() {
             let lanes = |bits: &[u64]| {
-                // SAFETY: group g contains four suffixes of eight words.
-                let rows: [[__m512i; 2]; 4] = core::array::from_fn(|i| unsafe {
-                    fold_row(bits.as_ptr().add(32 * g + 8 * i), &matrices)
-                });
-                let lo = transpose4(rows.map(|r| r[0]));
-                let hi = transpose4(rows.map(|r| r[1]));
-                [lo[0], lo[1], lo[2], lo[3], hi[0], hi[1], hi[2], hi[3]]
+                // SAFETY: group g holds four suffixes of eight words each.
+                let words =
+                    core::array::from_fn(|i| unsafe { load(bits.as_ptr().add(32 * g + 8 * i)) });
+                let pairs = transpose4(words).map(|x| fold_column_pair(x, &matrices));
+                [
+                    pairs[0][0],
+                    pairs[0][1],
+                    pairs[1][0],
+                    pairs[1][1],
+                    pairs[2][0],
+                    pairs[2][1],
+                    pairs[3][0],
+                    pairs[3][1],
+                ]
             };
             let (a, b) = (lanes(a_bits), lanes(b_bits));
             // SAFETY: ws is four 128-bit elements.
