@@ -1592,7 +1592,12 @@ mod backend {
         let done = head + 4 * lines;
         dst[done..].copy_from_slice(&src[done..]);
         // The streamed lines are ordered before the stores that follow.
-        _mm_sfence();
+        // (Safe from Rust 1.90 on; the block is for 1.89.)
+        #[allow(unused_unsafe)]
+        // SAFETY: a fence accesses no memory.
+        unsafe {
+            _mm_sfence();
+        }
     }
 
     // window_products ----------------------------------------------------
