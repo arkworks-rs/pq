@@ -331,10 +331,10 @@ fn drive_eq_factored<F: TestField, G: ark_sc::Composition<F>>(
     zr: &Run<F>,
     r: &[F],
 ) -> ark_sc::EqFactoredOutput<F> {
-    for j in 0..r.len() {
+    for (j, &coord) in r.iter().enumerate() {
         let mut q = vec![F::ZERO; 3];
         ef.message(&mut q).unwrap();
-        let h = times_eq(r[j], &q);
+        let h = times_eq(coord, &q);
         assert_eq!(zr.msgs[j], vec![h[0], h[2], h[3]], "round {j}");
         ef.bind(&zr.chals[j]).unwrap();
     }
@@ -1056,4 +1056,86 @@ fn shapes_and_sequence() {
     assert_eq!(zc.message(&mut buf), Err(Error::Sequence));
     zc.bind(&F61(2)).unwrap();
     assert_eq!(zc.finish().err(), Some(Error::Sequence));
+}
+
+fn weighted_windows<F: TestField>() {
+    struct Words<'a, F> {
+        words: &'a [u64],
+        weights: &'a [F; 64],
+        fused: bool,
+    }
+    impl<F: TestField> Table<F> for Words<'_, F> {
+        fn num_vars(&self) -> u32 {
+            8
+        }
+        fn len(&self) -> usize {
+            self.words.len()
+        }
+        fn read(&self, start: usize, out: &mut [F]) {
+            for (i, value) in out.iter_mut().enumerate() {
+                let word = self.words.get(start + i).copied().unwrap_or(0);
+                *value = self
+                    .weights
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| word >> j & 1 == 1)
+                    .fold(F::ZERO, |s, (_, w)| s.add(*w));
+            }
+        }
+        fn fold_low(&self, weights: &[F], start: usize, out: &mut [F]) {
+            assert_eq!(weights, &[F::ONE]);
+            self.read(start, out);
+        }
+        fn weighted_words(&self, start: usize, count: usize) -> Option<(&[u64], &[F; 64])> {
+            if self.fused {
+                Some((
+                    self.words.get(start..start.checked_add(count)?)?,
+                    self.weights,
+                ))
+            } else {
+                None
+            }
+        }
+    }
+    let mut rng = Rng(92153);
+    let a: Vec<_> = (0..249).map(|_| rng.next()).collect();
+    let b: Vec<_> = (0..256).map(|_| rng.next()).collect();
+    let weights = core::array::from_fn(|_| F::random(&mut rng));
+    let lo = rand_vec(&mut rng, 4);
+    let hi = rand_vec(&mut rng, 8);
+    let run = |parallel, fused| {
+        let table = |words| Words {
+            words,
+            weights: &weights,
+            fused,
+        };
+        let mut acc = [F::ZERO; 27];
+        WindowPass::new(3, 4, parallel)
+            .unwrap()
+            .run(
+                &table(&a),
+                &table(&b),
+                &table(&[]),
+                &[F::ONE],
+                3,
+                &lo,
+                &hi,
+                &mut acc,
+            )
+            .unwrap();
+        acc
+    };
+    let expected = run(false, false);
+    assert_eq!(run(false, true), expected);
+    assert_eq!(run(true, true), expected);
+}
+
+#[test]
+fn weighted_windows_prime() {
+    weighted_windows::<F61>();
+}
+
+#[test]
+fn weighted_windows_binary() {
+    weighted_windows::<Element>();
 }

@@ -143,3 +143,5 @@ portable one; that is third-party code and stays on this side of the line.)
 
 Feature `std` enables run-time CPU detection. Without it, only instructions
 enabled at compile time (for instance with `-C target-cpu=native`) are used.
+
+`weighted_word_products` folds 64 packed bits per element and accumulates a three-variable product window. The AVX-512 path processes four suffixes per group. The portable path handles residual suffixes.

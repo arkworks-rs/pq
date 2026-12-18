@@ -456,3 +456,7 @@ The hypothesis is that your `RingElement`/`FieldElement` impl is a field
   round one; `Unreduced` is not used by any strategy yet (`SmallValue`
   multiplies small values, not field elements, so it has its own trait
   `Small`).
+
+Tables with 64 weighted bits per entry can expose a contiguous range with `Table::weighted_words`. For a three-round product window with shared weights, `Kernels::weighted_word_products` folds each range directly into the window accumulator.
+
+Repeated proofs with matching window dimensions and pool size reuse the window scratch in `ZeroCheckBuffers`. Four ranges per worker allow work stealing when table lengths differ.

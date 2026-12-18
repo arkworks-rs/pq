@@ -4,6 +4,10 @@
 
 ### Added
 
+- `ZeroCheckBuffers` reuses window scratch across matching runs. Parallel passes split work into four ranges per worker.
+
+- Three-variable windows can fold packed words directly into the product accumulators.
+
 - `ZeroCheck` and `RsSkip` accept a point without the skipped variables' coordinates: no eq factor on them
   (`E(z) = 1`).
 

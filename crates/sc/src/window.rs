@@ -90,7 +90,7 @@ pub struct WindowPass<F> {
 impl<F: FieldElement> WindowPass<F> {
     /// Buffers for windows of up to `max_window` rounds and suffix blocks of
     /// up to `block` entries (`e_lo.len()`). With `parallel` (and the
-    /// feature) one slot per rayon thread, else one.
+    /// feature) four work slots per rayon thread, else one.
     ///
     /// # Errors
     ///
@@ -99,7 +99,11 @@ impl<F: FieldElement> WindowPass<F> {
         if max_window == 0 || max_window > MAX_WINDOW || block == 0 {
             return Err(Error::Shape);
         }
-        let slots = if parallel { threads() } else { 1 };
+        let slots = if parallel {
+            threads().saturating_mul(4)
+        } else {
+            1
+        };
         let nw = 1usize << max_window;
         let per = nw
             .checked_mul(block)
@@ -132,6 +136,19 @@ impl<F: FieldElement> WindowPass<F> {
             map,
             parallel,
         })
+    }
+
+    /// A reused pass must still match the scheduling and scratch dimensions.
+    pub(crate) fn matches(&self, w: u32, block: usize, parallel: bool) -> bool {
+        self.max_window == w
+            && self.block == block
+            && self.parallel == parallel
+            && self.slots
+                == if parallel {
+                    threads().saturating_mul(4)
+                } else {
+                    1
+                }
     }
 
     /// Writes the window accumulator (length `3^w`) to `acc`, with the
@@ -373,6 +390,25 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
             let at = j0.saturating_mul(self.prefix.len());
             if at >= self.live {
                 break;
+            }
+            if out.is_none() && self.w == 3 && self.prefix == [F::ONE] && at >= self.c.len() {
+                if let (Some((a, wa)), Some((b, wb))) = (
+                    self.a.weighted_words(j0, span),
+                    self.b.weighted_words(j0, span),
+                ) {
+                    if wa == wb {
+                        inner[..n3].fill(F::ZERO);
+                        K::weighted_word_products(a, b, wa, self.e_lo, &mut inner[..n3]);
+                        let eh = self.e_hi[h];
+                        let mut v = 0;
+                        while v < n3 {
+                            part[v] = part[v].add(eh.mul(inner[v]));
+                            v += 1;
+                        }
+                        h += 1;
+                        continue;
+                    }
+                }
             }
             // Bind the prefix of each table that has entries in this block
             // into its fold buffer (and copy it to the store where there

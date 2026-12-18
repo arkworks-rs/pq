@@ -38,6 +38,14 @@ pub trait Table<F: FieldElement>: Sync {
     /// by its Lagrange weights.
     fn fold_low(&self, weights: &[F], start: usize, out: &mut [F]);
 
+    /// For an entry defined by a 64-weight linear combination of packed bits,
+    /// returns exactly `count` consecutive words starting at entry `start` and
+    /// the weights. Weight `i` multiplies the bit at position `i` (LSB first).
+    /// Return `None` when the requested range has another representation.
+    fn weighted_words(&self, _start: usize, _count: usize) -> Option<(&[u64], &[F; 64])> {
+        None
+    }
+
     /// Binds the high variables by `weights_high`:
     /// `out[i] = ∑_h weights_high[h] · entry(h · 2^k_low + i)` for
     /// `i < out.len()` (at most `2^k_low`). Overwrites `out`.

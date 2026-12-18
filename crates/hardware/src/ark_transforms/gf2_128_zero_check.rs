@@ -266,6 +266,41 @@ pub fn store_values(src: &[u128], dst: &mut [u128]) {
 // The shape checks, shared by both implementations so that both panic on
 // the same inputs.
 
+/// Adds the 27 three-variable window products of two packed word streams
+/// after binding each word's bits with the same 64 weights.
+///
+/// # Panics
+/// Each stream must hold eight words per suffix weight, the low weights
+/// must have length 64, and the accumulator must have 27 entries.
+pub fn weighted_word_products(
+    a: &[u64],
+    b: &[u64],
+    weights: &[u128],
+    e: &[u128],
+    acc: &mut [u128],
+) {
+    assert_eq!(weights.len(), 64);
+    assert_eq!(Some(a.len()), e.len().checked_mul(8));
+    assert_eq!(a.len(), b.len());
+    assert_eq!(acc.len(), 27);
+    #[cfg(target_arch = "x86_64")]
+    let (a, b, e) = if backend::available() {
+        let n = e.len() & !3;
+        // SAFETY: detection checked every target feature and the lengths
+        // above cover all four-suffix groups.
+        unsafe { backend::fused(&a[..8 * n], &b[..8 * n], weights, &e[..n], acc) };
+        (&a[8 * n..], &b[8 * n..], &e[n..])
+    } else {
+        (a, b, e)
+    };
+    for ((a, b), eq) in a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0).zip(e) {
+        let (mut u, mut v) = ([0; 8], [0; 8]);
+        portable::fold_low_bits(a, 6, weights, &mut u);
+        portable::fold_low_bits(b, 6, weights, &mut v);
+        portable::window_products(3, &u, &v, core::slice::from_ref(eq), acc);
+    }
+}
+
 fn check_store(src: &[u128], dst: &[u128]) {
     assert_eq!(src.len(), dst.len(), "src and dst differ in length");
 }
@@ -1654,6 +1689,120 @@ mod backend {
         }
     }
 
+    // Replicate input byte i of each of the eight words across all qword lanes.
+    const COLUMN_INDICES: [[u8; 64]; 8] = {
+        let mut indices = [[0; 64]; 8];
+        let mut i = 0;
+        while i < 8 {
+            let mut b = 0;
+            while b < 64 {
+                indices[i][b] = (8 * (b % 8) + i) as u8;
+                b += 1;
+            }
+            i += 1;
+        }
+        indices
+    };
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    unsafe fn fold_row(src: *const u64, m: &[[__m512i; 2]; 8]) -> [__m512i; 2] {
+        // SAFETY: the caller supplies a full group of eight words.
+        let input = unsafe { load(src) };
+        let mut lo = _mm512_setzero_si512();
+        let mut hi = lo;
+        for i in 0..8 {
+            // SAFETY: each index row is exactly one vector.
+            let col = _mm512_permutexvar_epi8(unsafe { load(COLUMN_INDICES[i].as_ptr()) }, input);
+            lo = _mm512_xor_si512(lo, _mm512_gf2p8affine_epi64_epi8::<0>(col, m[i][0]));
+            hi = _mm512_xor_si512(hi, _mm512_gf2p8affine_epi64_epi8::<0>(col, m[i][1]));
+        }
+        core::array::from_fn(|h| _mm512_permutex2var_epi8(lo, index_vector(&WINDOWS_OUT[h]), hi))
+    }
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    pub(super) fn fused(
+        a_bits: &[u64],
+        b_bits: &[u64],
+        weights: &[u128],
+        e: &[u128],
+        acc: &mut [u128],
+    ) {
+        let zero = _mm512_setzero_si512();
+        let mut sums = [[zero; 3]; 27];
+        let unit = _mm512_set1_epi64(UNIT_BYTES_REVERSED);
+        // SAFETY: the eight groups cover exactly the 64 weights.
+        let matrices = core::array::from_fn(|i| unsafe {
+            let p = weights.as_ptr().add(8 * i);
+            let (a, b) = (load(p), load(p.add(4)));
+            core::array::from_fn(|h| {
+                let rows = _mm512_permutex2var_epi8(a, index_vector(&ROWS[h]), b);
+                _mm512_gf2p8affine_epi64_epi8::<0>(unit, rows)
+            })
+        });
+        for (g, ws) in e.as_chunks::<4>().0.iter().enumerate() {
+            let lanes = |bits: &[u64]| {
+                // SAFETY: group g contains four suffixes of eight words.
+                let rows: [[__m512i; 2]; 4] = core::array::from_fn(|i| unsafe {
+                    fold_row(bits.as_ptr().add(32 * g + 8 * i), &matrices)
+                });
+                let lo = transpose4(rows.map(|r| r[0]));
+                let hi = transpose4(rows.map(|r| r[1]));
+                [lo[0], lo[1], lo[2], lo[3], hi[0], hi[1], hi[2], hi[3]]
+            };
+            let (a, b) = (lanes(a_bits), lanes(b_bits));
+            // SAFETY: ws is four 128-bit elements.
+            let ev = unsafe { load(ws.as_ptr()) };
+            accumulate_window3(&a, &b, ev, &mut sums);
+        }
+        for (z, acc) in acc.iter_mut().enumerate().take(27) {
+            *acc ^= lane_sum(reduce3(sums[z][0], sums[z][1], sums[z][2]));
+        }
+    }
+
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn accumulate_window3(
+        a: &[__m512i],
+        b: &[__m512i],
+        ev: __m512i,
+        sums: &mut [[__m512i; 3]; 27],
+    ) {
+        let zero = _mm512_setzero_si512();
+        let x = |p: __m512i, q: __m512i| _mm512_xor_si512(p, q);
+        // Each lane's weight with its product by x^64: `reduce2(0, e)`.
+        let f = Fixed {
+            t: ev,
+            shifted: reduce2(zero, ev),
+        };
+        // Coordinate 0: corners `2 k, 2 k + 1` to the values at 0, 1, inf.
+        let mut da = [[zero; 3]; 4];
+        let mut db = [[zero; 3]; 4];
+        for k in 0..4 {
+            let (a0, a1) = (mul_fixed(f, a[2 * k]), mul_fixed(f, a[2 * k + 1]));
+            da[k] = [a0, a1, x(a0, a1)];
+            db[k] = [b[2 * k], b[2 * k + 1], x(b[2 * k], b[2 * k + 1])];
+        }
+        for t1 in 0..3 {
+            for t0 in 0..3 {
+                // Coordinate 1 at `t1`, for coordinate 2 at 0 and 1.
+                let at = |d: &[[__m512i; 3]; 4], c2: usize| match t1 {
+                    0 => d[2 * c2][t0],
+                    1 => d[2 * c2 + 1][t0],
+                    _ => x(d[2 * c2][t0], d[2 * c2 + 1][t0]),
+                };
+                let (a0, a1, b0, b1) = (at(&da, 0), at(&da, 1), at(&db, 0), at(&db, 1));
+                let pairs = [(a0, b0), (a1, b1), (x(a0, a1), x(b0, b1))];
+                for (t2, (p, q)) in pairs.into_iter().enumerate() {
+                    let z = t0 + 3 * t1 + 9 * t2;
+                    let (l, m, h) = product(p, q);
+                    sums[z][0] = x(sums[z][0], l);
+                    sums[z][1] = x(sums[z][1], m);
+                    sums[z][2] = x(sums[z][2], h);
+                }
+            }
+        }
+    }
+
     /// The window of three variables without the generic extension: the
     /// grid values are formed in registers, coordinate 0 first, and each
     /// is multiplied as soon as both tables' values at it are known.
@@ -1671,39 +1820,7 @@ mod backend {
                 suffix_lanes::<3>(v, &mut b);
                 load(e)
             };
-            let x = |p: __m512i, q: __m512i| _mm512_xor_si512(p, q);
-            // Each lane's weight with its product by x^64: `reduce2(0, e)`.
-            let f = Fixed {
-                t: ev,
-                shifted: reduce2(zero, ev),
-            };
-            // Coordinate 0: corners `2 k, 2 k + 1` to the values at 0, 1, inf.
-            let mut da = [[zero; 3]; 4];
-            let mut db = [[zero; 3]; 4];
-            for k in 0..4 {
-                let (a0, a1) = (mul_fixed(f, a[2 * k]), mul_fixed(f, a[2 * k + 1]));
-                da[k] = [a0, a1, x(a0, a1)];
-                db[k] = [b[2 * k], b[2 * k + 1], x(b[2 * k], b[2 * k + 1])];
-            }
-            for t1 in 0..3 {
-                for t0 in 0..3 {
-                    // Coordinate 1 at `t1`, for coordinate 2 at 0 and 1.
-                    let at = |d: &[[__m512i; 3]; 4], c2: usize| match t1 {
-                        0 => d[2 * c2][t0],
-                        1 => d[2 * c2 + 1][t0],
-                        _ => x(d[2 * c2][t0], d[2 * c2 + 1][t0]),
-                    };
-                    let (a0, a1, b0, b1) = (at(&da, 0), at(&da, 1), at(&db, 0), at(&db, 1));
-                    let pairs = [(a0, b0), (a1, b1), (x(a0, a1), x(b0, b1))];
-                    for (t2, (p, q)) in pairs.into_iter().enumerate() {
-                        let z = t0 + 3 * t1 + 9 * t2;
-                        let (l, m, h) = product(p, q);
-                        sums[z][0] = x(sums[z][0], l);
-                        sums[z][1] = x(sums[z][1], m);
-                        sums[z][2] = x(sums[z][2], h);
-                    }
-                }
-            }
+            accumulate_window3(&a, &b, ev, &mut sums);
         };
         let full = e.len() / 4;
         for s in 0..full {
@@ -2153,6 +2270,27 @@ mod tests {
         }
     }
 
+    #[test]
+    fn weighted_words_equal_separate_kernels() {
+        let _cpu = cpu();
+        let mut rng = Rng(8195);
+        let weights = rng.elements(64);
+        for n in [0, 1, 3, 4, 5, 13, 32] {
+            let (a, b, e) = (rng.words(8 * n), rng.words(8 * n), rng.elements(n));
+            let (u, v) = (
+                fold_low_reference(&a, 6, &weights),
+                fold_low_reference(&b, 6, &weights),
+            );
+            let mut reference = [0; 27];
+            window_reference(3, &u, &v, &e, &mut reference);
+            let mut out = rng.elements(27);
+            let initial = out.clone();
+            weighted_word_products(&a, &b, &weights, &e, &mut out);
+            for i in 0..27 {
+                assert_eq!(out[i], initial[i] ^ reference[i]);
+            }
+        }
+    }
     #[test]
     fn window_products_equal_the_reference() {
         let mut rng = Rng(4);

@@ -94,6 +94,24 @@ pub trait Kernels<F> {
         }
     }
 
+    /// Fold each input word by its 64 weights, then accumulate the products
+    /// of windows of three. There are eight word pairs per suffix weight.
+    fn weighted_word_products(a: &[u64], b: &[u64], weights: &[F; 64], e: &[F], acc: &mut [F])
+    where
+        F: FieldElement,
+    {
+        let mut u = [F::ZERO; 8];
+        let mut v = [F::ZERO; 8];
+        let mut i = 0;
+        while i < e.len() {
+            let at = 8 * i;
+            Self::fold_low_bits(&a[at..at + 8], 6, weights, &mut u);
+            Self::fold_low_bits(&b[at..at + 8], 6, weights, &mut v);
+            Self::window_products(3, &u, &v, &e[i..i + 1], acc);
+            i += 1;
+        }
+    }
+
     /// The products of a window of `w` rounds of two tables: suffix `s`
     /// has the `2^w` values `u[s · 2^w + x]` and `v[s · 2^w + x]` (bit `i` of
     /// `x` for window variable `i`); each is extended to `{0, 1, ∞}^w`

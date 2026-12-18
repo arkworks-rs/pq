@@ -257,13 +257,14 @@ where
     }
 }
 
-/// The buffers of the stored tables: two sets of three (see
+/// The window scratch space and the buffers of the stored tables: two sets of three (see
 /// [`ZeroCheck`]). Hand them
 /// from one zero-check to the next with [`ZeroCheck::build_in`] and
 /// [`ZeroCheck::finish_in`]: a buffer long enough is reused as it is (every
 /// entry the zero-check reads it writes first), a shorter one grows.
 /// [`Default`] is empty.
 pub struct ZeroCheckBuffers<F> {
+    wpass: Option<WindowPass<F>>,
     mem: [Vec<F>; 3],
     mem2: [Vec<F>; 3],
 }
@@ -271,6 +272,7 @@ pub struct ZeroCheckBuffers<F> {
 impl<F> Default for ZeroCheckBuffers<F> {
     fn default() -> Self {
         Self {
+            wpass: None,
             mem: [Vec::new(), Vec::new(), Vec::new()],
             mem2: [Vec::new(), Vec::new(), Vec::new()],
         }
@@ -463,10 +465,14 @@ where
             windows.push(w);
             p += w;
         }
+        let ZeroCheckBuffers { mem, mem2, wpass } = buffers;
         let wpass = if windows.is_empty() {
             None
         } else {
-            Some(WindowPass::new(wmax, block, config.parallel)?)
+            match wpass {
+                Some(pass) if pass.matches(wmax, block, config.parallel) => Some(pass),
+                _ => Some(WindowPass::new(wmax, block, config.parallel)?),
+            }
         };
         let ns = 1usize << k;
         let mut eq_low = vec![F::ZERO; if skip.is_some() { ns } else { 0 }];
@@ -485,7 +491,6 @@ where
             None => (None, 0),
         };
         let round = Round::coefficients(3, Some(1))?;
-        let ZeroCheckBuffers { mem, mem2 } = buffers;
         let (mem, mem2) = if mem_start < n {
             // The first stored set, and the second (a window shorter).
             let mut i = 0;
@@ -915,6 +920,7 @@ where
                 challenges: self.challenges,
             },
             ZeroCheckBuffers {
+                wpass: self.wpass,
                 mem: self.mem,
                 mem2: self.mem2,
             },

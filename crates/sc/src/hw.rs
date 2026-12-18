@@ -191,6 +191,22 @@ impl Kernels<Element> for Hw {
         hw::store_values(Element::as_words(src), Element::as_words_mut(dst));
     }
 
+    fn weighted_word_products(
+        a: &[u64],
+        b: &[u64],
+        weights: &[Element; 64],
+        e: &[Element],
+        acc: &mut [Element],
+    ) {
+        hw::weighted_word_products(
+            a,
+            b,
+            Element::as_words(weights),
+            Element::as_words(e),
+            Element::as_words_mut(acc),
+        );
+    }
+
     fn window_products(w: u32, u: &[Element], v: &[Element], e: &[Element], acc: &mut [Element]) {
         let exact = (1..=3).contains(&w)
             && Some(u.len()) == e.len().checked_mul(1 << w)
