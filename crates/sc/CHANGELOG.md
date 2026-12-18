@@ -79,6 +79,9 @@
   This replaces the materializing pass and the round-by-round in-memory
   phase; messages and results are unchanged. `ZeroCheckBuffers` holds the
   two sets of stored tables (the eq table is gone).
+- `Kernels::store_values` (portable default: a copy): a window pass that
+  stores folds each block into its buffer, takes the products from there
+  and copies the block to the store through it.
 - Feature `hardware` (optional dependency `ark-hardware` with `gf2-128`):
   `Hw`, the `Kernels` of GF(2^128) (`ark-hardware`'s `Element`) on
   `ark-hardware`'s AVX-512 zero-check kernels, equal to `Portable` bit for

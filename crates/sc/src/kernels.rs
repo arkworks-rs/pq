@@ -79,6 +79,21 @@ pub trait Kernels<F> {
         fold_values_portable(src, k, weights, out);
     }
 
+    /// `dst = src`: a table a pass stores for the next one. A CPU kernel
+    /// may write it past its caches (it is read back in a later pass).
+    ///
+    /// The provided version copies.
+    fn store_values(src: &[F], dst: &mut [F])
+    where
+        F: FieldElement,
+    {
+        let mut i = 0;
+        while i < dst.len() && i < src.len() {
+            dst[i] = src[i];
+            i += 1;
+        }
+    }
+
     /// The products of a window of `w` rounds of two tables: suffix `s`
     /// has the `2^w` values `u[s · 2^w + x]` and `v[s · 2^w + x]` (bit `i` of
     /// `x` for window variable `i`); each is extended to `{0, 1, ∞}^w`

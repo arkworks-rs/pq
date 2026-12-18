@@ -375,9 +375,10 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
                 break;
             }
             // Bind the prefix of each table that has entries in this block
-            // (into the store where there is one); a block past the stored
-            // entries of a table folds to zero: past `a`'s or `b`'s the
-            // products vanish, past `c`'s its term.
+            // into its fold buffer (and copy it to the store where there
+            // is one); a block past the stored entries of a table folds to
+            // zero: past `a`'s or `b`'s the products vanish, past `c`'s its
+            // term.
             let mut here = [false; 3];
             let mut t = 0;
             while t < 3 {
@@ -388,22 +389,12 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
                 };
                 if needed {
                     here[t] = true;
-                    match &mut out {
-                        Some(o) => {
-                            let off = j0 - h0 * span;
-                            let room = o[t].len().saturating_sub(off);
-                            if room >= span {
-                                tables[t].fold_low(self.prefix, j0, &mut o[t][off..off + span]);
-                            } else {
-                                tables[t].fold_low(self.prefix, j0, &mut fold[t][..span]);
-                                let mut i = 0;
-                                while i < room {
-                                    o[t][off + i] = fold[t][i];
-                                    i += 1;
-                                }
-                            }
-                        }
-                        None => tables[t].fold_low(self.prefix, j0, &mut fold[t][..span]),
+                    tables[t].fold_low(self.prefix, j0, &mut fold[t][..span]);
+                    if let Some(o) = &mut out {
+                        let off = j0 - h0 * span;
+                        let room = o[t].len().saturating_sub(off);
+                        let n = if room < span { room } else { span };
+                        K::store_values(&fold[t][..n], &mut o[t][off..off + n]);
                     }
                 }
                 t += 1;
@@ -416,27 +407,8 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
             let ab = at < self.ab_live;
             let c_here = here[2];
             if ab || c_here {
-                let off = j0 - h0 * span;
                 let [fa, fb, fc] = &fold;
-                // Whether table `t`'s values of this block are in the store
-                // (else in its fold buffer).
-                let stored = |t: usize| match &out {
-                    Some(o) => o[t].len().saturating_sub(off) >= span,
-                    None => false,
-                };
-                let (in_a, in_b, in_c) = (stored(0), stored(1), stored(2));
-                let ua: &[F] = match (&out, in_a) {
-                    (Some(o), true) => &o[0][off..off + span],
-                    _ => &fa[..span],
-                };
-                let ub: &[F] = match (&out, in_b) {
-                    (Some(o), true) => &o[1][off..off + span],
-                    _ => &fb[..span],
-                };
-                let uc: &[F] = match (&out, in_c) {
-                    (Some(o), true) => &o[2][off..off + span],
-                    _ => &fc[..span],
-                };
+                let (ua, ub, uc) = (&fa[..span], &fb[..span], &fc[..span]);
                 if ab {
                     K::window_products(self.w, ua, ub, self.e_lo, &mut inner[..n3]);
                 }

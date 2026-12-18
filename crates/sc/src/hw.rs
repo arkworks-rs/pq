@@ -184,6 +184,13 @@ impl Kernels<Element> for Hw {
         );
     }
 
+    fn store_values(src: &[Element], dst: &mut [Element]) {
+        if src.len() != dst.len() {
+            return <Portable as Kernels<Element>>::store_values(src, dst);
+        }
+        hw::store_values(Element::as_words(src), Element::as_words_mut(dst));
+    }
+
     fn window_products(w: u32, u: &[Element], v: &[Element], e: &[Element], acc: &mut [Element]) {
         let exact = (1..=3).contains(&w)
             && Some(u.len()) == e.len().checked_mul(1 << w)

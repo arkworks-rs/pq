@@ -54,6 +54,21 @@ fn fold_values_equals_portable() {
 }
 
 #[test]
+fn store_values_equals_portable() {
+    let mut rng = Rng(15);
+    for len in [0usize, 1, 5, 64, 1001] {
+        for start in 0..4usize {
+            let x = els(&mut rng, len);
+            let mut got = els(&mut rng, len + 4);
+            let mut want = got.clone();
+            <Hw as Kernels<Element>>::store_values(&x, &mut got[start..start + len]);
+            <Portable as Kernels<Element>>::store_values(&x, &mut want[start..start + len]);
+            assert_eq!(got, want, "len = {len}, start = {start}");
+        }
+    }
+}
+
+#[test]
 fn fold_high_bits_equals_portable() {
     let mut rng = Rng(12);
     for k_low in [6u32, 7, 9, 13] {

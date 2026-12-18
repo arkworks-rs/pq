@@ -15,7 +15,7 @@
 //!
 //! The free functions of this module ([`fold_low_bits`], [`fold_high_bits`],
 //! [`eq_round_pass`], [`eq_round_into`], [`fold_values`],
-//! [`window_products`]) take the second where the CPU has it and the first
+//! [`window_products`], [`store_values`]) take the second where the CPU has it and the first
 //! otherwise.
 //!
 //! A packed bit table is a slice of `u64` words, entry `i` being bit
@@ -153,6 +153,23 @@ impl Kernels {
             backend::window_products(w, u, v, e, acc);
         }
     }
+
+    /// [`portable::store_values`] on the CPU kernels: the whole lines of
+    /// `dst` are written with non-temporal stores (past the caches, without
+    /// reading them first), then a store fence.
+    ///
+    /// # Panics
+    /// As [`portable::store_values`].
+    #[inline]
+    #[allow(unused_variables, clippy::unused_self)]
+    pub fn store_values(self, src: &[u128], dst: &mut [u128]) {
+        check_store(src, dst);
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: as in `fold_low_bits`.
+        unsafe {
+            backend::store_values(src, dst);
+        }
+    }
 }
 
 /// [`portable::fold_low_bits`], on the CPU kernels where the CPU has them.
@@ -234,8 +251,24 @@ pub fn window_products(w: u32, u: &[u128], v: &[u128], e: &[u128], acc: &mut [u1
     }
 }
 
+/// [`portable::store_values`], on the CPU kernels where the CPU has them.
+///
+/// # Panics
+/// As [`portable::store_values`].
+#[inline]
+pub fn store_values(src: &[u128], dst: &mut [u128]) {
+    match Kernels::detect() {
+        Some(cpu) => cpu.store_values(src, dst),
+        None => portable::store_values(src, dst),
+    }
+}
+
 // The shape checks, shared by both implementations so that both panic on
 // the same inputs.
+
+fn check_store(src: &[u128], dst: &[u128]) {
+    assert_eq!(src.len(), dst.len(), "src and dst differ in length");
+}
 
 fn check_fold_low(words: &[u64], k: u32, weights: &[u128], out: &[u128]) {
     assert!((6..=10).contains(&k), "k = {k} is outside 6..=10");
@@ -409,7 +442,7 @@ fn extend<T: Copy>(w: usize, values: &mut [T; 27], add: impl Fn(T, T) -> T) {
 pub mod portable {
     use super::{
         check_eq_into, check_eq_round, check_fold_high, check_fold_low, check_fold_values,
-        check_window, extend, mul, transpose8,
+        check_store, check_window, extend, mul, transpose8,
     };
 
     /// The 256 sums of the subsets of eight weights: entry `s` is the sum of
@@ -585,6 +618,15 @@ pub mod portable {
         }
     }
 
+    /// `dst = src`: the copy of a table that a pass stores.
+    ///
+    /// # Panics
+    /// If `src` and `dst` differ in length.
+    pub fn store_values(src: &[u128], dst: &mut [u128]) {
+        check_store(src, dst);
+        dst.copy_from_slice(src);
+    }
+
     /// Suffix `s` has the 2^w values `u[s * 2^w + x]` and `v[s * 2^w + x]`,
     /// bit `i` of `x` being coordinate `i`. Each is extended to the 3^w
     /// points of {0, 1, inf}^w (index `sum d_i 3^i`, digit 2 for inf, the
@@ -620,9 +662,10 @@ mod backend {
         __m512i, _mm512_clmulepi64_epi128, _mm512_gf2p8affine_epi64_epi8, _mm512_loadu_si512,
         _mm512_maskz_loadu_epi64, _mm512_maskz_unpacklo_epi64, _mm512_permutex2var_epi64,
         _mm512_permutex2var_epi8, _mm512_permutexvar_epi8, _mm512_set1_epi64, _mm512_set_epi64,
-        _mm512_setzero_si512, _mm512_shuffle_i64x2, _mm512_storeu_si512, _mm512_ternarylogic_epi64,
-        _mm512_unpackhi_epi32, _mm512_unpackhi_epi64, _mm512_unpacklo_epi32, _mm512_unpacklo_epi64,
-        _mm512_xor_si512, _mm_prefetch, _MM_HINT_T0,
+        _mm512_setzero_si512, _mm512_shuffle_i64x2, _mm512_storeu_si512, _mm512_stream_si512,
+        _mm512_ternarylogic_epi64, _mm512_unpackhi_epi32, _mm512_unpackhi_epi64,
+        _mm512_unpacklo_epi32, _mm512_unpacklo_epi64, _mm512_xor_si512, _mm_prefetch, _mm_sfence,
+        _MM_HINT_T0,
     };
 
     use super::{extend, matrix, mul, FOLD};
@@ -1528,6 +1571,30 @@ mod backend {
         }
     }
 
+    // store_values -------------------------------------------------------
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    pub(super) fn store_values(src: &[u128], dst: &mut [u128]) {
+        // Elements up to the first line of `dst` (16-byte aligned), then
+        // whole lines past the caches, then the rest.
+        let head = ((64 - dst.as_ptr() as usize % 64) % 64 / 16).min(dst.len());
+        dst[..head].copy_from_slice(&src[..head]);
+        let lines = (dst.len() - head) / 4;
+        for i in 0..lines {
+            let at = head + 4 * i;
+            // SAFETY: elements `at .. at + 4` are inside both slices, and
+            // `dst + at` is 64-byte aligned.
+            unsafe {
+                let x = load(src.as_ptr().add(at));
+                _mm512_stream_si512(dst.as_mut_ptr().add(at).cast(), x);
+            }
+        }
+        let done = head + 4 * lines;
+        dst[done..].copy_from_slice(&src[done..]);
+        // The streamed lines are ordered before the stores that follow.
+        _mm_sfence();
+    }
+
     // window_products ----------------------------------------------------
 
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
@@ -2036,6 +2103,46 @@ mod tests {
                         cpu.fold_values(&src, k, &weights, &mut got);
                         assert_eq!(got, want, "cpu k {k} outs {outs}");
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn store_values_copies() {
+        let mut rng = Rng(29);
+        let src = rng.elements(64);
+        // Every start offset of `dst` in a line, every length up to past
+        // several lines.
+        for start in 0..4usize {
+            for len in [0usize, 1, 3, 4, 5, 8, 13, 31, 60] {
+                let s = &src[..len];
+                let mut buf = std::vec![0u128; 68];
+                portable::store_values(s, &mut buf[start..start + len]);
+                assert_eq!(
+                    &buf[start..start + len],
+                    s,
+                    "portable start {start} len {len}"
+                );
+                buf.fill(0);
+                store_values(s, &mut buf[start..start + len]);
+                assert_eq!(
+                    &buf[start..start + len],
+                    s,
+                    "dispatch start {start} len {len}"
+                );
+                assert!(buf[..start]
+                    .iter()
+                    .chain(&buf[start + len..])
+                    .all(|&x| x == 0));
+                if let Some(cpu) = cpu() {
+                    buf.fill(0);
+                    cpu.store_values(s, &mut buf[start..start + len]);
+                    assert_eq!(&buf[start..start + len], s, "cpu start {start} len {len}");
+                    assert!(buf[..start]
+                        .iter()
+                        .chain(&buf[start + len..])
+                        .all(|&x| x == 0));
                 }
             }
         }

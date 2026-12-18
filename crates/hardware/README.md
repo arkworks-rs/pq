@@ -113,6 +113,7 @@ sums are exact).
 | `eq_round_into(a, b, e, r, out_a, out_b) -> (G1, Ginf)` | the same with `r`, out of place: `a`, `b` (`4 e.len()` each) are bound into `out_a`, `out_b` (`2 e.len()` each) and left unchanged, so a pass split into chunks needs no compaction |
 | `fold_values(src, k, weights, out)` | `out[j] = sum over c < 2^k of weights[c] * src[j 2^k + c]`, `k` in 2..=6; entries past the end of `src` are zero |
 | `window_products(w, u, v, e, acc)` | `w` in 1..=3: per suffix `s`, extend `u[s 2^w ..]`, `v[s 2^w ..]` to {0, 1, inf}^w (index `sum d_i 3^i`, digit 2 = inf = value at 1 plus value at 0), `acc[z] += sum e[s] U_s(z) V_s(z)` |
+| `store_values(src, dst)` | `dst = src` (equal lengths); the CPU kernel writes the whole 64-byte lines of `dst` with non-temporal stores, then a store fence |
 
 Bit `i` of a `u64` word table is bit `i % 64` of word `i / 64`.
 Each function panics on inconsistent lengths, as its doc comment says.

@@ -358,12 +358,13 @@ loops as a type parameter of `ZeroCheck` (default `Portable`):
 `fold_low_bits`, `fold_high_bits`, `eq_round_pass` (bind by `r_prev` in
 place, then `(G(1), G(∞))` of `a b`), and, with portable defaults,
 `eq_round_into` (bind into separate outputs, inputs unchanged),
-`fold_values` (bind the low variables of a field table by weights) and
+`fold_values` (bind the low variables of a field table by weights),
 `window_products` (the `3^w` products of a window, summed over suffixes with
-eq weights). `Portable` is generic and safe; a field with faster code
+eq weights) and `store_values` (copy a block of a table a pass stores; `Hw`
+writes it past the caches). `Portable` is generic and safe; a field with faster code
 supplies its own set, which must give the same results. `ZeroCheck` calls
-`eq_round_pass`, `eq_round_into` and (through `WindowPass::run_with`)
-`window_products`; `Bits` uses the portable bit folds, a caller's own
+`eq_round_pass`, `eq_round_into` and (through `WindowPass::run_with` and
+`run_store_with`) `window_products`, `fold_values` and `store_values`; `Bits` uses the portable bit folds, a caller's own
 `Table` may use `K`'s. `Hw` (feature `hardware`, optional dependency
 `ark-hardware` with `gf2-128`) is the set for `ark-hardware`'s GF(2^128)
 `Element` on that crate's AVX-512 kernels (GFNI, VPCLMULQDQ), detected at
