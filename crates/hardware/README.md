@@ -119,10 +119,14 @@ Each function panics on inconsistent lengths, as its doc comment says.
 
 The CPU kernels: the two bit folds apply each 8 x 8 bit block of the linear
 map with `vgf2p8affineqb`, bytes transposed so that one instruction serves
-eight windows or 64 columns (`fold_high_bits` keeps `out` as 64-column tiles
-of sixteen byte planes during the call, and uses a 32 KiB stack table); the
-round and window kernels multiply with VPCLMULQDQ, four elements per vector,
-and reduce the sums once per call. Tests in the file compare `portable` with
+eight windows or 64 columns (`fold_low_bits` builds the matrices with byte
+permutations and one `vgf2p8affineqb` per eight weights, and transposes
+windows of eight words with three rounds of two-vector byte permutations;
+`fold_high_bits` keeps `out` as 64-column tiles of sixteen byte planes during
+the call, and uses a 32 KiB stack table); the round and window kernels
+multiply with VPCLMULQDQ, four elements per vector, and reduce the sums once
+per call (`w = 3` forms the 27 grid values in registers and multiplies by the
+suffix weights with their products by x^64 precomputed). Tests in the file compare `portable` with
 references written from the formulas, and `Kernels` with both, including
 lengths that leave partial vectors; on a CPU with the instructions,
 `ARK_REQUIRE_GF2_128_ZC_KERNEL` (set when the tests are compiled) makes them fail instead of skip if `Kernels` is
