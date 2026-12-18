@@ -8,6 +8,12 @@
 
 - Three-variable windows can fold packed words directly into the product accumulators. The GFNI path transposes packed word pairs before folding into the product lanes.
 
+- `Kernels::word_window3`: the packed three-variable window over a run of
+  blocks, with the low suffix weights given as three factors, so that a
+  kernel can fold them into its bit maps. `WindowPass` uses it when `e_lo`
+  factors (checked entry by entry); `Hw` runs `ark-hardware`'s
+  `word_window3`.
+
 - `ZeroCheck` and `RsSkip` accept a point without the skipped variables' coordinates: no eq factor on them
   (`E(z) = 1`).
 

@@ -114,6 +114,8 @@ sums are exact).
 | `fold_values(src, k, weights, out)` | `out[j] = sum over c < 2^k of weights[c] * src[j 2^k + c]`, `k` in 2..=6; entries past the end of `src` are zero |
 | `window_products(w, u, v, e, acc)` | `w` in 1..=3: per suffix `s`, extend `u[s 2^w ..]`, `v[s 2^w ..]` to {0, 1, inf}^w (index `sum d_i 3^i`, digit 2 = inf = value at 1 plus value at 0), `acc[z] += sum e[s] U_s(z) V_s(z)` |
 | `store_values(src, dst)` | `dst = src` (equal lengths); the CPU kernel writes the whole 64-byte lines of `dst` with non-temporal stores, then a store fence |
+| `weighted_word_products(a, b, weights, e, acc)` | per suffix `s` (eight words of each stream), bind each word's 64 bits with `weights` and add `e[s]` times the 27 window products to `acc` |
+| `word_window3(a, b, weights, e_slot, e_a, e_b, e_hi, acc)` | the same over whole blocks, the suffix weight given in factors: suffix `s` of block `h` has weight `e_hi[h] e_slot[s mod 8] e_a[(s/8) mod n_a] e_b[s/(8 n_a)]` |
 
 Bit `i` of a `u64` word table is bit `i % 64` of word `i / 64`.
 Each function panics on inconsistent lengths, as its doc comment says.
@@ -145,3 +147,13 @@ Feature `std` enables run-time CPU detection. Without it, only instructions
 enabled at compile time (for instance with `-C target-cpu=native`) are used.
 
 `weighted_word_products` folds 64 packed bits per element and accumulates a three-variable product window. The AVX-512 path transposes four suffixes of word pairs before folding, so each resulting lane is ready for the product. The portable path handles residual suffixes.
+
+`word_window3` takes eight suffixes at a time. Their words are transposed
+to bytes once and stored; each byte column is broadcast back from memory
+(`vpbroadcastq` from a memory operand, so on the load ports and not the
+shuffle port) into the affine maps, two per word. The weights `e_a` are
+folded into the maps that bind `a` and `e_b` into those of `b`, so no value
+is multiplied by its own weight; the products are taken on the low and high
+halves of eight elements at once (Karatsuba, three carry-less
+multiplications per pair of halves), two tiles per accumulator update, and
+`e_slot` and `e_hi` multiply each block's eight lane sums once.

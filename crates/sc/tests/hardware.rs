@@ -7,8 +7,10 @@
 
 mod common;
 
+use ark_interop::RingElement;
 use ark_sc::{
-    prove_step, Bits, EqPoint, Hw, Kernels, NoSkip, Portable, Strategy, ZeroCheck, ZeroCheckConfig,
+    prove_step, Bits, EqPoint, Hw, Kernels, NoSkip, Portable, Strategy, Table, WindowPass,
+    ZeroCheck, ZeroCheckConfig,
 };
 use ark_transforms::gf2_128::Element;
 use common::{Rng, TestField, Toy};
@@ -125,6 +127,123 @@ fn window_products_equal_portable() {
             <Portable as Kernels<Element>>::window_products(w, &u, &v, &e, &mut want);
             assert_eq!(got, want, "w = {w}, suffixes = {suffixes}");
         }
+    }
+}
+
+#[test]
+fn word_window3_equals_portable() {
+    let mut rng = Rng(15);
+    // (n_a, n_b, blocks): the last two exceed the factors the CPU kernel
+    // prepares and take the portable code.
+    for (na, nb, blocks) in [
+        (1, 1, 1),
+        (4, 64, 2),
+        (2, 3, 3),
+        (16, 2, 1),
+        (17, 1, 1),
+        (1, 65, 1),
+    ] {
+        let n = 64 * na * nb * blocks;
+        let (a, b) = (words(&mut rng, n), words(&mut rng, n));
+        let weights: [Element; 64] = core::array::from_fn(|_| Element::random(&mut rng));
+        let e_slot: [Element; 8] = core::array::from_fn(|_| Element::random(&mut rng));
+        let (e_a, e_b, e_hi) = (els(&mut rng, na), els(&mut rng, nb), els(&mut rng, blocks));
+        let start = els(&mut rng, 27);
+        let (mut got, mut want) = (start.clone(), start);
+        <Hw as Kernels<Element>>::word_window3(
+            &a, &b, &weights, &e_slot, &e_a, &e_b, &e_hi, &mut got,
+        );
+        <Portable as Kernels<Element>>::word_window3(
+            &a, &b, &weights, &e_slot, &e_a, &e_b, &e_hi, &mut want,
+        );
+        assert_eq!(got, want, "n_a = {na}, n_b = {nb}, blocks = {blocks}");
+    }
+}
+
+/// A window pass over packed words with eq-table suffix weights, on `Hw`
+/// (the factored kernel) and on `Portable` without the packed words.
+#[test]
+fn factored_window_pass_with_hw_equals_portable() {
+    struct Words<'a> {
+        words: &'a [u64],
+        weights: &'a [Element; 64],
+        fused: bool,
+    }
+    impl Table<Element> for Words<'_> {
+        fn num_vars(&self) -> u32 {
+            16
+        }
+        fn len(&self) -> usize {
+            self.words.len()
+        }
+        fn read(&self, start: usize, out: &mut [Element]) {
+            for (i, value) in out.iter_mut().enumerate() {
+                let word = self.words.get(start + i).copied().unwrap_or(0);
+                *value = (0..64)
+                    .filter(|j| word >> j & 1 == 1)
+                    .fold(Element(0), |s, j| s.add(self.weights[j]));
+            }
+        }
+        fn fold_low(&self, weights: &[Element], start: usize, out: &mut [Element]) {
+            assert_eq!(weights, &[Element::ONE]);
+            self.read(start, out);
+        }
+        fn weighted_words(&self, start: usize, count: usize) -> Option<(&[u64], &[Element; 64])> {
+            let words = self.words.get(start..start.checked_add(count)?)?;
+            self.fused.then_some((words, self.weights))
+        }
+    }
+    let mut rng = Rng(16);
+    let (a, b) = (words(&mut rng, 60_000), words(&mut rng, 49_152));
+    let weights: [Element; 64] = core::array::from_fn(|_| Element::random(&mut rng));
+    let r = els(&mut rng, 11);
+    let lo: Vec<Element> = (0..1usize << 11)
+        .map(|s| {
+            r.iter().enumerate().fold(Element::ONE, |e, (i, &ri)| {
+                e.mul(if s >> i & 1 == 1 {
+                    ri
+                } else {
+                    Element::ONE.add(ri)
+                })
+            })
+        })
+        .collect();
+    let hi = els(&mut rng, 4);
+    let mut want = [Element(0); 27];
+    let table = |words, fused| Words {
+        words,
+        weights: &weights,
+        fused,
+    };
+    WindowPass::new(3, 1 << 11, false)
+        .unwrap()
+        .run_with::<_, Portable>(
+            &table(&a, false),
+            &table(&b, false),
+            &table(&[], false),
+            &[Element::ONE],
+            3,
+            &lo,
+            &hi,
+            &mut want,
+        )
+        .unwrap();
+    for parallel in [false, true] {
+        let mut got = [Element(0); 27];
+        WindowPass::new(3, 1 << 11, parallel)
+            .unwrap()
+            .run_with::<_, Hw>(
+                &table(&a, true),
+                &table(&b, true),
+                &table(&[], true),
+                &[Element::ONE],
+                3,
+                &lo,
+                &hi,
+                &mut got,
+            )
+            .unwrap();
+        assert_eq!(got, want, "parallel = {parallel}");
     }
 }
 

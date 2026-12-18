@@ -457,6 +457,6 @@ The hypothesis is that your `RingElement`/`FieldElement` impl is a field
   multiplies small values, not field elements, so it has its own trait
   `Small`).
 
-Tables with 64 weighted bits per entry can expose a contiguous range with `Table::weighted_words`. For a three-round product window with shared weights, `Kernels::weighted_word_products` folds each range directly into the window accumulator.
+Tables with 64 weighted bits per entry can expose a contiguous range with `Table::weighted_words`. For a three-round product window with shared weights, `Kernels::weighted_word_products` folds each range directly into the window accumulator. When the low suffix weights `e_lo` are a product of three factors over their low three, middle and high bits (an eq table is), a worker passes its whole run of such blocks to `Kernels::word_window3` with the factors; `WindowPass` reads the factors off `e_lo` and checks them against every entry, and uses the block-by-block path otherwise.
 
 Repeated proofs with matching window dimensions and pool size reuse the window scratch in `ZeroCheckBuffers`. Four ranges per worker allow work stealing when table lengths differ.

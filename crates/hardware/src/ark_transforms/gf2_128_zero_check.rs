@@ -301,6 +301,63 @@ pub fn weighted_word_products(
     }
 }
 
+/// The most suffix weights of the two middle factors that the CPU kernel of
+/// [`word_window3`] prepares matrices for.
+pub const WORD_WINDOW_FACTORS: (usize, usize) = (16, 64);
+
+/// Adds the 27 three-variable window products of two packed word streams
+/// over several blocks, the suffix weight given in factors.
+///
+/// A suffix is eight words of each stream. Each word's bits are bound with
+/// the 64 `weights`; the eight values of a suffix are the corners of the
+/// window. Suffix `s` of block `h` has the weight
+/// `e_hi[h] · e_slot[s mod 8] · e_a[(s / 8) mod n_a] · e_b[s / (8 n_a)]`,
+/// with `n_a = e_a.len()`; a block is `8 · e_a.len() · e_b.len()` suffixes.
+/// `acc[z]` gains the weighted sum of the products at grid point `z`, as in
+/// [`window_products`].
+///
+/// The CPU kernel folds the weights `e_a` into the matrices that bind `a`'s
+/// bits and `e_b` into `b`'s, so no value is multiplied by its weight; the
+/// eight `e_slot` weights and `e_hi` multiply the sums of a block once.
+///
+/// # Panics
+/// `weights` must have length 64, `e_slot` length 8, `acc` length 27, and
+/// each stream `64 · e_a.len() · e_b.len() · e_hi.len()` words.
+#[allow(clippy::too_many_arguments)]
+pub fn word_window3(
+    a: &[u64],
+    b: &[u64],
+    weights: &[u128],
+    e_slot: &[u128],
+    e_a: &[u128],
+    e_b: &[u128],
+    e_hi: &[u128],
+    acc: &mut [u128],
+) {
+    assert_eq!(weights.len(), 64);
+    assert_eq!(e_slot.len(), 8);
+    assert_eq!(acc.len(), 27);
+    let tiles = e_a.len().checked_mul(e_b.len()).expect("block size");
+    let words = tiles
+        .checked_mul(64)
+        .and_then(|n| n.checked_mul(e_hi.len()))
+        .expect("stream size");
+    assert_eq!(a.len(), words);
+    assert_eq!(b.len(), words);
+    #[cfg(target_arch = "x86_64")]
+    if backend::available()
+        && e_a.len() <= WORD_WINDOW_FACTORS.0
+        && e_b.len() <= WORD_WINDOW_FACTORS.1
+        && tiles > 0
+    {
+        // SAFETY: detection checked every target feature; the lengths above
+        // cover every tile of every block.
+        unsafe { backend::words3(a, b, weights, e_slot, e_a, e_b, e_hi, acc) };
+        return;
+    }
+    portable::word_window3(a, b, weights, e_slot, e_a, e_b, e_hi, acc);
+}
+
 fn check_store(src: &[u128], dst: &[u128]) {
     assert_eq!(src.len(), dst.len(), "src and dst differ in length");
 }
@@ -689,6 +746,33 @@ pub mod portable {
             }
         }
     }
+    /// See [`word_window3`](super::word_window3).
+    #[allow(clippy::too_many_arguments)]
+    pub fn word_window3(
+        a: &[u64],
+        b: &[u64],
+        weights: &[u128],
+        e_slot: &[u128],
+        e_a: &[u128],
+        e_b: &[u128],
+        e_hi: &[u128],
+        acc: &mut [u128],
+    ) {
+        let block = 8 * e_a.len() * e_b.len();
+        let suffixes = a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0);
+        for (i, (a, b)) in suffixes.enumerate() {
+            let (h, s) = (i / block, i % block);
+            let tile = s / 8;
+            let e = mul(
+                mul(e_hi[h], e_slot[s % 8]),
+                mul(e_a[tile % e_a.len()], e_b[tile / e_a.len()]),
+            );
+            let (mut u, mut v) = ([0; 8], [0; 8]);
+            fold_low_bits(a, 6, weights, &mut u);
+            fold_low_bits(b, 6, weights, &mut v);
+            window_products(3, &u, &v, core::slice::from_ref(&e), acc);
+        }
+    }
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -698,8 +782,9 @@ mod backend {
         _mm512_maskz_loadu_epi64, _mm512_maskz_unpacklo_epi64, _mm512_permutex2var_epi64,
         _mm512_permutex2var_epi8, _mm512_permutexvar_epi8, _mm512_set1_epi64, _mm512_set_epi64,
         _mm512_setzero_si512, _mm512_shuffle_i64x2, _mm512_storeu_si512, _mm512_stream_si512,
-        _mm512_ternarylogic_epi64, _mm512_unpackhi_epi32, _mm512_unpackhi_epi64,
-        _mm512_unpacklo_epi32, _mm512_unpacklo_epi64, _mm512_xor_si512, _mm_prefetch, _mm_sfence,
+        _mm512_ternarylogic_epi64, _mm512_unpackhi_epi16, _mm512_unpackhi_epi32,
+        _mm512_unpackhi_epi64, _mm512_unpackhi_epi8, _mm512_unpacklo_epi16, _mm512_unpacklo_epi32,
+        _mm512_unpacklo_epi64, _mm512_unpacklo_epi8, _mm512_xor_si512, _mm_prefetch, _mm_sfence,
         _MM_HINT_T0,
     };
 
@@ -1833,6 +1918,331 @@ mod backend {
         }
     }
 
+    // word_window3 ---------------------------------------------------------
+    //
+    // A tile is eight suffixes of eight words. Its 512 bytes are transposed
+    // so that one qword holds one byte position of one corner word over the
+    // eight suffixes. That qword, broadcast from memory, meets the matrices
+    // of eight output bytes; the sixteen sums of a corner are then its eight
+    // elements, low halves in one vector and high halves in another (slot
+    // `s` is suffix `s`). The grid and the products work on those halves:
+    // a carry-less multiplication takes the even or the odd slots, and the
+    // middle part of a product comes from the sum of the halves.
+
+    /// The matrices of 64 weights: vector `2 i + h` maps input byte `i` to
+    /// the output bytes `8 h ..`.
+    #[derive(Clone, Copy)]
+    #[repr(C, align(64))]
+    struct MatrixSet([u64; 128]);
+
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn matrix_set(weights: &[u128], scale: u128, set: &mut MatrixSet) {
+        let (lo, hi) = (index_vector(&ROWS[0]), index_vector(&ROWS[1]));
+        let unit = _mm512_set1_epi64(UNIT_BYTES_REVERSED);
+        let f = fixed(scale);
+        for i in 0..8 {
+            // SAFETY: the weights are 64 elements; vectors `2 i, 2 i + 1`
+            // are inside the set.
+            unsafe {
+                let p = weights.as_ptr().add(8 * i);
+                let (a, b) = (mul_fixed(f, load(p)), mul_fixed(f, load(p.add(4))));
+                for (h, idx) in [lo, hi].into_iter().enumerate() {
+                    let rows = _mm512_permutex2var_epi8(a, idx, b);
+                    let m = _mm512_gf2p8affine_epi64_epi8::<0>(unit, rows);
+                    store(set.0.as_mut_ptr().add(16 * i + 8 * h), m);
+                }
+            }
+        }
+    }
+
+    /// The eight suffixes at `p` bound with the matrices `m`: `out[h][c]`
+    /// holds, for corner `c`, the low (`h = 0`) or high halves of its eight
+    /// elements.
+    ///
+    /// # Safety
+    /// `p` points to 64 readable words.
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    unsafe fn fold_tile(p: *const u64, m: &MatrixSet, out: &mut [[__m512i; 8]; 2]) {
+        // SAFETY: the caller guarantees the 64 words.
+        let r: [__m512i; 8] = core::array::from_fn(|s| unsafe { load(p.add(8 * s)) });
+        // Bytes of suffix pairs, then of four suffixes, then of all eight:
+        // vector `4 h + 2 g + k`, lane `l`, qword `q` is byte
+        // `4 g + 2 k + q` of corner `2 l + h` over the suffixes.
+        let b = |x, y| (_mm512_unpacklo_epi8(x, y), _mm512_unpackhi_epi8(x, y));
+        let w = |x, y| (_mm512_unpacklo_epi16(x, y), _mm512_unpackhi_epi16(x, y));
+        let d = |x, y| (_mm512_unpacklo_epi32(x, y), _mm512_unpackhi_epi32(x, y));
+        let (u0, u1, u2, u3) = (b(r[0], r[1]), b(r[2], r[3]), b(r[4], r[5]), b(r[6], r[7]));
+        let (v00, v01) = (w(u0.0, u1.0), w(u0.1, u1.1));
+        let (v10, v11) = (w(u2.0, u3.0), w(u2.1, u3.1));
+        let t = [
+            d(v00.0, v10.0),
+            d(v00.1, v10.1),
+            d(v01.0, v11.0),
+            d(v01.1, v11.1),
+        ];
+        let mut columns = Line([0u64; 64]);
+        for (hg, t) in t.into_iter().enumerate() {
+            // SAFETY: vectors `2 hg, 2 hg + 1` are inside `columns`.
+            unsafe {
+                store(columns.0.as_mut_ptr().add(16 * hg), t.0);
+                store(columns.0.as_mut_ptr().add(16 * hg + 8), t.1);
+            }
+        }
+        let transpose = index_vector(&TRANSPOSE8);
+        let x3 = |a, b, c| _mm512_ternarylogic_epi64::<0x96>(a, b, c);
+        let columns = columns.0.as_ptr();
+        let (matrices, out) = (m.0.as_ptr(), out.as_mut_ptr().cast::<__m512i>());
+        // Byte `i` of corner `c` over the suffixes, broadcast from memory:
+        // vector `4 (c % 2) + i / 2`, qword `2 (c / 2) + i % 2`. A broadcast
+        // from memory runs on the load ports; the compiler would otherwise
+        // rebuild it from registers with port-5 shuffles.
+        macro_rules! byte {
+            ($c:literal, $i:literal) => {{
+                let x: __m512i;
+                // SAFETY: the offset is inside the 64 words of `columns`.
+                unsafe {
+                    core::arch::asm!(
+                        "vpbroadcastq {x}, qword ptr [{p} + {off}]",
+                        x = out(zmm_reg) x,
+                        p = in(reg) columns,
+                        off = const 8 * (8 * (4 * ($c & 1) + ($i >> 1)) + 2 * ($c >> 1) + ($i & 1)),
+                        options(pure, readonly, nostack, preserves_flags),
+                    );
+                }
+                x
+            }};
+        }
+        macro_rules! corner {
+            ($c:literal) => {
+                let x = [
+                    byte!($c, 0),
+                    byte!($c, 1),
+                    byte!($c, 2),
+                    byte!($c, 3),
+                    byte!($c, 4),
+                    byte!($c, 5),
+                    byte!($c, 6),
+                    byte!($c, 7),
+                ];
+                for h in 0..2 {
+                    // SAFETY: vector `2 i + h` is inside the set.
+                    let term = |i: usize| unsafe {
+                        _mm512_gf2p8affine_epi64_epi8::<0>(x[i], load(matrices.add(16 * i + 8 * h)))
+                    };
+                    let u = x3(term(0), term(1), term(2));
+                    let v = x3(term(3), term(4), term(5));
+                    let sum = _mm512_xor_si512(x3(u, v, term(6)), term(7));
+                    // SAFETY: vector `8 h + c` is inside `out`.
+                    unsafe { store(out.add(8 * h + $c), _mm512_permutexvar_epi8(transpose, sum)) };
+                }
+            };
+        }
+        corner!(0);
+        corner!(1);
+        corner!(2);
+        corner!(3);
+        corner!(4);
+        corner!(5);
+        corner!(6);
+        corner!(7);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    pub(super) fn words3(
+        a: &[u64],
+        b: &[u64],
+        weights: &[u128],
+        e_slot: &[u128],
+        e_a: &[u128],
+        e_b: &[u128],
+        e_hi: &[u128],
+        acc: &mut [u128],
+    ) {
+        let zero = _mm512_setzero_si512();
+        let (na, nb) = (e_a.len(), e_b.len());
+        let mut sets_a = [MatrixSet([0; 128]); super::WORD_WINDOW_FACTORS.0];
+        let mut sets_b = [MatrixSet([0; 128]); super::WORD_WINDOW_FACTORS.1];
+        for (set, &e) in sets_a.iter_mut().zip(e_a) {
+            matrix_set(weights, e, set);
+        }
+        for (set, &e) in sets_b.iter_mut().zip(e_b) {
+            matrix_set(weights, e, set);
+        }
+        let tiles = na * nb;
+        let mut batch = [[[[zero; 8]; 2]; 2]; BATCH];
+        for (h, &eh) in e_hi.iter().enumerate() {
+            // Point `z`, slots of parity `p`: the sums of the products of
+            // the low halves, of the half sums and of the high halves.
+            let mut sums = [[[zero; 3]; 2]; 27];
+            let mut t = 0;
+            while t < tiles {
+                let n = if tiles - t < BATCH { tiles - t } else { BATCH };
+                for (j, tile) in batch.iter_mut().enumerate().take(n) {
+                    // SAFETY: tile `h tiles + t + j` is inside both streams.
+                    unsafe {
+                        let at = 64 * (h * tiles + t + j);
+                        // The hardware prefetcher alone leaves the fold
+                        // waiting on memory: request the tile `AHEAD` on.
+                        let ahead = at + 64 * AHEAD;
+                        if ahead + 64 <= a.len() {
+                            for l in 0..8 {
+                                _mm_prefetch::<_MM_HINT_T0>(a.as_ptr().add(ahead + 8 * l).cast());
+                                _mm_prefetch::<_MM_HINT_T0>(b.as_ptr().add(ahead + 8 * l).cast());
+                            }
+                        }
+                        fold_tile(a.as_ptr().add(at), &sets_a[(t + j) % na], &mut tile[0]);
+                        fold_tile(b.as_ptr().add(at), &sets_b[(t + j) / na], &mut tile[1]);
+                    }
+                }
+                let batch = &batch[..n];
+                line::<0, 0>(batch, &mut sums);
+                line::<1, 0>(batch, &mut sums);
+                line::<2, 0>(batch, &mut sums);
+                line::<0, 1>(batch, &mut sums);
+                line::<1, 1>(batch, &mut sums);
+                line::<2, 1>(batch, &mut sums);
+                line::<0, 2>(batch, &mut sums);
+                line::<1, 2>(batch, &mut sums);
+                line::<2, 2>(batch, &mut sums);
+                t += n;
+            }
+            add_sums(&sums, eh, e_slot, acc);
+        }
+    }
+
+    /// `acc[z]` gains the sums of a block, slot `2 l + p` of parity `p` in
+    /// lane `l`, weighted by `eh · e_slot[slot]`.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn add_sums(sums: &[[[__m512i; 3]; 2]; 27], eh: u128, e_slot: &[u128], acc: &mut [u128]) {
+        for p in 0..2 {
+            let w = |l: usize| super::mul(eh, e_slot[2 * l + p]);
+            let lanes = Line([w(0), w(1), w(2), w(3)]);
+            // SAFETY: the line is 64 readable bytes.
+            let lanes = unsafe { load(lanes.0.as_ptr()) };
+            for (z, acc) in acc.iter_mut().enumerate().take(27) {
+                let [lo, mm, hi] = sums[z][p];
+                let mid = _mm512_ternarylogic_epi64::<0x96>(mm, lo, hi);
+                *acc ^= lane_sum(mul4(reduce3(lo, mid, hi), lanes));
+            }
+        }
+    }
+
+    /// The tiles whose corners are held before their products are taken.
+    const BATCH: usize = 4;
+
+    /// How many tiles ahead of the fold [`words3`] prefetches.
+    const AHEAD: usize = 2;
+
+    /// One bound tile: `[table][half][corner]`, slot `s` in qword `s`.
+    type Tile = [[[__m512i; 8]; 2]; 2];
+
+    /// The halves of one table of a tile at coordinate 0 equal to `x` and
+    /// coordinates 1 and 2 at the grid digits `D1`, `D2` (2 for infinity).
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn point<const D1: usize, const D2: usize>(t: &[[__m512i; 8]; 2], x: usize) -> [__m512i; 2] {
+        core::array::from_fn(|half| {
+            let at = |c1: usize, c2: usize| t[half][x + 2 * c1 + 4 * c2];
+            let over2 = |c1: usize| match D2 {
+                0 => at(c1, 0),
+                1 => at(c1, 1),
+                _ => _mm512_xor_si512(at(c1, 0), at(c1, 1)),
+            };
+            match D1 {
+                0 => over2(0),
+                1 => over2(1),
+                _ => _mm512_xor_si512(over2(0), over2(1)),
+            }
+        })
+    }
+
+    /// Adds the unreduced products of the even and of the odd slots:
+    /// low halves, half sums, high halves.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn slot_products(acc: &mut [[__m512i; 3]; 2], a: [__m512i; 2], b: [__m512i; 2]) {
+        let xor = |x, y| _mm512_xor_si512(x, y);
+        let (am, bm) = (xor(a[0], a[1]), xor(b[0], b[1]));
+        acc[0][0] = xor(acc[0][0], _mm512_clmulepi64_epi128::<0x00>(a[0], b[0]));
+        acc[0][1] = xor(acc[0][1], _mm512_clmulepi64_epi128::<0x00>(am, bm));
+        acc[0][2] = xor(acc[0][2], _mm512_clmulepi64_epi128::<0x00>(a[1], b[1]));
+        acc[1][0] = xor(acc[1][0], _mm512_clmulepi64_epi128::<0x11>(a[0], b[0]));
+        acc[1][1] = xor(acc[1][1], _mm512_clmulepi64_epi128::<0x11>(am, bm));
+        acc[1][2] = xor(acc[1][2], _mm512_clmulepi64_epi128::<0x11>(a[1], b[1]));
+    }
+
+    /// [`slot_products`] for two tiles at once: each sum takes both
+    /// products in one three-way XOR.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn pair_products(
+        acc: &mut [[__m512i; 3]; 2],
+        p: ([__m512i; 2], [__m512i; 2]),
+        q: ([__m512i; 2], [__m512i; 2]),
+    ) {
+        let xor = |x, y| _mm512_xor_si512(x, y);
+        let x3 = |a, b, c| _mm512_ternarylogic_epi64::<0x96>(a, b, c);
+        let mid = |t: ([__m512i; 2], [__m512i; 2])| (xor(t.0[0], t.0[1]), xor(t.1[0], t.1[1]));
+        let (pm, qm) = (mid(p), mid(q));
+        macro_rules! add {
+            ($imm:literal, $par:literal) => {
+                acc[$par][0] = x3(
+                    acc[$par][0],
+                    _mm512_clmulepi64_epi128::<$imm>(p.0[0], p.1[0]),
+                    _mm512_clmulepi64_epi128::<$imm>(q.0[0], q.1[0]),
+                );
+                acc[$par][1] = x3(
+                    acc[$par][1],
+                    _mm512_clmulepi64_epi128::<$imm>(pm.0, pm.1),
+                    _mm512_clmulepi64_epi128::<$imm>(qm.0, qm.1),
+                );
+                acc[$par][2] = x3(
+                    acc[$par][2],
+                    _mm512_clmulepi64_epi128::<$imm>(p.0[1], p.1[1]),
+                    _mm512_clmulepi64_epi128::<$imm>(q.0[1], q.1[1]),
+                );
+            };
+        }
+        add!(0x00, 0);
+        add!(0x11, 1);
+    }
+
+    /// The three grid points with coordinates 1 and 2 at `D1`, `D2`, over
+    /// a batch of tiles: their sums stay in registers for the batch.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn line<const D1: usize, const D2: usize>(tiles: &[Tile], sums: &mut [[[__m512i; 3]; 2]; 27]) {
+        let xor2 = |x: [__m512i; 2], y: [__m512i; 2]| {
+            [_mm512_xor_si512(x[0], y[0]), _mm512_xor_si512(x[1], y[1])]
+        };
+        let base = 3 * D1 + 9 * D2;
+        let mut acc = [sums[base], sums[base + 1], sums[base + 2]];
+        let points = |t: &Tile| {
+            let (a0, b0) = (point::<D1, D2>(&t[0], 0), point::<D1, D2>(&t[1], 0));
+            let (a1, b1) = (point::<D1, D2>(&t[0], 1), point::<D1, D2>(&t[1], 1));
+            [(a0, b0), (a1, b1), (xor2(a0, a1), xor2(b0, b1))]
+        };
+        let (pairs, rest) = tiles.as_chunks::<2>();
+        for pair in pairs {
+            let (p, q) = (points(&pair[0]), points(&pair[1]));
+            for x in 0..3 {
+                pair_products(&mut acc[x], p[x], q[x]);
+            }
+        }
+        for t in rest {
+            let p = points(t);
+            for x in 0..3 {
+                slot_products(&mut acc[x], p[x].0, p[x].1);
+            }
+        }
+        sums[base] = acc[0];
+        sums[base + 1] = acc[1];
+        sums[base + 2] = acc[2];
+    }
+
     #[inline]
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
     fn accumulate_window3(
@@ -2388,6 +2798,39 @@ mod tests {
                     assert_eq!(got, want, "cpu, w = {w}, suffixes = {suffixes}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn word_window3_equals_the_portable_kernel() {
+        let mut rng = Rng(0x6a09_e667_f3bc_c908);
+        let la = rng.elements(64);
+        let slot = rng.elements(8);
+        for (na, nb, blocks) in [(1, 1, 1), (2, 3, 2), (4, 2, 3), (16, 1, 1), (1, 5, 2)] {
+            let (ea, eb, eh) = (rng.elements(na), rng.elements(nb), rng.elements(blocks));
+            let n = 64 * na * nb * blocks;
+            let (a, b) = (rng.words(n), rng.words(n));
+            let start = rng.elements(27);
+            let (mut got, mut want) = (start.clone(), start.clone());
+            word_window3(&a, &b, &la, &slot, &ea, &eb, &eh, &mut got);
+            portable::word_window3(&a, &b, &la, &slot, &ea, &eb, &eh, &mut want);
+            assert_eq!(got, want, "na {na} nb {nb} blocks {blocks}");
+            // Adding the same sums again, from the kernel that takes one
+            // weight per suffix, gives the starting values back.
+            let block = 8 * na * nb;
+            let mut split = want.clone();
+            for (h, &eh) in eh.iter().enumerate() {
+                let e: Vec<u128> = (0..block)
+                    .map(|s| {
+                        let t = s / 8;
+                        rmul(rmul(eh, slot[s % 8]), rmul(ea[t % na], eb[t / na]))
+                    })
+                    .collect();
+                let at = 8 * block * h;
+                let (a, b) = (&a[at..at + 8 * block], &b[at..at + 8 * block]);
+                weighted_word_products(a, b, &la, &e, &mut split);
+            }
+            assert_eq!(split, start);
         }
     }
 

@@ -112,6 +112,48 @@ pub trait Kernels<F> {
         }
     }
 
+    /// [`weighted_word_products`](Self::weighted_word_products) over the
+    /// blocks of a run, the suffix weights given as factors: suffix `s` of
+    /// block `h` has the weight
+    /// `e_hi[h] · e_slot[s mod 8] · e_a[(s / 8) mod n_a] · e_b[s / (8 n_a)]`
+    /// with `n_a = e_a.len()`, and a block is `8 · n_a · e_b.len()`
+    /// suffixes. `a` and `b` hold the eight words of each suffix of every
+    /// block; `acc` (27 entries) gains the weighted products.
+    ///
+    /// A kernel may fold the factors into its bit maps, so that no product
+    /// is multiplied by its own weight. The provided version multiplies each
+    /// suffix's weight out.
+    #[allow(clippy::too_many_arguments)]
+    fn word_window3(
+        a: &[u64],
+        b: &[u64],
+        weights: &[F; 64],
+        e_slot: &[F; 8],
+        e_a: &[F],
+        e_b: &[F],
+        e_hi: &[F],
+        acc: &mut [F],
+    ) where
+        F: FieldElement,
+    {
+        let block = 8 * e_a.len() * e_b.len();
+        let mut u = [F::ZERO; 8];
+        let mut v = [F::ZERO; 8];
+        let mut i = 0;
+        while 8 * i + 8 <= a.len() && 8 * i + 8 <= b.len() && i / block < e_hi.len() {
+            let (h, s) = (i / block, i % block);
+            let t = s / 8;
+            let e = e_hi[h]
+                .mul(e_slot[s % 8])
+                .mul(e_a[t % e_a.len()].mul(e_b[t / e_a.len()]));
+            let at = 8 * i;
+            Self::fold_low_bits(&a[at..at + 8], 6, weights, &mut u);
+            Self::fold_low_bits(&b[at..at + 8], 6, weights, &mut v);
+            Self::window_products(3, &u, &v, &[e], acc);
+            i += 1;
+        }
+    }
+
     /// The products of a window of `w` rounds of two tables: suffix `s`
     /// has the `2^w` values `u[s · 2^w + x]` and `v[s · 2^w + x]` (bit `i` of
     /// `x` for window variable `i`); each is extended to `{0, 1, ∞}^w`

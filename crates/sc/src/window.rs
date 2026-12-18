@@ -286,6 +286,11 @@ impl<F: FieldElement> WindowPass<F> {
         let raw = span.saturating_mul(prefix.len());
         let hl = live.div_ceil(raw);
         let hl = if hl < e_hi.len() { hl } else { e_hi.len() };
+        let factors = if !store && w == 3 && prefix.len() == 1 {
+            Factors::of(e_lo)
+        } else {
+            None
+        };
         let job = Job {
             a,
             b,
@@ -299,6 +304,7 @@ impl<F: FieldElement> WindowPass<F> {
             ab_live,
             cap: (1usize << max_window) * block,
             cap3: pow3(max_window),
+            factors: factors.as_ref(),
         };
         // Slot `s` takes the blocks `[s hl / slots, (s + 1) hl / slots)`.
         let first = |s: usize| s * hl / slots;
@@ -336,6 +342,70 @@ impl<F: FieldElement> WindowPass<F> {
     }
 }
 
+/// The most weights of the middle factor of [`Factors`].
+const FACTOR_A: usize = 16;
+/// The most weights of the top factor of [`Factors`].
+const FACTOR_B: usize = 64;
+
+/// The low suffix weights as a product of three factors:
+/// `e_lo[u + 8 v + 8 n_a t] = slot[u] · a[v] · b[t]`, `n_a` weights in `a`
+/// and `n_b` in `b`. An eq table has this form.
+struct Factors<F> {
+    slot: [F; 8],
+    a: [F; FACTOR_A],
+    b: [F; FACTOR_B],
+    na: usize,
+    nb: usize,
+}
+
+impl<F: FieldElement> Factors<F> {
+    /// The factors of `e` (a power of two long), if `e` is such a product:
+    /// they are read off `e` and checked against every entry.
+    fn of(e: &[F]) -> Option<Self> {
+        if e.len() < 8 {
+            return None;
+        }
+        let tiles = e.len() / 8;
+        let nb = if tiles < FACTOR_B { tiles } else { FACTOR_B };
+        let na = tiles / nb;
+        if na > FACTOR_A {
+            return None;
+        }
+        let inv = e[0].inverse()?;
+        let mut f = Factors {
+            slot: [F::ZERO; 8],
+            a: [F::ZERO; FACTOR_A],
+            b: [F::ZERO; FACTOR_B],
+            na,
+            nb,
+        };
+        let mut i = 0;
+        while i < 8 {
+            f.slot[i] = e[i];
+            i += 1;
+        }
+        let mut i = 0;
+        while i < na {
+            f.a[i] = e[8 * i].mul(inv);
+            i += 1;
+        }
+        let mut i = 0;
+        while i < nb {
+            f.b[i] = e[8 * na * i].mul(inv);
+            i += 1;
+        }
+        let mut s = 0;
+        while s < e.len() {
+            let ab = f.a[(s / 8) % na].mul(f.b[s / (8 * na)]);
+            if f.slot[s % 8].mul(ab) != e[s] {
+                return None;
+            }
+            s += 1;
+        }
+        Some(f)
+    }
+}
+
 /// What one slot of a window pass reads.
 struct Job<'j, F, T: ?Sized> {
     a: &'j T,
@@ -355,6 +425,8 @@ struct Job<'j, F, T: ?Sized> {
     cap: usize,
     /// `3^max_window`.
     cap3: usize,
+    /// `e_lo` as factors, for a first pass of width 3 over packed words.
+    factors: Option<&'j Factors<F>>,
 }
 
 impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
@@ -392,6 +464,31 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
                 break;
             }
             if out.is_none() && self.w == 3 && self.prefix == [F::ONE] && at >= self.c.len() {
+                // The whole blocks before `ab_live` from `h` on, in one call.
+                let full = self.ab_live / span;
+                let end = if full < h1 { full } else { h1 };
+                if let (Some(f), true) = (self.factors, end > h) {
+                    let words = (end - h) * span;
+                    if let (Some((a, wa)), Some((b, wb))) = (
+                        self.a.weighted_words(j0, words),
+                        self.b.weighted_words(j0, words),
+                    ) {
+                        if wa == wb {
+                            K::word_window3(
+                                a,
+                                b,
+                                wa,
+                                &f.slot,
+                                &f.a[..f.na],
+                                &f.b[..f.nb],
+                                &self.e_hi[h..end],
+                                &mut part[..n3],
+                            );
+                            h = end;
+                            continue;
+                        }
+                    }
+                }
                 if let (Some((a, wa)), Some((b, wb))) = (
                     self.a.weighted_words(j0, span),
                     self.b.weighted_words(j0, span),
