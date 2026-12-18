@@ -695,6 +695,30 @@ mod backend {
     /// The inverse: byte `16 c + o` of the result is byte `4 o + c`.
     static BYTES_OF_DWORDS: Line<[u8; 64]> = Line(index(7));
 
+    /// The three rounds of the 64 x 8 byte transpose of eight windows of 64
+    /// bytes, two tables (by the half of the positions) per round. Round 1
+    /// takes windows `2 a, 2 a + 1` to byte `2 q + b` (window `2 a + b`,
+    /// position `32 h + q`); round 2 takes two of those to byte `4 q + w`
+    /// (window `4 b + w`, position `16 h + q`); round 3 takes two of those
+    /// to byte `8 i + w` (window `w`, position `8 g + i`).
+    static STAGE: [Line<[u8; 64]>; 6] = [
+        Line(index(8)),
+        Line(index(9)),
+        Line(index(10)),
+        Line(index(11)),
+        Line(index(12)),
+        Line(index(13)),
+    ];
+
+    /// The rows of the matrices of eight weights (two vectors, byte
+    /// `16 c + o` is byte `o` of weight `c`), output bytes `8 h ..` for
+    /// table `h`: byte `8 j + 7 - c` is byte `8 h + j` of weight `c`.
+    static ROWS: [Line<[u8; 64]>; 2] = [Line(index(14)), Line(index(15))];
+
+    /// The bytes `128, 64, ..., 1` in each qword: with the rows above as
+    /// the matrix operand, `vgf2p8affineqb` gives the matrices of `matrix`.
+    const UNIT_BYTES_REVERSED: i64 = 0x0102_0408_1020_4080;
+
     /// The bytes `1, 2, 4, ..., 128` in each qword: with the data as the
     /// matrix operand, `vgf2p8affineqb` transposes each 8 x 8 bit block.
     const UNIT_BYTES: i64 = 0x8040_2010_0804_0201u64 as i64;
@@ -713,7 +737,19 @@ mod backend {
                 4 => 8 * (p % 16) + p / 16,
                 5 => 8 * (p % 16) + 4 + p / 16,
                 6 => 16 * (p % 4) + p / 4,
-                _ => 4 * (p % 16) + p / 16,
+                7 => 4 * (p % 16) + p / 16,
+                // Round 1, half h: byte p = 2 q + b from position 32 h + q
+                // of source b.
+                8 | 9 => 64 * (p % 2) + 32 * (table - 8) + p / 2,
+                // Round 2, h % 2 = table - 10: byte p = 4 q + w from source
+                // w / 2, byte 2 (16 (h % 2) + q) + w % 2.
+                10 | 11 => 64 * ((p % 4) / 2) + 2 * (16 * (table - 10) + p / 4) + p % 2,
+                // Round 3, g % 2 = table - 12: byte p = 8 i + w from source
+                // w / 4, byte 4 (8 (g % 2) + i) + w % 4.
+                12 | 13 => 64 * ((p % 8) / 4) + 4 * (8 * (table - 12) + p / 8) + p % 4,
+                // Matrix rows, h = table - 14: byte p = 8 j + 7 - c is byte
+                // 16 c + 8 h + j of the pair of vectors.
+                _ => 16 * (7 - p % 8) + 8 * (table - 14) + p / 8,
             } as u8;
             p += 1;
         }
@@ -787,8 +823,8 @@ mod backend {
         reduce3(lo, mid, hi)
     }
 
-    /// A fixed multiplier `t` in each lane, with `t * x^64`: a product is
-    /// then four carry-less multiplications and one to reduce.
+    /// A multiplier `t` in each lane, with `t * x^64`: a product is then
+    /// four carry-less multiplications and one to reduce.
     #[derive(Clone, Copy)]
     struct Fixed {
         t: __m512i,
@@ -862,9 +898,18 @@ mod backend {
     pub(super) fn fold_low_bits(words: &[u64], k: u32, weights: &[u128], out: &mut [u128]) {
         // Matrix `16 i + o`: input byte `i` to output byte `o`.
         let mut matrices = Line([0u64; MATRICES]);
+        let (lo, hi) = (index_vector(&ROWS[0]), index_vector(&ROWS[1]));
+        let unit = _mm512_set1_epi64(UNIT_BYTES_REVERSED);
         for (i, w) in weights.as_chunks::<8>().0.iter().enumerate() {
-            for o in 0..16 {
-                matrices.0[16 * i + o] = matrix(w, o);
+            // SAFETY: `w` is eight elements (two vectors); matrices
+            // `16 i .. 16 i + 16` are inside the table.
+            unsafe {
+                let (a, b) = (load(w.as_ptr()), load(w.as_ptr().add(4)));
+                for (h, idx) in [lo, hi].into_iter().enumerate() {
+                    let rows = _mm512_permutex2var_epi8(a, idx, b);
+                    let m = _mm512_gf2p8affine_epi64_epi8::<0>(unit, rows);
+                    store(matrices.0.as_mut_ptr().add(16 * i + 8 * h), m);
+                }
             }
         }
         match k {
@@ -887,39 +932,41 @@ mod backend {
     ) {
         let (groups, dst) = out.as_chunks_mut::<8>();
         let full = groups.len();
+        let mut columns = Line([0u64; 128]);
         for (j, group) in groups.iter_mut().enumerate() {
             // SAFETY: window group `j` is the 8 M words `8 M j ..` of
-            // `words`, which holds `8 M` words per group; `group` is 8
-            // elements.
-            unsafe { fold_low8::<M>(words.as_ptr().add(8 * M * j), matrices, group.as_mut_ptr()) };
+            // `words`, which holds `8 M` words per group; `columns` is
+            // `128 >= 8 M` qwords and `group` 8 elements.
+            unsafe {
+                columns8::<M>(words.as_ptr().add(8 * M * j), columns.0.as_mut_ptr());
+                sums8::<M>(columns.0.as_ptr(), matrices, group.as_mut_ptr());
+            }
         }
         if !dst.is_empty() {
             let mut padded = [0u64; 128];
             let src = &words[8 * M * full..];
             padded[..src.len()].copy_from_slice(src);
             let mut sums = [0u128; 8];
-            // SAFETY: `padded` holds 8 M <= 128 words, `sums` 8 elements.
-            unsafe { fold_low8::<M>(padded.as_ptr(), matrices, sums.as_mut_ptr()) };
+            // SAFETY: `padded` holds 8 M <= 128 words, `columns` 128
+            // qwords, `sums` 8 elements.
+            unsafe {
+                columns8::<M>(padded.as_ptr(), columns.0.as_mut_ptr());
+                sums8::<M>(columns.0.as_ptr(), matrices, sums.as_mut_ptr());
+            }
             dst.copy_from_slice(&sums[..dst.len()]);
         }
     }
 
-    /// Eight windows of `M` words.
+    /// The column bytes of eight windows of `M` words: qword `i` holds byte
+    /// `i` of each window.
     ///
     /// # Safety
-    /// `src` points to `8 M` readable words, `dst` to 8 writable elements.
+    /// `src` points to `8 M` readable words, `c` to `8 M` writable qwords.
     #[inline]
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
-    unsafe fn fold_low8<const M: usize>(
-        src: *const u64,
-        matrices: &[u64; MATRICES],
-        dst: *mut u128,
-    ) {
-        // Qword `i`: byte `i` of each of the eight windows.
-        let mut columns = Line([0u64; 128]);
-        let c = columns.0.as_mut_ptr();
+    unsafe fn columns8<const M: usize>(src: *const u64, c: *mut u64) {
         // SAFETY: the reads are inside the `8 M` words of `src`, the writes
-        // inside the `8 M <= 128` qwords of `columns`.
+        // inside the `8 M` qwords of `c`.
         unsafe {
             if M == 1 {
                 let x = load(src);
@@ -928,6 +975,27 @@ mod backend {
                 let (x0, x1) = (load(src), load(src.add(8)));
                 for (g, idx) in WINDOWS16.iter().enumerate() {
                     let y = _mm512_permutex2var_epi8(x0, index_vector(idx), x1);
+                    store(c.add(8 * g), y);
+                }
+            } else if M == 8 {
+                // Three rounds of two-vector byte permutations: windows in
+                // pairs, then fours, then all eight.
+                let w: [__m512i; 8] = core::array::from_fn(|v| load(src.add(8 * v)));
+                let s1 = [index_vector(&STAGE[0]), index_vector(&STAGE[1])];
+                let y1: [__m512i; 8] = core::array::from_fn(|v| {
+                    _mm512_permutex2var_epi8(w[2 * (v / 2)], s1[v % 2], w[2 * (v / 2) + 1])
+                });
+                let s2 = [index_vector(&STAGE[2]), index_vector(&STAGE[3])];
+                // y1[2 a + h]: windows 2 a, 2 a + 1, positions 32 h ..
+                let y2: [__m512i; 8] = core::array::from_fn(|v| {
+                    let (b, h2) = (v / 4, v % 4);
+                    let (lo, hi) = (y1[2 * (2 * b) + h2 / 2], y1[2 * (2 * b + 1) + h2 / 2]);
+                    _mm512_permutex2var_epi8(lo, s2[h2 % 2], hi)
+                });
+                let s3 = [index_vector(&STAGE[4]), index_vector(&STAGE[5])];
+                // y2[4 b + h2]: windows 4 b .. 4 b + 4, positions 16 h2 ..
+                for g in 0..8 {
+                    let y = _mm512_permutex2var_epi8(y2[g / 2], s3[g % 2], y2[4 + g / 2]);
                     store(c.add(8 * g), y);
                 }
             } else {
@@ -941,12 +1009,32 @@ mod backend {
                 }
             }
         }
+    }
+
+    /// The sums of eight windows of `M` words from their column bytes.
+    ///
+    /// # Safety
+    /// `columns` points to `8 M` readable qwords, `dst` to 8 writable
+    /// elements.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    unsafe fn sums8<const M: usize>(
+        columns: *const u64,
+        matrices: &[u64; MATRICES],
+        dst: *mut u128,
+    ) {
         let (mut low, mut high) = (_mm512_setzero_si512(), _mm512_setzero_si512());
         let m = matrices.as_ptr();
-        for (i, &column) in columns.0.iter().take(8 * M).enumerate() {
-            let x = _mm512_set1_epi64(column as i64);
-            // SAFETY: matrices `16 i .. 16 i + 16` are inside the table.
-            let (a, b) = unsafe { (load(m.add(16 * i)), load(m.add(16 * i + 8))) };
+        for i in 0..8 * M {
+            // SAFETY: column `i` is inside the `8 M` qwords; matrices
+            // `16 i .. 16 i + 16` are inside the table.
+            let (x, a, b) = unsafe {
+                (
+                    _mm512_set1_epi64(*columns.add(i) as i64),
+                    load(m.add(16 * i)),
+                    load(m.add(16 * i + 8)),
+                )
+            };
             low = _mm512_xor_si512(low, _mm512_gf2p8affine_epi64_epi8::<0>(x, a));
             high = _mm512_xor_si512(high, _mm512_gf2p8affine_epi64_epi8::<0>(x, b));
         }
@@ -1447,7 +1535,7 @@ mod backend {
         match w {
             1 => window::<1>(u, v, e, acc),
             2 => window::<2>(u, v, e, acc),
-            _ => window::<3>(u, v, e, acc),
+            _ => window3(u, v, e, acc),
         }
     }
 
@@ -1491,6 +1579,77 @@ mod backend {
                     out[4 * h..4 * h + 4].copy_from_slice(&cols);
                 }
             }
+        }
+    }
+
+    /// The window of three variables without the generic extension: the
+    /// grid values are formed in registers, coordinate 0 first, and each
+    /// is multiplied as soon as both tables' values at it are known.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn window3(u: &[u128], v: &[u128], e: &[u128], acc: &mut [u128]) {
+        let zero = _mm512_setzero_si512();
+        // Point `z`: the low, middle and high parts of its unreduced sum.
+        let mut sums = [[zero; 3]; 27];
+        let mut step = |u: *const u128, v: *const u128, e: *const u128| {
+            let (mut a, mut b) = ([zero; 27], [zero; 27]);
+            // SAFETY: the caller passes four suffixes of each.
+            let ev = unsafe {
+                suffix_lanes::<3>(u, &mut a);
+                suffix_lanes::<3>(v, &mut b);
+                load(e)
+            };
+            let x = |p: __m512i, q: __m512i| _mm512_xor_si512(p, q);
+            // Each lane's weight with its product by x^64: `reduce2(0, e)`.
+            let f = Fixed {
+                t: ev,
+                shifted: reduce2(zero, ev),
+            };
+            // Coordinate 0: corners `2 k, 2 k + 1` to the values at 0, 1, inf.
+            let mut da = [[zero; 3]; 4];
+            let mut db = [[zero; 3]; 4];
+            for k in 0..4 {
+                let (a0, a1) = (mul_fixed(f, a[2 * k]), mul_fixed(f, a[2 * k + 1]));
+                da[k] = [a0, a1, x(a0, a1)];
+                db[k] = [b[2 * k], b[2 * k + 1], x(b[2 * k], b[2 * k + 1])];
+            }
+            for t1 in 0..3 {
+                for t0 in 0..3 {
+                    // Coordinate 1 at `t1`, for coordinate 2 at 0 and 1.
+                    let at = |d: &[[__m512i; 3]; 4], c2: usize| match t1 {
+                        0 => d[2 * c2][t0],
+                        1 => d[2 * c2 + 1][t0],
+                        _ => x(d[2 * c2][t0], d[2 * c2 + 1][t0]),
+                    };
+                    let (a0, a1, b0, b1) = (at(&da, 0), at(&da, 1), at(&db, 0), at(&db, 1));
+                    let pairs = [(a0, b0), (a1, b1), (x(a0, a1), x(b0, b1))];
+                    for (t2, (p, q)) in pairs.into_iter().enumerate() {
+                        let z = t0 + 3 * t1 + 9 * t2;
+                        let (l, m, h) = product(p, q);
+                        sums[z][0] = x(sums[z][0], l);
+                        sums[z][1] = x(sums[z][1], m);
+                        sums[z][2] = x(sums[z][2], h);
+                    }
+                }
+            }
+        };
+        let full = e.len() / 4;
+        for s in 0..full {
+            let at = 32 * s;
+            step(u[at..].as_ptr(), v[at..].as_ptr(), e[4 * s..].as_ptr());
+        }
+        let rest = e.len() - 4 * full;
+        if rest > 0 {
+            // A zero-padded copy: zero weights add nothing.
+            let (mut pu, mut pv, mut pe) = ([0u128; 32], [0u128; 32], [0u128; 4]);
+            let at = 32 * full;
+            pu[..8 * rest].copy_from_slice(&u[at..]);
+            pv[..8 * rest].copy_from_slice(&v[at..]);
+            pe[..rest].copy_from_slice(&e[4 * full..]);
+            step(pu.as_ptr(), pv.as_ptr(), pe.as_ptr());
+        }
+        for (z, acc) in acc.iter_mut().enumerate().take(27) {
+            *acc ^= lane_sum(reduce3(sums[z][0], sums[z][1], sums[z][2]));
         }
     }
 
