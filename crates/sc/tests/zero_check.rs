@@ -1086,8 +1086,15 @@ impl<F: TestField> Table<F> for Words<'_, F> {
         }
     }
     fn fold_low(&self, weights: &[F], start: usize, out: &mut [F]) {
-        assert_eq!(weights, &[F::ONE]);
-        self.read(start, out);
+        let p = weights.len();
+        let mut e = [F::ZERO];
+        for (j, value) in out.iter_mut().enumerate() {
+            *value = F::ZERO;
+            for (x, w) in weights.iter().enumerate() {
+                self.read((start + j) * p + x, &mut e);
+                *value = value.add(w.mul(e[0]));
+            }
+        }
     }
     fn weighted_words(&self, start: usize, count: usize) -> Option<(&[u64], &[F; 64])> {
         if self.fused {
@@ -1195,6 +1202,65 @@ fn factored_windows<F: TestField>() {
             assert_eq!(run(true, true), expected, "l = {l}");
         }
     }
+}
+
+/// [`factored_windows`] for the pass that binds three variables by a
+/// prefix and stores the bound tables.
+fn factored_store_windows<F: TestField>() {
+    let mut rng = Rng(7919);
+    for (l, hb, na, nb) in [
+        (3u32, 2u32, 1_700usize, 2_048usize),
+        (6, 1, 8_000, 6_000),
+        (11, 2, 500_000, 393_216),
+    ] {
+        let n = 6 + l + hb;
+        let a: Vec<_> = (0..na).map(|_| rng.next()).collect();
+        let b: Vec<_> = (0..nb).map(|_| rng.next()).collect();
+        let weights = core::array::from_fn(|_| F::random(&mut rng));
+        let prefix = rand_vec::<F>(&mut rng, 8);
+        let eq = eq_table(&rand_vec::<F>(&mut rng, l as usize));
+        let other = rand_vec::<F>(&mut rng, 1 << l);
+        let hi = rand_vec::<F>(&mut rng, 1 << hb);
+        for lo in [&eq, &other] {
+            let run = |parallel, fused| {
+                let table = |words| Words {
+                    words,
+                    weights: &weights,
+                    fused,
+                    n,
+                };
+                let mut acc = [F::ZERO; 27];
+                let mut oa = vec![F::ZERO; na.div_ceil(8)];
+                let mut ob = vec![F::ZERO; nb.div_ceil(8)];
+                WindowPass::new(3, 1 << l, parallel)
+                    .unwrap()
+                    .run_store_with::<_, ark_sc::Portable>(
+                        [&table(&a), &table(&b), &table(&[])],
+                        &prefix,
+                        3,
+                        lo,
+                        &hi,
+                        &mut acc,
+                        [&mut oa, &mut ob, &mut []],
+                    )
+                    .unwrap();
+                (acc, oa, ob)
+            };
+            let expected = run(false, false);
+            assert!(run(false, true) == expected, "l = {l}");
+            assert!(run(true, true) == expected, "l = {l}");
+        }
+    }
+}
+
+#[test]
+fn factored_store_windows_prime() {
+    factored_store_windows::<F61>();
+}
+
+#[test]
+fn factored_store_windows_binary() {
+    factored_store_windows::<Element>();
 }
 
 #[test]

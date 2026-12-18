@@ -235,6 +235,45 @@ impl Kernels<Element> for Hw {
         );
     }
 
+    fn word_window3_store(
+        a: &[u64],
+        b: &[u64],
+        weights: &[Element; 64],
+        prefix: &[Element; 8],
+        e_slot: &[Element; 8],
+        e_a: &[Element],
+        e_b: &[Element],
+        e_hi: &[Element],
+        acc: &mut [Element],
+        out_a: &mut [Element],
+        out_b: &mut [Element],
+    ) {
+        let entries = 64 * e_a.len() * e_b.len() * e_hi.len();
+        if acc.len() != 27
+            || a.len() != 8 * entries
+            || b.len() != 8 * entries
+            || out_a.len() != entries
+            || out_b.len() != entries
+        {
+            return <Portable as Kernels<Element>>::word_window3_store(
+                a, b, weights, prefix, e_slot, e_a, e_b, e_hi, acc, out_a, out_b,
+            );
+        }
+        hw::word_window3_store(
+            a,
+            b,
+            Element::as_words(weights),
+            Element::as_words(prefix),
+            Element::as_words(e_slot),
+            Element::as_words(e_a),
+            Element::as_words(e_b),
+            Element::as_words(e_hi),
+            Element::as_words_mut(acc),
+            Element::as_words_mut(out_a),
+            Element::as_words_mut(out_b),
+        );
+    }
+
     fn window_products(w: u32, u: &[Element], v: &[Element], e: &[Element], acc: &mut [Element]) {
         let exact = (1..=3).contains(&w)
             && Some(u.len()) == e.len().checked_mul(1 << w)

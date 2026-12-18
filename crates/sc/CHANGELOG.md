@@ -13,6 +13,10 @@
   kernel can fold them into its bit maps. `WindowPass` uses it when `e_lo`
   factors (checked entry by entry); `Hw` runs `ark-hardware`'s
   `word_window3`.
+- `Kernels::word_window3_store`: the same for the stored pass whose prefix
+  binds three variables (nine bits per entry), writing the bound entries of
+  `a` and `b`; used by `WindowPass::run_store_with` under the same
+  conditions.
 
 - `ZeroCheck` and `RsSkip` accept a point without the skipped variables' coordinates: no eq factor on them
   (`E(z) = 1`).

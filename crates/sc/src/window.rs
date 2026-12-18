@@ -286,7 +286,7 @@ impl<F: FieldElement> WindowPass<F> {
         let raw = span.saturating_mul(prefix.len());
         let hl = live.div_ceil(raw);
         let hl = if hl < e_hi.len() { hl } else { e_hi.len() };
-        let factors = if !store && w == 3 && prefix.len() == 1 {
+        let factors = if w == 3 && prefix.len() == if store { 8 } else { 1 } {
             Factors::of(e_lo)
         } else {
             None
@@ -425,7 +425,9 @@ struct Job<'j, F, T: ?Sized> {
     cap: usize,
     /// `3^max_window`.
     cap3: usize,
-    /// `e_lo` as factors, for a first pass of width 3 over packed words.
+    /// `e_lo` as factors, for a pass of width 3 over packed words: the
+    /// first (no prefix, nothing stored) or the one that binds three
+    /// variables and stores.
     factors: Option<&'j Factors<F>>,
 }
 
@@ -462,6 +464,53 @@ impl<F: FieldElement, T: Table<F> + ?Sized> Job<'_, F, T> {
             let at = j0.saturating_mul(self.prefix.len());
             if at >= self.live {
                 break;
+            }
+            if let (Some(o), Some(f), Ok(prefix)) =
+                (&mut out, self.factors, <&[F; 8]>::try_from(self.prefix))
+            {
+                // The whole blocks before `ab_live` and inside both outputs
+                // from `h` on, bound, stored and multiplied in one call.
+                let raw = 8 * span;
+                let off = j0 - h0 * span;
+                let mut end = if self.ab_live / raw < h1 {
+                    self.ab_live / raw
+                } else {
+                    h1
+                };
+                let mut t = 0;
+                while t < 2 {
+                    let room = h + o[t].len().saturating_sub(off) / span;
+                    if room < end {
+                        end = room;
+                    }
+                    t += 1;
+                }
+                if self.w == 3 && at >= self.c.len() && end > h {
+                    let (words, n) = ((end - h) * raw, (end - h) * span);
+                    if let (Some((a, wa)), Some((b, wb))) = (
+                        self.a.weighted_words(at, words),
+                        self.b.weighted_words(at, words),
+                    ) {
+                        if wa == wb {
+                            let [oa, ob, _] = o;
+                            K::word_window3_store(
+                                a,
+                                b,
+                                wa,
+                                prefix,
+                                &f.slot,
+                                &f.a[..f.na],
+                                &f.b[..f.nb],
+                                &self.e_hi[h..end],
+                                &mut part[..n3],
+                                &mut oa[off..off + n],
+                                &mut ob[off..off + n],
+                            );
+                            h = end;
+                            continue;
+                        }
+                    }
+                }
             }
             if out.is_none() && self.w == 3 && self.prefix == [F::ONE] && at >= self.c.len() {
                 // The whole blocks before `ab_live` from `h` on, in one call.

@@ -160,44 +160,50 @@ fn word_window3_equals_portable() {
     }
 }
 
-/// A window pass over packed words with eq-table suffix weights, on `Hw`
-/// (the factored kernel) and on `Portable` without the packed words.
-#[test]
-fn factored_window_pass_with_hw_equals_portable() {
-    struct Words<'a> {
-        words: &'a [u64],
-        weights: &'a [Element; 64],
-        fused: bool,
+/// Packed words, entry `x` the sum of the weights of word `x`'s set bits;
+/// with `fused` they are handed out.
+struct Words<'a> {
+    words: &'a [u64],
+    weights: &'a [Element; 64],
+    fused: bool,
+    n: u32,
+}
+
+impl Table<Element> for Words<'_> {
+    fn num_vars(&self) -> u32 {
+        self.n
     }
-    impl Table<Element> for Words<'_> {
-        fn num_vars(&self) -> u32 {
-            16
+    fn len(&self) -> usize {
+        self.words.len()
+    }
+    fn read(&self, start: usize, out: &mut [Element]) {
+        for (i, value) in out.iter_mut().enumerate() {
+            let word = self.words.get(start + i).copied().unwrap_or(0);
+            *value = (0..64)
+                .filter(|j| word >> j & 1 == 1)
+                .fold(Element(0), |s, j| s.add(self.weights[j]));
         }
-        fn len(&self) -> usize {
-            self.words.len()
-        }
-        fn read(&self, start: usize, out: &mut [Element]) {
-            for (i, value) in out.iter_mut().enumerate() {
-                let word = self.words.get(start + i).copied().unwrap_or(0);
-                *value = (0..64)
-                    .filter(|j| word >> j & 1 == 1)
-                    .fold(Element(0), |s, j| s.add(self.weights[j]));
+    }
+    fn fold_low(&self, weights: &[Element], start: usize, out: &mut [Element]) {
+        let p = weights.len();
+        let mut e = [Element(0)];
+        for (j, value) in out.iter_mut().enumerate() {
+            *value = Element(0);
+            for (x, w) in weights.iter().enumerate() {
+                self.read((start + j) * p + x, &mut e);
+                *value = value.add(w.mul(e[0]));
             }
         }
-        fn fold_low(&self, weights: &[Element], start: usize, out: &mut [Element]) {
-            assert_eq!(weights, &[Element::ONE]);
-            self.read(start, out);
-        }
-        fn weighted_words(&self, start: usize, count: usize) -> Option<(&[u64], &[Element; 64])> {
-            let words = self.words.get(start..start.checked_add(count)?)?;
-            self.fused.then_some((words, self.weights))
-        }
     }
-    let mut rng = Rng(16);
-    let (a, b) = (words(&mut rng, 60_000), words(&mut rng, 49_152));
-    let weights: [Element; 64] = core::array::from_fn(|_| Element::random(&mut rng));
-    let r = els(&mut rng, 11);
-    let lo: Vec<Element> = (0..1usize << 11)
+    fn weighted_words(&self, start: usize, count: usize) -> Option<(&[u64], &[Element; 64])> {
+        let words = self.words.get(start..start.checked_add(count)?)?;
+        self.fused.then_some((words, self.weights))
+    }
+}
+
+/// The eq table of `r` over GF(2^128).
+fn eq_table(r: &[Element]) -> Vec<Element> {
+    (0..1usize << r.len())
         .map(|s| {
             r.iter().enumerate().fold(Element::ONE, |e, (i, &ri)| {
                 e.mul(if s >> i & 1 == 1 {
@@ -207,13 +213,24 @@ fn factored_window_pass_with_hw_equals_portable() {
                 })
             })
         })
-        .collect();
+        .collect()
+}
+
+/// A window pass over packed words with eq-table suffix weights, on `Hw`
+/// (the factored kernel) and on `Portable` without the packed words.
+#[test]
+fn factored_window_pass_with_hw_equals_portable() {
+    let mut rng = Rng(16);
+    let (a, b) = (words(&mut rng, 60_000), words(&mut rng, 49_152));
+    let weights: [Element; 64] = core::array::from_fn(|_| Element::random(&mut rng));
+    let lo = eq_table(&els(&mut rng, 11));
     let hi = els(&mut rng, 4);
     let mut want = [Element(0); 27];
     let table = |words, fused| Words {
         words,
         weights: &weights,
         fused,
+        n: 16,
     };
     WindowPass::new(3, 1 << 11, false)
         .unwrap()
@@ -245,6 +262,71 @@ fn factored_window_pass_with_hw_equals_portable() {
             .unwrap();
         assert_eq!(got, want, "parallel = {parallel}");
     }
+}
+
+#[test]
+fn word_window3_store_equals_portable() {
+    let mut rng = Rng(17);
+    for (na, nb, blocks) in [(1, 1, 1), (4, 64, 1), (2, 3, 3), (16, 2, 1), (17, 1, 1)] {
+        let entries = 64 * na * nb * blocks;
+        let (a, b) = (words(&mut rng, 8 * entries), words(&mut rng, 8 * entries));
+        let weights: [Element; 64] = core::array::from_fn(|_| Element::random(&mut rng));
+        let prefix: [Element; 8] = core::array::from_fn(|_| Element::random(&mut rng));
+        let e_slot: [Element; 8] = core::array::from_fn(|_| Element::random(&mut rng));
+        let (e_a, e_b, e_hi) = (els(&mut rng, na), els(&mut rng, nb), els(&mut rng, blocks));
+        let start = els(&mut rng, 27);
+        let (mut got, mut want) = (start.clone(), start);
+        let (mut ga, mut gb) = (vec![Element(0); entries], vec![Element(0); entries]);
+        let (mut wa, mut wb) = (vec![Element(0); entries], vec![Element(0); entries]);
+        <Hw as Kernels<Element>>::word_window3_store(
+            &a, &b, &weights, &prefix, &e_slot, &e_a, &e_b, &e_hi, &mut got, &mut ga, &mut gb,
+        );
+        <Portable as Kernels<Element>>::word_window3_store(
+            &a, &b, &weights, &prefix, &e_slot, &e_a, &e_b, &e_hi, &mut want, &mut wa, &mut wb,
+        );
+        assert_eq!(got, want, "n_a = {na}, n_b = {nb}, blocks = {blocks}");
+        assert_eq!(
+            (ga, gb),
+            (wa, wb),
+            "n_a = {na}, n_b = {nb}, blocks = {blocks}"
+        );
+    }
+}
+
+/// The stored pass (three variables bound by a prefix) on `Hw` with
+/// packed words and on `Portable` without them.
+#[test]
+fn factored_store_pass_with_hw_equals_portable() {
+    let mut rng = Rng(18);
+    let (a, b) = (words(&mut rng, 500_000), words(&mut rng, 393_216));
+    let weights: [Element; 64] = core::array::from_fn(|_| Element::random(&mut rng));
+    let prefix = els(&mut rng, 8);
+    let lo = eq_table(&els(&mut rng, 11));
+    let hi = els(&mut rng, 4);
+    let run = |parallel, hw: bool| {
+        let table = |words| Words {
+            words,
+            weights: &weights,
+            fused: hw,
+            n: 19,
+        };
+        let mut acc = [Element(0); 27];
+        let mut oa = vec![Element(0); a.len().div_ceil(8)];
+        let mut ob = vec![Element(0); b.len().div_ceil(8)];
+        let mut pass = WindowPass::new(3, 1 << 11, parallel).unwrap();
+        let (ta, tb, tc) = (table(&a), table(&b), table(&[]));
+        let out = [&mut oa[..], &mut ob[..], &mut []];
+        if hw {
+            pass.run_store_with::<_, Hw>([&ta, &tb, &tc], &prefix, 3, &lo, &hi, &mut acc, out)
+        } else {
+            pass.run_store_with::<_, Portable>([&ta, &tb, &tc], &prefix, 3, &lo, &hi, &mut acc, out)
+        }
+        .unwrap();
+        (acc, oa, ob)
+    };
+    let want = run(false, false);
+    assert!(run(false, true) == want, "serial");
+    assert!(run(true, true) == want, "parallel");
 }
 
 /// The messages and output of a zero-check run with kernels `K`.

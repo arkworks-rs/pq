@@ -116,6 +116,7 @@ sums are exact).
 | `store_values(src, dst)` | `dst = src` (equal lengths); the CPU kernel writes the whole 64-byte lines of `dst` with non-temporal stores, then a store fence |
 | `weighted_word_products(a, b, weights, e, acc)` | per suffix `s` (eight words of each stream), bind each word's 64 bits with `weights` and add `e[s]` times the 27 window products to `acc` |
 | `word_window3(a, b, weights, e_slot, e_a, e_b, e_hi, acc)` | the same over whole blocks, the suffix weight given in factors: suffix `s` of block `h` has weight `e_hi[h] e_slot[s mod 8] e_a[(s/8) mod n_a] e_b[s/(8 n_a)]` |
+| `word_window3_store(a, b, weights, prefix, e_slot, e_a, e_b, e_hi, acc, out_a, out_b)` | the pass that binds nine bits per entry (bit `j` of word `8x + p` weighted `weights[j] prefix[p]`), writes the entries to `out_a`, `out_b`, and adds the window products of suffixes of eight entries, weighted as in `word_window3` |
 
 Bit `i` of a `u64` word table is bit `i % 64` of word `i / 64`.
 Each function panics on inconsistent lengths, as its doc comment says.
@@ -157,3 +158,12 @@ is multiplied by its own weight; the products are taken on the low and high
 halves of eight elements at once (Karatsuba, three carry-less
 multiplications per pair of halves), two tiles per accumulator update, and
 `e_slot` and `e_hi` multiply each block's eight lane sums once.
+
+`word_window3_store` folds the same way, with one map set per word of an
+entry and the 64 terms of an element summed in registers, then writes the
+eight suffixes' entries in order (half interleave and a 4 x 4 transpose of
+128-bit lanes, non-temporal where the output is 64-byte aligned). The stored
+values carry no weight: A's corners are multiplied by the tile's weight
+`e_a e_b` before the products. A tile is a 4 KiB page of each stream; the
+next tile but one is prefetched an eighth at a time in address order, since
+the hardware prefetcher stops at pages.

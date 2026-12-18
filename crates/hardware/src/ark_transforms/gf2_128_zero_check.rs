@@ -358,6 +358,63 @@ pub fn word_window3(
     portable::word_window3(a, b, weights, e_slot, e_a, e_b, e_hi, acc);
 }
 
+/// [`word_window3`] for the pass that binds nine bits per entry and keeps
+/// the bound tables: entry `x` of a stream is its words `8 x .. 8 x + 8`,
+/// bit `j` of word `8 x + p` weighted by `weights[j] · prefix[p]`. The
+/// entries are written to `out_a` and `out_b`; a suffix is eight entries,
+/// the corners of the window, weighted as in [`word_window3`].
+///
+/// # Panics
+/// `weights` must have length 64, `prefix` and `e_slot` length 8, `acc`
+/// length 27, each stream `512 · e_a.len() · e_b.len() · e_hi.len()` words
+/// and each output an eighth of that.
+#[allow(clippy::too_many_arguments)]
+pub fn word_window3_store(
+    a: &[u64],
+    b: &[u64],
+    weights: &[u128],
+    prefix: &[u128],
+    e_slot: &[u128],
+    e_a: &[u128],
+    e_b: &[u128],
+    e_hi: &[u128],
+    acc: &mut [u128],
+    out_a: &mut [u128],
+    out_b: &mut [u128],
+) {
+    assert_eq!(weights.len(), 64);
+    assert_eq!(prefix.len(), 8);
+    assert_eq!(e_slot.len(), 8);
+    assert_eq!(acc.len(), 27);
+    let tiles = e_a.len().checked_mul(e_b.len()).expect("block size");
+    let entries = tiles
+        .checked_mul(64)
+        .and_then(|n| n.checked_mul(e_hi.len()))
+        .expect("stream size");
+    assert_eq!(Some(a.len()), entries.checked_mul(8));
+    assert_eq!(a.len(), b.len());
+    assert_eq!(out_a.len(), entries);
+    assert_eq!(out_b.len(), entries);
+    #[cfg(target_arch = "x86_64")]
+    if backend::available()
+        && e_a.len() <= WORD_WINDOW_FACTORS.0
+        && e_b.len() <= WORD_WINDOW_FACTORS.1
+        && tiles > 0
+    {
+        // SAFETY: detection checked every target feature; the lengths above
+        // cover every tile of every block and its entries.
+        unsafe {
+            backend::words3_store(
+                a, b, weights, prefix, e_slot, e_a, e_b, e_hi, acc, out_a, out_b,
+            )
+        };
+        return;
+    }
+    portable::word_window3_store(
+        a, b, weights, prefix, e_slot, e_a, e_b, e_hi, acc, out_a, out_b,
+    );
+}
+
 fn check_store(src: &[u128], dst: &[u128]) {
     assert_eq!(src.len(), dst.len(), "src and dst differ in length");
 }
@@ -771,6 +828,46 @@ pub mod portable {
             fold_low_bits(a, 6, weights, &mut u);
             fold_low_bits(b, 6, weights, &mut v);
             window_products(3, &u, &v, core::slice::from_ref(&e), acc);
+        }
+    }
+    /// Reference for [`super::word_window3_store`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn word_window3_store(
+        a: &[u64],
+        b: &[u64],
+        weights: &[u128],
+        prefix: &[u128],
+        e_slot: &[u128],
+        e_a: &[u128],
+        e_b: &[u128],
+        e_hi: &[u128],
+        acc: &mut [u128],
+        out_a: &mut [u128],
+        out_b: &mut [u128],
+    ) {
+        let mut w = [0u128; 512];
+        for (p, &d) in prefix.iter().enumerate() {
+            for (j, &l) in weights.iter().enumerate() {
+                w[64 * p + j] = mul(l, d);
+            }
+        }
+        let block = 8 * e_a.len() * e_b.len();
+        let suffixes = a.as_chunks::<64>().0.iter().zip(b.as_chunks::<64>().0);
+        let outs = out_a
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
+            .zip(out_b.as_chunks_mut::<8>().0);
+        for (i, ((a, b), (u, v))) in suffixes.zip(outs).enumerate() {
+            let (h, s) = (i / block, i % block);
+            let tile = s / 8;
+            let e = mul(
+                mul(e_hi[h], e_slot[s % 8]),
+                mul(e_a[tile % e_a.len()], e_b[tile / e_a.len()]),
+            );
+            fold_low_bits(a, 9, &w, u);
+            fold_low_bits(b, 9, &w, v);
+            window_products(3, u, v, core::slice::from_ref(&e), acc);
         }
     }
 }
@@ -2112,6 +2209,291 @@ mod backend {
         }
     }
 
+    /// The eight suffixes of a tile of the stored pass bound with the
+    /// matrix sets `m`, set `w` for word `w` of an entry: `out[h][c]` as in
+    /// [`fold_tile`].
+    ///
+    /// # Safety
+    /// `p` points to 512 readable words: word `w` of entry `c` of suffix
+    /// `s` at `64 s + 8 c + w`.
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    unsafe fn fold9_tile(
+        p: *const u64,
+        m: &[MatrixSet; 8],
+        out: &mut [[__m512i; 8]; 2],
+        ahead: Option<*const u64>,
+    ) {
+        let transpose = index_vector(&TRANSPOSE8);
+        let x3 = |a, b, c| _mm512_ternarylogic_epi64::<0x96>(a, b, c);
+        let zero = _mm512_setzero_si512();
+        let mut columns = Line([0u64; 64]);
+        let matrices = m.as_ptr().cast::<u64>();
+        for c in 0..8 {
+            // Entry `c` of the eight suffixes: lane `w` of row `s` is word
+            // `w`; transposed as in `fold_tile`, with words for corners.
+            // SAFETY: the caller guarantees the 512 words.
+            let r: [__m512i; 8] = core::array::from_fn(|s| unsafe { load(p.add(64 * s + 8 * c)) });
+            // An eighth of the tile at `ahead`, in address order: a tile is
+            // a page of each stream, and the hardware prefetcher stops at
+            // pages and follows only sequential lines.
+            if let Some(q) = ahead {
+                for l in 0..8 {
+                    // SAFETY: the caller checked the tile at `q` is inside
+                    // the stream.
+                    unsafe { _mm_prefetch::<_MM_HINT_T0>(q.add(64 * c + 8 * l).cast()) };
+                }
+            }
+            let b = |x, y| (_mm512_unpacklo_epi8(x, y), _mm512_unpackhi_epi8(x, y));
+            let w = |x, y| (_mm512_unpacklo_epi16(x, y), _mm512_unpackhi_epi16(x, y));
+            let d = |x, y| (_mm512_unpacklo_epi32(x, y), _mm512_unpackhi_epi32(x, y));
+            let (u0, u1, u2, u3) = (b(r[0], r[1]), b(r[2], r[3]), b(r[4], r[5]), b(r[6], r[7]));
+            let (v00, v01) = (w(u0.0, u1.0), w(u0.1, u1.1));
+            let (v10, v11) = (w(u2.0, u3.0), w(u2.1, u3.1));
+            let t = [
+                d(v00.0, v10.0),
+                d(v00.1, v10.1),
+                d(v01.0, v11.0),
+                d(v01.1, v11.1),
+            ];
+            for (hg, t) in t.into_iter().enumerate() {
+                // SAFETY: vectors `2 hg, 2 hg + 1` are inside `columns`.
+                unsafe {
+                    store(columns.0.as_mut_ptr().add(16 * hg), t.0);
+                    store(columns.0.as_mut_ptr().add(16 * hg + 8), t.1);
+                }
+            }
+            let cols = columns.0.as_ptr();
+            // Byte `i` of word `w` over the suffixes, broadcast from memory
+            // (see `fold_tile`).
+            macro_rules! byte {
+                ($w:literal, $i:literal) => {{
+                    let x: __m512i;
+                    // SAFETY: the offset is inside the 64 words of `columns`.
+                    unsafe {
+                        core::arch::asm!(
+                            "vpbroadcastq {x}, qword ptr [{p} + {off}]",
+                            x = out(zmm_reg) x,
+                            p = in(reg) cols,
+                            off = const 8 * (8 * (4 * ($w & 1) + ($i >> 1)) + 2 * ($w >> 1) + ($i & 1)),
+                            options(pure, readonly, nostack, preserves_flags),
+                        );
+                    }
+                    x
+                }};
+            }
+            let (mut lo, mut hi) = (zero, zero);
+            // The term of byte `i` of word `w` in half `h`, the matrix a
+            // memory operand: as a separate load the compiler hoists all 128
+            // matrices out of the corner loop and spills them.
+            macro_rules! term {
+                ($w:literal, $i:literal, $h:literal, $x:expr) => {{
+                    let y: __m512i;
+                    // SAFETY: vector `2 i + h` of set `w` is inside `m`.
+                    unsafe {
+                        core::arch::asm!(
+                            "vgf2p8affineqb {y}, {x}, zmmword ptr [{m} + {off}], 0",
+                            y = lateout(zmm_reg) y,
+                            x = in(zmm_reg) $x,
+                            m = in(reg) matrices,
+                            off = const 8 * (128 * $w + 16 * $i + 8 * $h),
+                            options(pure, readonly, nostack, preserves_flags),
+                        );
+                    }
+                    y
+                }};
+            }
+            macro_rules! half {
+                ($w:literal, $h:literal, $acc:ident, $x:ident) => {
+                    let u = x3(
+                        term!($w, 0, $h, $x[0]),
+                        term!($w, 1, $h, $x[1]),
+                        term!($w, 2, $h, $x[2]),
+                    );
+                    let v = x3(
+                        term!($w, 3, $h, $x[3]),
+                        term!($w, 4, $h, $x[4]),
+                        term!($w, 5, $h, $x[5]),
+                    );
+                    $acc = x3(
+                        $acc,
+                        x3(u, v, term!($w, 6, $h, $x[6])),
+                        term!($w, 7, $h, $x[7]),
+                    );
+                };
+            }
+            macro_rules! word {
+                ($w:literal) => {
+                    let x = [
+                        byte!($w, 0),
+                        byte!($w, 1),
+                        byte!($w, 2),
+                        byte!($w, 3),
+                        byte!($w, 4),
+                        byte!($w, 5),
+                        byte!($w, 6),
+                        byte!($w, 7),
+                    ];
+                    half!($w, 0, lo, x);
+                    half!($w, 1, hi, x);
+                };
+            }
+            word!(0);
+            word!(1);
+            word!(2);
+            word!(3);
+            word!(4);
+            word!(5);
+            word!(6);
+            word!(7);
+            let acc = [lo, hi];
+            out[0][c] = _mm512_permutexvar_epi8(transpose, acc[0]);
+            out[1][c] = _mm512_permutexvar_epi8(transpose, acc[1]);
+        }
+    }
+
+    /// The elements of halves `l`, `h` (slot `s` in qword `s`): slots
+    /// `0, 2, 4, 6` and `1, 3, 5, 7`, one per lane.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn elements(l: __m512i, h: __m512i) -> [__m512i; 2] {
+        [_mm512_unpacklo_epi64(l, h), _mm512_unpackhi_epi64(l, h)]
+    }
+
+    /// Writes a table of a tile (`t[h][c]`, slot `s` in qword `s`) to
+    /// `dst` in entry order `8 s + c`, past the caches where `dst` is
+    /// 64-byte aligned; returns the elements of each corner by slot parity.
+    ///
+    /// # Safety
+    /// `dst` points to 64 writable elements.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    unsafe fn store_tile(t: &[[__m512i; 8]; 2], dst: *mut u128) -> [[__m512i; 2]; 8] {
+        let e: [[__m512i; 2]; 8] = core::array::from_fn(|c| elements(t[0][c], t[1][c]));
+        let aligned = (dst as usize).is_multiple_of(64);
+        for parity in [0, 1] {
+            for q in 0..2 {
+                // Corners `4 q .. 4 q + 4`; lane `k` is slot `2 k + parity`.
+                let g = |j: usize| e[4 * q + j][parity];
+                let t0 = _mm512_shuffle_i64x2::<0x88>(g(0), g(1));
+                let t1 = _mm512_shuffle_i64x2::<0xdd>(g(0), g(1));
+                let t2 = _mm512_shuffle_i64x2::<0x88>(g(2), g(3));
+                let t3 = _mm512_shuffle_i64x2::<0xdd>(g(2), g(3));
+                let rows = [
+                    _mm512_shuffle_i64x2::<0x88>(t0, t2),
+                    _mm512_shuffle_i64x2::<0x88>(t1, t3),
+                    _mm512_shuffle_i64x2::<0xdd>(t0, t2),
+                    _mm512_shuffle_i64x2::<0xdd>(t1, t3),
+                ];
+                for (k, row) in rows.into_iter().enumerate() {
+                    let s = 2 * k + parity;
+                    // SAFETY: entries `8 s + 4 q .. + 4` are inside `dst`;
+                    // with `aligned` the address is a multiple of 64.
+                    unsafe {
+                        let at = dst.add(8 * s + 4 * q);
+                        if aligned {
+                            _mm512_stream_si512(at.cast(), row);
+                        } else {
+                            store(at, row);
+                        }
+                    }
+                }
+            }
+        }
+        e
+    }
+
+    /// `t[.][c]` for every corner multiplied by `f`, from its elements `e`.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn scale_tile(f: Fixed, e: &[[__m512i; 2]; 8], t: &mut [[__m512i; 8]; 2]) {
+        for (c, e) in e.iter().enumerate() {
+            let (even, odd) = (mul_fixed(f, e[0]), mul_fixed(f, e[1]));
+            t[0][c] = _mm512_unpacklo_epi64(even, odd);
+            t[1][c] = _mm512_unpackhi_epi64(even, odd);
+        }
+    }
+
+    /// Body of [`super::word_window3_store`].
+    ///
+    /// # Safety
+    /// The lengths are as that function checks, and the CPU has every
+    /// target feature.
+    #[allow(clippy::too_many_arguments)]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    pub(super) unsafe fn words3_store(
+        a: &[u64],
+        b: &[u64],
+        weights: &[u128],
+        prefix: &[u128],
+        e_slot: &[u128],
+        e_a: &[u128],
+        e_b: &[u128],
+        e_hi: &[u128],
+        acc: &mut [u128],
+        out_a: &mut [u128],
+        out_b: &mut [u128],
+    ) {
+        let zero = _mm512_setzero_si512();
+        let (na, nb) = (e_a.len(), e_b.len());
+        let mut sets = [MatrixSet([0; 128]); 8];
+        for (set, &d) in sets.iter_mut().zip(prefix) {
+            matrix_set(weights, d, set);
+        }
+        let tiles = na * nb;
+        let mut batch = [[[[zero; 8]; 2]; 2]; BATCH];
+        for (h, &eh) in e_hi.iter().enumerate() {
+            let mut sums = [[[zero; 3]; 2]; 27];
+            let mut t = 0;
+            while t < tiles {
+                let n = if tiles - t < BATCH { tiles - t } else { BATCH };
+                for (j, tile) in batch.iter_mut().enumerate().take(n) {
+                    let k = h * tiles + t + j;
+                    // SAFETY: tile `k` is inside both streams and outputs.
+                    unsafe {
+                        let ahead = 512 * (k + AHEAD);
+                        let pf = ahead + 512 <= a.len();
+                        fold9_tile(
+                            a.as_ptr().add(512 * k),
+                            &sets,
+                            &mut tile[0],
+                            pf.then(|| a.as_ptr().add(ahead)),
+                        );
+                        fold9_tile(
+                            b.as_ptr().add(512 * k),
+                            &sets,
+                            &mut tile[1],
+                            pf.then(|| b.as_ptr().add(ahead)),
+                        );
+                        let ea = store_tile(&tile[0], out_a.as_mut_ptr().add(64 * k));
+                        store_tile(&tile[1], out_b.as_mut_ptr().add(64 * k));
+                        // Only the products carry the weight of the tile.
+                        let f = fixed(super::mul(e_a[(t + j) % na], e_b[(t + j) / na]));
+                        scale_tile(f, &ea, &mut tile[0]);
+                    }
+                }
+                let batch = &batch[..n];
+                line::<0, 0>(batch, &mut sums);
+                line::<1, 0>(batch, &mut sums);
+                line::<2, 0>(batch, &mut sums);
+                line::<0, 1>(batch, &mut sums);
+                line::<1, 1>(batch, &mut sums);
+                line::<2, 1>(batch, &mut sums);
+                line::<0, 2>(batch, &mut sums);
+                line::<1, 2>(batch, &mut sums);
+                line::<2, 2>(batch, &mut sums);
+                t += n;
+            }
+            add_sums(&sums, eh, e_slot, acc);
+        }
+        // The streamed lines are ordered before the stores that follow.
+        // (Safe from Rust 1.90 on; the block is for 1.89.)
+        #[allow(unused_unsafe)]
+        // SAFETY: a fence accesses no memory.
+        unsafe {
+            _mm_sfence();
+        }
+    }
+
     /// `acc[z]` gains the sums of a block, slot `2 l + p` of parity `p` in
     /// lane `l`, weighted by `eh · e_slot[slot]`.
     #[inline]
@@ -2376,6 +2758,8 @@ mod backend {
 #[cfg(test)]
 mod tests {
     extern crate std;
+    use std::format;
+    use std::vec;
     use std::vec::Vec;
 
     use super::*;
@@ -2798,6 +3182,79 @@ mod tests {
                     assert_eq!(got, want, "cpu, w = {w}, suffixes = {suffixes}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn word_window3_store_equals_the_portable_kernel() {
+        let mut rng = Rng(0xbb67_ae85_84ca_a73b);
+        let la = rng.elements(64);
+        let prefix = rng.elements(8);
+        let slot = rng.elements(8);
+        for (na, nb, blocks) in [
+            (1, 1, 1),
+            (2, 3, 2),
+            (4, 2, 3),
+            (16, 1, 1),
+            (1, 5, 2),
+            (17, 1, 1),
+        ] {
+            let (ea, eb, eh) = (rng.elements(na), rng.elements(nb), rng.elements(blocks));
+            let entries = 64 * na * nb * blocks;
+            let (a, b) = (rng.words(8 * entries), rng.words(8 * entries));
+            let start = rng.elements(27);
+            // One element of slack: the outputs start 64-byte aligned or not.
+            for skew in 0..2 {
+                let (mut got, mut want) = (start.clone(), start.clone());
+                let (mut ga, mut gb) = (vec![0u128; entries + 1], vec![0u128; entries + 1]);
+                let (mut wa, mut wb) = (vec![0u128; entries], vec![0u128; entries]);
+                word_window3_store(
+                    &a,
+                    &b,
+                    &la,
+                    &prefix,
+                    &slot,
+                    &ea,
+                    &eb,
+                    &eh,
+                    &mut got,
+                    &mut ga[skew..skew + entries],
+                    &mut gb[skew..skew + entries],
+                );
+                portable::word_window3_store(
+                    &a, &b, &la, &prefix, &slot, &ea, &eb, &eh, &mut want, &mut wa, &mut wb,
+                );
+                let what = format!("na {na} nb {nb} blocks {blocks} skew {skew}");
+                assert_eq!(got, want, "{what}");
+                assert_eq!(&ga[skew..skew + entries], &wa[..], "{what}");
+                assert_eq!(&gb[skew..skew + entries], &wb[..], "{what}");
+            }
+            // The stored entries are the nine-bit folds, and the sums those
+            // of the window products of the stored entries.
+            let mut w = vec![0u128; 512];
+            for p in 0..8 {
+                for j in 0..64 {
+                    w[64 * p + j] = rmul(la[j], prefix[p]);
+                }
+            }
+            let (mut fa, mut fb) = (vec![0u128; entries], vec![0u128; entries]);
+            portable::fold_low_bits(&a, 9, &w, &mut fa);
+            portable::fold_low_bits(&b, 9, &w, &mut fb);
+            let (mut sums, mut wa, mut wb) = (start.clone(), vec![0; entries], vec![0; entries]);
+            portable::word_window3_store(
+                &a, &b, &la, &prefix, &slot, &ea, &eb, &eh, &mut sums, &mut wa, &mut wb,
+            );
+            assert_eq!((&wa, &wb), (&fa, &fb));
+            let block = 8 * na * nb;
+            let e: Vec<u128> = (0..entries / 8)
+                .map(|i| {
+                    let (h, s) = (i / block, i % block);
+                    let t = s / 8;
+                    rmul(rmul(eh[h], slot[s % 8]), rmul(ea[t % na], eb[t / na]))
+                })
+                .collect();
+            portable::window_products(3, &fa, &fb, &e, &mut sums);
+            assert_eq!(sums, start);
         }
     }
 

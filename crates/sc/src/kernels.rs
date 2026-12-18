@@ -154,6 +154,59 @@ pub trait Kernels<F> {
         }
     }
 
+    /// [`word_window3`](Self::word_window3) for a pass that binds nine bits
+    /// per entry and keeps the bound tables: entry `x` of a stream is its
+    /// words `8 x .. 8 x + 8`, bit `j` of word `8 x + p` weighted by
+    /// `weights[j] · prefix[p]`; the entries go to `out_a` and `out_b`, and
+    /// a suffix is eight entries (64 words), weighted as in
+    /// [`word_window3`](Self::word_window3).
+    ///
+    /// The provided version folds with
+    /// [`fold_low_bits`](Self::fold_low_bits) into the outputs and takes the
+    /// window products of each suffix with its weight multiplied out.
+    #[allow(clippy::too_many_arguments)]
+    fn word_window3_store(
+        a: &[u64],
+        b: &[u64],
+        weights: &[F; 64],
+        prefix: &[F; 8],
+        e_slot: &[F; 8],
+        e_a: &[F],
+        e_b: &[F],
+        e_hi: &[F],
+        acc: &mut [F],
+        out_a: &mut [F],
+        out_b: &mut [F],
+    ) where
+        F: FieldElement,
+    {
+        let mut w = [F::ZERO; 512];
+        let mut j = 0;
+        while j < 512 {
+            w[j] = weights[j % 64].mul(prefix[j / 64]);
+            j += 1;
+        }
+        let block = 8 * e_a.len() * e_b.len();
+        let mut i = 0;
+        while 64 * i + 64 <= a.len()
+            && 64 * i + 64 <= b.len()
+            && 8 * i + 8 <= out_a.len()
+            && 8 * i + 8 <= out_b.len()
+            && i / block < e_hi.len()
+        {
+            let (h, s) = (i / block, i % block);
+            let t = s / 8;
+            let e = e_hi[h]
+                .mul(e_slot[s % 8])
+                .mul(e_a[t % e_a.len()].mul(e_b[t / e_a.len()]));
+            let (u, v) = (&mut out_a[8 * i..8 * i + 8], &mut out_b[8 * i..8 * i + 8]);
+            Self::fold_low_bits(&a[64 * i..64 * i + 64], 9, &w, u);
+            Self::fold_low_bits(&b[64 * i..64 * i + 64], 9, &w, v);
+            Self::window_products(3, u, v, &[e], acc);
+            i += 1;
+        }
+    }
+
     /// The products of a window of `w` rounds of two tables: suffix `s`
     /// has the `2^w` values `u[s · 2^w + x]` and `v[s · 2^w + x]` (bit `i` of
     /// `x` for window variable `i`); each is extended to `{0, 1, ∞}^w`
