@@ -1245,12 +1245,28 @@ mod backend {
         shifted: __m512i,
     }
 
+    /// `t` as a multiplier; `t * x^64` with the vector reduction (the
+    /// scalar product is a long table loop).
     #[inline]
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
     fn fixed(t: u128) -> Fixed {
+        fixed_lanes(splat(t))
+    }
+
+    /// The product `a * b` as a multiplier, computed in the vector unit.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn fixed_product(a: u128, b: u128) -> Fixed {
+        fixed_lanes(mul4(splat(a), splat(b)))
+    }
+
+    /// The multiplier with `t` in every lane.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    fn fixed_lanes(t: __m512i) -> Fixed {
         Fixed {
-            t: splat(t),
-            shifted: splat(mul(t, 1 << 64)),
+            t,
+            shifted: reduce2(_mm512_setzero_si512(), t),
         }
     }
 
@@ -2503,113 +2519,193 @@ mod backend {
         }
     }
 
-    /// The eight suffixes of a tile of the stored pass bound with the
-    /// matrix sets `m`, set `w` for word `w` of an entry: `out[h][c]` as in
-    /// [`fold_tile`].
+    /// The words of entry `c` of the eight suffixes at `p` into `columns`:
+    /// lane `w` of row `s` is word `w`; transposed as in [`fold_tile`],
+    /// with words for corners.
     ///
     /// # Safety
-    /// `p` points to 512 readable words: word `w` of entry `c` of suffix
+    /// `p` points to the 512 words of a tile, as in [`fold9_pair`].
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    unsafe fn columns9(p: *const u64, c: usize, columns: &mut Line<[u64; 64]>) {
+        // SAFETY: the caller guarantees the 512 words.
+        let r: [__m512i; 8] = core::array::from_fn(|s| unsafe { load(p.add(64 * s + 8 * c)) });
+        let b = |x, y| (_mm512_unpacklo_epi8(x, y), _mm512_unpackhi_epi8(x, y));
+        let w = |x, y| (_mm512_unpacklo_epi16(x, y), _mm512_unpackhi_epi16(x, y));
+        let d = |x, y| (_mm512_unpacklo_epi32(x, y), _mm512_unpackhi_epi32(x, y));
+        let (u0, u1, u2, u3) = (b(r[0], r[1]), b(r[2], r[3]), b(r[4], r[5]), b(r[6], r[7]));
+        let (v00, v01) = (w(u0.0, u1.0), w(u0.1, u1.1));
+        let (v10, v11) = (w(u2.0, u3.0), w(u2.1, u3.1));
+        let t = [
+            d(v00.0, v10.0),
+            d(v00.1, v10.1),
+            d(v01.0, v11.0),
+            d(v01.1, v11.1),
+        ];
+        for (hg, t) in t.into_iter().enumerate() {
+            // SAFETY: vectors `2 hg, 2 hg + 1` are inside `columns`.
+            unsafe {
+                store(columns.0.as_mut_ptr().add(16 * hg), t.0);
+                store(columns.0.as_mut_ptr().add(16 * hg + 8), t.1);
+            }
+        }
+    }
+
+    /// The eight suffixes of a tile of each table of the stored pass bound
+    /// with the matrix sets `m`, set `w` for word `w` of an entry:
+    /// `out[t][h][c]` for table `t` as in [`fold_tile`]. The tables share
+    /// the matrices: each is loaded once and meets the bytes of both.
+    ///
+    /// # Safety
+    /// `p[t]` points to 512 readable words: word `w` of entry `c` of suffix
     /// `s` at `64 s + 8 c + w`.
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
-    unsafe fn fold9_tile(
-        p: *const u64,
+    unsafe fn fold9_pair(
+        p: [*const u64; 2],
         m: &[MatrixSet; 8],
-        out: &mut [[__m512i; 8]; 2],
-        ahead: Option<*const u64>,
+        out: &mut Tile,
+        ahead: Option<[*const u64; 2]>,
     ) {
         let transpose = index_vector(&TRANSPOSE8);
         let zero = _mm512_setzero_si512();
-        let mut columns = Line([0u64; 64]);
+        let mut columns = [Line([0u64; 64]), Line([0u64; 64])];
         let matrices = m.as_ptr().cast::<u64>();
         for c in 0..8 {
-            // Entry `c` of the eight suffixes: lane `w` of row `s` is word
-            // `w`; transposed as in `fold_tile`, with words for corners.
-            // SAFETY: the caller guarantees the 512 words.
-            let r: [__m512i; 8] = core::array::from_fn(|s| unsafe { load(p.add(64 * s + 8 * c)) });
-            // An eighth of the tile at `ahead`, in address order: a tile is
-            // a page of each stream, and the hardware prefetcher stops at
-            // pages and follows only sequential lines.
-            if let Some(q) = ahead {
-                for l in 0..8 {
-                    // SAFETY: the caller checked the tile at `q` is inside
-                    // the stream.
-                    unsafe { _mm_prefetch::<_MM_HINT_T0>(q.add(64 * c + 8 * l).cast()) };
+            for (t, columns) in columns.iter_mut().enumerate() {
+                // SAFETY: the caller guarantees the 512 words.
+                unsafe { columns9(p[t], c, columns) };
+                // An eighth of the tile at `ahead`, in address order: a
+                // tile is a page of each stream, and the hardware
+                // prefetcher stops at pages and follows only sequential
+                // lines.
+                if let Some(q) = ahead {
+                    for l in 0..8 {
+                        // SAFETY: the caller checked the tile at `q[t]` is
+                        // inside the stream.
+                        unsafe { _mm_prefetch::<_MM_HINT_T0>(q[t].add(64 * c + 8 * l).cast()) };
+                    }
                 }
             }
-            let b = |x, y| (_mm512_unpacklo_epi8(x, y), _mm512_unpackhi_epi8(x, y));
-            let w = |x, y| (_mm512_unpacklo_epi16(x, y), _mm512_unpackhi_epi16(x, y));
-            let d = |x, y| (_mm512_unpacklo_epi32(x, y), _mm512_unpackhi_epi32(x, y));
-            let (u0, u1, u2, u3) = (b(r[0], r[1]), b(r[2], r[3]), b(r[4], r[5]), b(r[6], r[7]));
-            let (v00, v01) = (w(u0.0, u1.0), w(u0.1, u1.1));
-            let (v10, v11) = (w(u2.0, u3.0), w(u2.1, u3.1));
-            let t = [
-                d(v00.0, v10.0),
-                d(v00.1, v10.1),
-                d(v01.0, v11.0),
-                d(v01.1, v11.1),
-            ];
-            for (hg, t) in t.into_iter().enumerate() {
-                // SAFETY: vectors `2 hg, 2 hg + 1` are inside `columns`.
-                unsafe {
-                    store(columns.0.as_mut_ptr().add(16 * hg), t.0);
-                    store(columns.0.as_mut_ptr().add(16 * hg + 8), t.1);
-                }
-            }
-            let cols = columns.0.as_ptr();
-            let (mut lo, mut hi) = (zero, zero);
-            // Word `w`: byte `i` over the suffixes, broadcast from memory
-            // (vector `4 (w % 2) + i / 2`, qword `2 (w / 2) + i % 2` of
-            // `columns`, see `fold_tile`), meets vectors `2 i` and `2 i + 1`
-            // of set `w`, the matrices as memory operands; the terms are
-            // added to `lo` and `hi` two bytes at a time. One block per
-            // word: as separate statements the compiler computes every
-            // low half first and spills the 64 broadcasts between halves.
+            let (ca, cb) = (columns[0].0.as_ptr(), columns[1].0.as_ptr());
+            let (mut la, mut ha, mut lb, mut hb) = (zero, zero, zero, zero);
+            // Word `w`: byte `i` over the suffixes of each table, broadcast
+            // from memory (vector `4 (w % 2) + i / 2`, qword
+            // `2 (w / 2) + i % 2` of its columns, see `fold_tile`), meets
+            // vectors `2 i` and `2 i + 1` of set `w`, loaded once for both
+            // tables; the terms are added to the halves two bytes at a
+            // time. One block per word: as separate statements the compiler
+            // computes every low half first and spills the broadcasts.
             macro_rules! word {
                 ($w:literal) => {
-                    // SAFETY: the offsets are inside the 64 words of
-                    // `columns` and inside set `w` of `m`.
+                    // SAFETY: the offsets are inside the 64 words of each
+                    // columns and inside set `w` of `m`.
                     unsafe {
-                        let (_x0, _x1, _t0, _t1): (__m512i, __m512i, __m512i, __m512i);
+                        let (_m0, _m1, _x0, _x1, _y0, _y1): (
+                            __m512i,
+                            __m512i,
+                            __m512i,
+                            __m512i,
+                            __m512i,
+                            __m512i,
+                        );
+                        let (_t0, _t1, _t2, _t3): (__m512i, __m512i, __m512i, __m512i);
                         core::arch::asm!(
-                            "vpbroadcastq {x0}, qword ptr [{c} + {b0}]",
-                            "vpbroadcastq {x1}, qword ptr [{c} + {b1}]",
-                            "vgf2p8affineqb {t0}, {x0}, zmmword ptr [{m} + {l0}], 0",
-                            "vgf2p8affineqb {t1}, {x1}, zmmword ptr [{m} + {l1}], 0",
-                            "vgf2p8affineqb {x0}, {x0}, zmmword ptr [{m} + {l0} + 64], 0",
-                            "vgf2p8affineqb {x1}, {x1}, zmmword ptr [{m} + {l1} + 64], 0",
-                            "vpternlogq {lo}, {t0}, {t1}, 0x96",
-                            "vpternlogq {hi}, {x0}, {x1}, 0x96",
-                            "vpbroadcastq {x0}, qword ptr [{c} + {b2}]",
-                            "vpbroadcastq {x1}, qword ptr [{c} + {b3}]",
-                            "vgf2p8affineqb {t0}, {x0}, zmmword ptr [{m} + {l2}], 0",
-                            "vgf2p8affineqb {t1}, {x1}, zmmword ptr [{m} + {l3}], 0",
-                            "vgf2p8affineqb {x0}, {x0}, zmmword ptr [{m} + {l2} + 64], 0",
-                            "vgf2p8affineqb {x1}, {x1}, zmmword ptr [{m} + {l3} + 64], 0",
-                            "vpternlogq {lo}, {t0}, {t1}, 0x96",
-                            "vpternlogq {hi}, {x0}, {x1}, 0x96",
-                            "vpbroadcastq {x0}, qword ptr [{c} + {b4}]",
-                            "vpbroadcastq {x1}, qword ptr [{c} + {b5}]",
-                            "vgf2p8affineqb {t0}, {x0}, zmmword ptr [{m} + {l4}], 0",
-                            "vgf2p8affineqb {t1}, {x1}, zmmword ptr [{m} + {l5}], 0",
-                            "vgf2p8affineqb {x0}, {x0}, zmmword ptr [{m} + {l4} + 64], 0",
-                            "vgf2p8affineqb {x1}, {x1}, zmmword ptr [{m} + {l5} + 64], 0",
-                            "vpternlogq {lo}, {t0}, {t1}, 0x96",
-                            "vpternlogq {hi}, {x0}, {x1}, 0x96",
-                            "vpbroadcastq {x0}, qword ptr [{c} + {b6}]",
-                            "vpbroadcastq {x1}, qword ptr [{c} + {b7}]",
-                            "vgf2p8affineqb {t0}, {x0}, zmmword ptr [{m} + {l6}], 0",
-                            "vgf2p8affineqb {t1}, {x1}, zmmword ptr [{m} + {l7}], 0",
-                            "vgf2p8affineqb {x0}, {x0}, zmmword ptr [{m} + {l6} + 64], 0",
-                            "vgf2p8affineqb {x1}, {x1}, zmmword ptr [{m} + {l7} + 64], 0",
-                            "vpternlogq {lo}, {t0}, {t1}, 0x96",
-                            "vpternlogq {hi}, {x0}, {x1}, 0x96",
+                            "vmovdqa64 {m0}, zmmword ptr [{m} + {l0}]",
+                            "vmovdqa64 {m1}, zmmword ptr [{m} + {l1}]",
+                            "vpbroadcastq {x0}, qword ptr [{ca} + {b0}]",
+                            "vpbroadcastq {x1}, qword ptr [{ca} + {b1}]",
+                            "vpbroadcastq {y0}, qword ptr [{cb} + {b0}]",
+                            "vpbroadcastq {y1}, qword ptr [{cb} + {b1}]",
+                            "vgf2p8affineqb {t0}, {x0}, {m0}, 0",
+                            "vgf2p8affineqb {t1}, {x1}, {m1}, 0",
+                            "vgf2p8affineqb {t2}, {y0}, {m0}, 0",
+                            "vgf2p8affineqb {t3}, {y1}, {m1}, 0",
+                            "vpternlogq {la}, {t0}, {t1}, 0x96",
+                            "vpternlogq {lb}, {t2}, {t3}, 0x96",
+                            "vmovdqa64 {m0}, zmmword ptr [{m} + {l0} + 64]",
+                            "vmovdqa64 {m1}, zmmword ptr [{m} + {l1} + 64]",
+                            "vgf2p8affineqb {x0}, {x0}, {m0}, 0",
+                            "vgf2p8affineqb {x1}, {x1}, {m1}, 0",
+                            "vgf2p8affineqb {y0}, {y0}, {m0}, 0",
+                            "vgf2p8affineqb {y1}, {y1}, {m1}, 0",
+                            "vpternlogq {ha}, {x0}, {x1}, 0x96",
+                            "vpternlogq {hb}, {y0}, {y1}, 0x96",
+                            "vmovdqa64 {m0}, zmmword ptr [{m} + {l2}]",
+                            "vmovdqa64 {m1}, zmmword ptr [{m} + {l3}]",
+                            "vpbroadcastq {x0}, qword ptr [{ca} + {b2}]",
+                            "vpbroadcastq {x1}, qword ptr [{ca} + {b3}]",
+                            "vpbroadcastq {y0}, qword ptr [{cb} + {b2}]",
+                            "vpbroadcastq {y1}, qword ptr [{cb} + {b3}]",
+                            "vgf2p8affineqb {t0}, {x0}, {m0}, 0",
+                            "vgf2p8affineqb {t1}, {x1}, {m1}, 0",
+                            "vgf2p8affineqb {t2}, {y0}, {m0}, 0",
+                            "vgf2p8affineqb {t3}, {y1}, {m1}, 0",
+                            "vpternlogq {la}, {t0}, {t1}, 0x96",
+                            "vpternlogq {lb}, {t2}, {t3}, 0x96",
+                            "vmovdqa64 {m0}, zmmword ptr [{m} + {l2} + 64]",
+                            "vmovdqa64 {m1}, zmmword ptr [{m} + {l3} + 64]",
+                            "vgf2p8affineqb {x0}, {x0}, {m0}, 0",
+                            "vgf2p8affineqb {x1}, {x1}, {m1}, 0",
+                            "vgf2p8affineqb {y0}, {y0}, {m0}, 0",
+                            "vgf2p8affineqb {y1}, {y1}, {m1}, 0",
+                            "vpternlogq {ha}, {x0}, {x1}, 0x96",
+                            "vpternlogq {hb}, {y0}, {y1}, 0x96",
+                            "vmovdqa64 {m0}, zmmword ptr [{m} + {l4}]",
+                            "vmovdqa64 {m1}, zmmword ptr [{m} + {l5}]",
+                            "vpbroadcastq {x0}, qword ptr [{ca} + {b4}]",
+                            "vpbroadcastq {x1}, qword ptr [{ca} + {b5}]",
+                            "vpbroadcastq {y0}, qword ptr [{cb} + {b4}]",
+                            "vpbroadcastq {y1}, qword ptr [{cb} + {b5}]",
+                            "vgf2p8affineqb {t0}, {x0}, {m0}, 0",
+                            "vgf2p8affineqb {t1}, {x1}, {m1}, 0",
+                            "vgf2p8affineqb {t2}, {y0}, {m0}, 0",
+                            "vgf2p8affineqb {t3}, {y1}, {m1}, 0",
+                            "vpternlogq {la}, {t0}, {t1}, 0x96",
+                            "vpternlogq {lb}, {t2}, {t3}, 0x96",
+                            "vmovdqa64 {m0}, zmmword ptr [{m} + {l4} + 64]",
+                            "vmovdqa64 {m1}, zmmword ptr [{m} + {l5} + 64]",
+                            "vgf2p8affineqb {x0}, {x0}, {m0}, 0",
+                            "vgf2p8affineqb {x1}, {x1}, {m1}, 0",
+                            "vgf2p8affineqb {y0}, {y0}, {m0}, 0",
+                            "vgf2p8affineqb {y1}, {y1}, {m1}, 0",
+                            "vpternlogq {ha}, {x0}, {x1}, 0x96",
+                            "vpternlogq {hb}, {y0}, {y1}, 0x96",
+                            "vmovdqa64 {m0}, zmmword ptr [{m} + {l6}]",
+                            "vmovdqa64 {m1}, zmmword ptr [{m} + {l7}]",
+                            "vpbroadcastq {x0}, qword ptr [{ca} + {b6}]",
+                            "vpbroadcastq {x1}, qword ptr [{ca} + {b7}]",
+                            "vpbroadcastq {y0}, qword ptr [{cb} + {b6}]",
+                            "vpbroadcastq {y1}, qword ptr [{cb} + {b7}]",
+                            "vgf2p8affineqb {t0}, {x0}, {m0}, 0",
+                            "vgf2p8affineqb {t1}, {x1}, {m1}, 0",
+                            "vgf2p8affineqb {t2}, {y0}, {m0}, 0",
+                            "vgf2p8affineqb {t3}, {y1}, {m1}, 0",
+                            "vpternlogq {la}, {t0}, {t1}, 0x96",
+                            "vpternlogq {lb}, {t2}, {t3}, 0x96",
+                            "vmovdqa64 {m0}, zmmword ptr [{m} + {l6} + 64]",
+                            "vmovdqa64 {m1}, zmmword ptr [{m} + {l7} + 64]",
+                            "vgf2p8affineqb {x0}, {x0}, {m0}, 0",
+                            "vgf2p8affineqb {x1}, {x1}, {m1}, 0",
+                            "vgf2p8affineqb {y0}, {y0}, {m0}, 0",
+                            "vgf2p8affineqb {y1}, {y1}, {m1}, 0",
+                            "vpternlogq {ha}, {x0}, {x1}, 0x96",
+                            "vpternlogq {hb}, {y0}, {y1}, 0x96",
+                            m0 = out(zmm_reg) _m0,
+                            m1 = out(zmm_reg) _m1,
                             x0 = out(zmm_reg) _x0,
                             x1 = out(zmm_reg) _x1,
+                            y0 = out(zmm_reg) _y0,
+                            y1 = out(zmm_reg) _y1,
                             t0 = out(zmm_reg) _t0,
                             t1 = out(zmm_reg) _t1,
-                            lo = inout(zmm_reg) lo,
-                            hi = inout(zmm_reg) hi,
-                            c = in(reg) cols,
+                            t2 = out(zmm_reg) _t2,
+                            t3 = out(zmm_reg) _t3,
+                            la = inout(zmm_reg) la,
+                            ha = inout(zmm_reg) ha,
+                            lb = inout(zmm_reg) lb,
+                            hb = inout(zmm_reg) hb,
+                            ca = in(reg) ca,
+                            cb = in(reg) cb,
                             m = in(reg) matrices,
                             b0 = const 8 * (8 * (4 * ($w & 1) + 0) + 2 * ($w >> 1) + 0),
                             b1 = const 8 * (8 * (4 * ($w & 1) + 0) + 2 * ($w >> 1) + 1),
@@ -2640,9 +2736,10 @@ mod backend {
             word!(5);
             word!(6);
             word!(7);
-            let acc = [lo, hi];
-            out[0][c] = _mm512_permutexvar_epi8(transpose, acc[0]);
-            out[1][c] = _mm512_permutexvar_epi8(transpose, acc[1]);
+            out[0][0][c] = _mm512_permutexvar_epi8(transpose, la);
+            out[0][1][c] = _mm512_permutexvar_epi8(transpose, ha);
+            out[1][0][c] = _mm512_permutexvar_epi8(transpose, lb);
+            out[1][1][c] = _mm512_permutexvar_epi8(transpose, hb);
         }
     }
 
@@ -2747,22 +2844,16 @@ mod backend {
                     unsafe {
                         let ahead = 512 * (k + AHEAD);
                         let pf = ahead + 512 <= a.len();
-                        fold9_tile(
-                            a.as_ptr().add(512 * k),
+                        fold9_pair(
+                            [a.as_ptr().add(512 * k), b.as_ptr().add(512 * k)],
                             &sets,
-                            &mut tile[0],
-                            pf.then(|| a.as_ptr().add(ahead)),
-                        );
-                        fold9_tile(
-                            b.as_ptr().add(512 * k),
-                            &sets,
-                            &mut tile[1],
-                            pf.then(|| b.as_ptr().add(ahead)),
+                            tile,
+                            pf.then(|| [a.as_ptr().add(ahead), b.as_ptr().add(ahead)]),
                         );
                         let ea = store_tile(&tile[0], out_a.as_mut_ptr().add(64 * k));
                         store_tile(&tile[1], out_b.as_mut_ptr().add(64 * k));
                         // Only the products carry the weight of the tile.
-                        let f = fixed(super::mul(e_a[(t + j) % na], e_b[(t + j) / na]));
+                        let f = fixed_product(e_a[(t + j) % na], e_b[(t + j) / na]);
                         scale_tile(f, &ea, &mut tile[0]);
                     }
                 }
@@ -2795,10 +2886,9 @@ mod backend {
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
     fn add_sums(sums: &[[[__m512i; 3]; 2]; 27], eh: u128, e_slot: &[u128], acc: &mut [u128]) {
         for p in 0..2 {
-            let w = |l: usize| super::mul(eh, e_slot[2 * l + p]);
-            let lanes = Line([w(0), w(1), w(2), w(3)]);
+            let slots = Line([e_slot[p], e_slot[2 + p], e_slot[4 + p], e_slot[6 + p]]);
             // SAFETY: the line is 64 readable bytes.
-            let lanes = unsafe { load(lanes.0.as_ptr()) };
+            let lanes = mul4(splat(eh), unsafe { load(slots.0.as_ptr()) });
             for (z, acc) in acc.iter_mut().enumerate().take(27) {
                 let [lo, mm, hi] = sums[z][p];
                 let mid = _mm512_ternarylogic_epi64::<0x96>(mm, lo, hi);
