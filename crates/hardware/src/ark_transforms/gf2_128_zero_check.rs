@@ -14,6 +14,7 @@
 //!   VPCLMULQDQ. [`Kernels::detect`] returns `None` on a CPU without them.
 //!
 //! The free functions of this module ([`fold_low_bits`], [`fold_high_bits`],
+//! [`fold_high_bits_planes`], [`to_planes`], [`from_planes`],
 //! [`eq_round_pass`], [`eq_round_into`], [`fold_values`],
 //! [`window_products`], [`store_values`]) take the second where the CPU has it and the first
 //! otherwise.
@@ -71,6 +72,57 @@ impl Kernels {
         // SAFETY: as in `fold_low_bits`.
         unsafe {
             backend::fold_high_bits(rows, cols_log, weights, out);
+        }
+    }
+
+    /// [`portable::fold_high_bits_planes`] on the CPU kernels.
+    ///
+    /// # Panics
+    /// As [`portable::fold_high_bits_planes`].
+    #[inline]
+    #[allow(unused_variables, clippy::unused_self)]
+    pub fn fold_high_bits_planes(
+        self,
+        rows: &[u64],
+        cols_log: u32,
+        weights: &[u128],
+        planes: &mut [u128],
+    ) {
+        check_fold_high(rows, cols_log, weights, planes);
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: as in `fold_low_bits`.
+        unsafe {
+            backend::fold_high_bits_planes(rows, cols_log, weights, planes);
+        }
+    }
+
+    /// [`portable::to_planes`] on the CPU kernels.
+    ///
+    /// # Panics
+    /// As [`portable::to_planes`].
+    #[inline]
+    #[allow(unused_variables, clippy::unused_self)]
+    pub fn to_planes(self, x: &mut [u128]) {
+        check_planes(x);
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: as in `fold_low_bits`.
+        unsafe {
+            backend::to_planes(x);
+        }
+    }
+
+    /// [`portable::from_planes`] on the CPU kernels.
+    ///
+    /// # Panics
+    /// As [`portable::from_planes`].
+    #[inline]
+    #[allow(unused_variables, clippy::unused_self)]
+    pub fn from_planes(self, x: &mut [u128]) {
+        check_planes(x);
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: as in `fold_low_bits`.
+        unsafe {
+            backend::from_planes(x);
         }
     }
 
@@ -193,6 +245,43 @@ pub fn fold_high_bits(rows: &[u64], cols_log: u32, weights: &[u128], out: &mut [
     match Kernels::detect() {
         Some(cpu) => cpu.fold_high_bits(rows, cols_log, weights, out),
         None => portable::fold_high_bits(rows, cols_log, weights, out),
+    }
+}
+
+/// [`portable::fold_high_bits_planes`], on the CPU kernels where the CPU has
+/// them.
+///
+/// # Panics
+/// As [`portable::fold_high_bits_planes`].
+#[inline]
+pub fn fold_high_bits_planes(rows: &[u64], cols_log: u32, weights: &[u128], planes: &mut [u128]) {
+    match Kernels::detect() {
+        Some(cpu) => cpu.fold_high_bits_planes(rows, cols_log, weights, planes),
+        None => portable::fold_high_bits_planes(rows, cols_log, weights, planes),
+    }
+}
+
+/// [`portable::to_planes`], on the CPU kernels where the CPU has them.
+///
+/// # Panics
+/// As [`portable::to_planes`].
+#[inline]
+pub fn to_planes(x: &mut [u128]) {
+    match Kernels::detect() {
+        Some(cpu) => cpu.to_planes(x),
+        None => portable::to_planes(x),
+    }
+}
+
+/// [`portable::from_planes`], on the CPU kernels where the CPU has them.
+///
+/// # Panics
+/// As [`portable::from_planes`].
+#[inline]
+pub fn from_planes(x: &mut [u128]) {
+    match Kernels::detect() {
+        Some(cpu) => cpu.from_planes(x),
+        None => portable::from_planes(x),
     }
 }
 
@@ -442,6 +531,13 @@ fn check_fold_high(rows: &[u64], cols_log: u32, weights: &[u128], out: &[u128]) 
     );
 }
 
+fn check_planes(x: &[u128]) {
+    assert!(
+        x.len().is_multiple_of(64),
+        "x.len() is not a multiple of 64"
+    );
+}
+
 fn check_eq_round(a: &[u128], b: &[u128], e: &[u128], r: Option<u128>) {
     assert_eq!(a.len(), b.len(), "a and b differ in length");
     let pairs = match r {
@@ -591,7 +687,7 @@ fn extend<T: Copy>(w: usize, values: &mut [T; 27], add: impl Fn(T, T) -> T) {
 pub mod portable {
     use super::{
         check_eq_into, check_eq_round, check_fold_high, check_fold_low, check_fold_values,
-        check_store, check_window, extend, mul, transpose8,
+        check_planes, check_store, check_window, extend, mul, transpose8,
     };
 
     /// The 256 sums of the subsets of eight weights: entry `s` is the sum of
@@ -672,6 +768,64 @@ pub mod portable {
                         *o ^= table[((columns >> (8 * c)) & 0xff) as usize];
                     }
                 }
+            }
+        }
+    }
+
+    /// [`fold_high_bits`] with the sums in the plane layout of
+    /// [`to_planes`]: `planes` holds `to_planes(out)` before and after the
+    /// call. Sums of several calls (over different rows) can be added in
+    /// this layout and converted once with [`from_planes`].
+    ///
+    /// # Panics
+    /// As [`fold_high_bits`], with `planes` for `out`.
+    pub fn fold_high_bits_planes(
+        rows: &[u64],
+        cols_log: u32,
+        weights: &[u128],
+        planes: &mut [u128],
+    ) {
+        check_fold_high(rows, cols_log, weights, planes);
+        from_planes(planes);
+        fold_high_bits(rows, cols_log, weights, planes);
+        to_planes(planes);
+    }
+
+    /// Each tile of 64 elements to sixteen byte planes: byte `o` of element
+    /// `c` of a tile moves to byte `64 o + c` of the tile (its 1024 bytes,
+    /// element `c` being bytes `16 c ..`, least significant first).
+    ///
+    /// # Panics
+    /// If `x.len()` is not a multiple of 64.
+    pub fn to_planes(x: &mut [u128]) {
+        check_planes(x);
+        for tile in x.as_chunks_mut::<64>().0 {
+            let mut bytes = [0u8; 1024];
+            for (c, e) in tile.iter().enumerate() {
+                for (o, b) in e.to_le_bytes().into_iter().enumerate() {
+                    bytes[64 * o + c] = b;
+                }
+            }
+            for (e, b) in tile.iter_mut().zip(bytes.as_chunks::<16>().0) {
+                *e = u128::from_le_bytes(*b);
+            }
+        }
+    }
+
+    /// The inverse of [`to_planes`].
+    ///
+    /// # Panics
+    /// If `x.len()` is not a multiple of 64.
+    pub fn from_planes(x: &mut [u128]) {
+        check_planes(x);
+        for tile in x.as_chunks_mut::<64>().0 {
+            let mut bytes = [0u8; 1024];
+            for (e, b) in tile.iter().zip(bytes.as_chunks_mut::<16>().0) {
+                *b = e.to_le_bytes();
+            }
+            for (c, e) in tile.iter_mut().enumerate() {
+                let le: [u8; 16] = core::array::from_fn(|o| bytes[64 * o + c]);
+                *e = u128::from_le_bytes(le);
             }
         }
     }
@@ -882,7 +1036,7 @@ mod backend {
         _mm512_ternarylogic_epi64, _mm512_unpackhi_epi16, _mm512_unpackhi_epi32,
         _mm512_unpackhi_epi64, _mm512_unpackhi_epi8, _mm512_unpacklo_epi16, _mm512_unpacklo_epi32,
         _mm512_unpacklo_epi64, _mm512_unpacklo_epi8, _mm512_xor_si512, _mm_prefetch, _mm_sfence,
-        _MM_HINT_T0,
+        _MM_HINT_T0, _MM_HINT_T1,
     };
 
     use super::{extend, matrix, mul, FOLD};
@@ -1313,160 +1467,288 @@ mod backend {
     // transpose and a bit transpose (`vgf2p8affineqb` with the data as the
     // matrix) give one byte per column holding its eight row bits; sixteen
     // products with that group's matrices give the sixteen bytes of the
-    // column sums. The sums of 64 columns (a tile) stay in sixteen vectors
-    // (vector `o` holds byte `o` of each column) while the rows of a block
-    // pass; `out` is kept in that layout during the call.
+    // column sums. The sums of 64 columns (a tile) are sixteen byte planes
+    // (plane `o` holds byte `o` of each column), in registers while a tile
+    // meets the groups of a block and in `planes` between blocks.
     //
-    // A pass covers a block of rows and a span of up to 64 qwords of each:
-    // the span of each row is read (sequentially, eight rows at a time),
-    // transposed and stored as column bytes in a 32 KiB table; then the
-    // tiles of the span read the table, while the input of the next pass is
-    // prefetched. Each byte of the input is read once.
+    // A block is `GROUPS` groups of rows; a pass of a block is one line
+    // (eight qwords, eight tiles) of each of its rows, so a block reads its
+    // rows front to back. The column bytes of a pass sit in one of two small
+    // tables: while the tiles of pass `p` meet their groups, the column
+    // bytes of pass `p + 1` are made into the other table, a share after
+    // each tile, so that the shuffles of the transposes run beside the
+    // products. Meanwhile the next block is prefetched into L2 in memory
+    // order, a share after each tile as well: the passes of a block read
+    // each row a line at a time, an order the hardware prefetchers do not
+    // follow, and the rows of a block are adjacent.
 
-    /// The table of column bytes: 512 vectors.
-    const TABLE: usize = 512;
-
-    /// The most rows in a block: 256 rows give 4 KiB of matrices.
-    const BLOCK_ROWS: usize = 256;
-
-    /// The most qwords of a row in a pass.
-    const SPAN: usize = 64;
+    /// Groups of eight rows in a block.
+    const GROUPS: usize = 8;
 
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
     pub(super) fn fold_high_bits(rows: &[u64], cols_log: u32, weights: &[u128], out: &mut [u128]) {
-        let per_row = 2usize << (cols_log - 7); // qwords, and tiles
-        let span = per_row.min(SPAN);
-        // Rows per block: a multiple of 16 (pairs of groups) that fills
-        // the table.
-        let block = (TABLE / span * 8).min(BLOCK_ROWS);
-        let height = weights.len();
-        let base = rows.as_ptr();
-        let (tiles, _) = out.as_chunks_mut::<64>();
-        for tile in tiles.iter_mut() {
+        to_planes(out);
+        fold_high_bits_planes(rows, cols_log, weights, out);
+        from_planes(out);
+    }
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    pub(super) fn to_planes(x: &mut [u128]) {
+        for tile in x.as_chunks_mut::<64>().0 {
             to_columns(tile);
         }
+    }
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    pub(super) fn from_planes(x: &mut [u128]) {
+        for tile in x.as_chunks_mut::<64>().0 {
+            from_columns(tile);
+        }
+    }
+
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    pub(super) fn fold_high_bits_planes(
+        rows: &[u64],
+        cols_log: u32,
+        weights: &[u128],
+        planes: &mut [u128],
+    ) {
+        let per_row = 2usize << (cols_log - 7); // qwords, and tiles
+                                                // Tiles per pass and passes per block.
+        let width = per_row.min(8);
+        let passes = per_row / width;
+        let height = weights.len();
+        let base = rows.as_ptr();
+        let (tiles, _) = planes.as_chunks_mut::<64>();
         let zero = _mm512_setzero_si512();
         let (rev, unit) = (
             index_vector(&TRANSPOSE8_REVERSED),
             _mm512_set1_epi64(UNIT_BYTES),
         );
-        let mut matrices = Line([0u64; BLOCK_ROWS / 8 * 16]);
-        // Entry `j * groups + g`: the column bytes of tile `j` of the span
-        // from row group `g`.
-        let mut columns = Line([zero; TABLE]);
-        let lines_per_row = (8 * span).div_ceil(64);
-        for first in (0..height).step_by(block) {
-            let count = (height - first).min(block);
+        let (lo, hi, unit_rev) = (
+            index_vector(&ROWS[0]),
+            index_vector(&ROWS[1]),
+            _mm512_set1_epi64(UNIT_BYTES_REVERSED),
+        );
+        // Matrix `16 g + o`: group `g` of the block to output byte `o`.
+        let mut matrices = Line([0u64; 16 * GROUPS]);
+        // Two tables; entry `GROUPS j + g` of one: the column bytes of tile
+        // `j` of a pass from group `g`.
+        let mut tables = Line([[zero; 8 * GROUPS]; 2]);
+        let tables = tables.0.as_mut_ptr();
+        // SAFETY: `p % 2` is a table.
+        let table = |p: usize| unsafe { tables.add(p % 2).cast::<__m512i>() };
+        for first in (0..height).step_by(8 * GROUPS) {
+            let count = (height - first).min(8 * GROUPS);
             // An even number of groups: the last one may be all zero.
-            let groups = count.div_ceil(16) * 2;
-            for g in 0..groups {
+            let used = count.div_ceil(16) * 2;
+            for g in 0..used {
                 let start = (first + 8 * g).min(first + count);
                 let w = &weights[start..(start + 8).min(first + count)];
-                for o in 0..16 {
-                    matrices.0[16 * g + o] = matrix(w, o);
+                let m = &mut matrices.0[16 * g..16 * g + 16];
+                if let Ok(w) = <&[u128; 8]>::try_from(w) {
+                    // SAFETY: `w` is eight elements (two vectors), `m`
+                    // sixteen qwords (two vectors).
+                    unsafe {
+                        let (a, b) = (load(w.as_ptr()), load(w.as_ptr().add(4)));
+                        for (h, idx) in [lo, hi].into_iter().enumerate() {
+                            let rows = _mm512_permutex2var_epi8(a, idx, b);
+                            let x = _mm512_gf2p8affine_epi64_epi8::<0>(unit_rev, rows);
+                            store(m.as_mut_ptr().add(8 * h), x);
+                        }
+                    }
+                } else {
+                    for (o, m) in m.iter_mut().enumerate() {
+                        *m = matrix(w, o);
+                    }
                 }
             }
-            for at in (0..per_row).step_by(span) {
-                for g in 0..groups {
-                    let mut q = 0;
-                    while q < span {
-                        let width = (span - q).min(8);
-                        let mask = ((1u16 << width) - 1) as u8;
-                        let row0 = first + 8 * g;
-                        let x: [__m512i; 8] = if width == 8 && row0 + 8 <= first + count {
-                            // SAFETY: qwords `at + q .. at + q + 8` of rows
-                            // `row0 .. row0 + 8` are inside `rows`.
-                            core::array::from_fn(|r| unsafe {
-                                load(base.add((row0 + r) * per_row + at + q))
-                            })
-                        } else {
-                            core::array::from_fn(|r| {
-                                let row = row0 + r;
-                                if row < first + count {
-                                    // SAFETY: the mask keeps the access to
-                                    // qwords `at + q .. at + q + width` of
-                                    // the row, which are inside `rows`.
-                                    unsafe {
-                                        _mm512_maskz_loadu_epi64(
-                                            mask,
-                                            base.add(row * per_row + at + q).cast(),
-                                        )
-                                    }
-                                } else {
-                                    zero
-                                }
-                            })
-                        };
-                        // Qword `j` of each row, then the column bytes: byte
-                        // `8 i + c` of tile `j` holds column `8 i + c`, bit
-                        // `r` from row `r`.
-                        for (j, v) in transpose8(x).into_iter().take(width).enumerate() {
-                            let y = _mm512_permutexvar_epi8(rev, v);
-                            columns.0[(q + j) * groups + g] =
-                                _mm512_gf2p8affine_epi64_epi8::<0>(unit, y);
-                        }
-                        q += 8;
-                    }
+            // The column bytes of group `g` in pass `p` into `table`.
+            let group = |g: usize, p: usize, table: *mut __m512i| {
+                let row0 = first + 8 * g;
+                let live = (first + count).saturating_sub(row0).min(8);
+                // SAFETY: rows `row0 .. row0 + live` are inside `rows`, and
+                // qwords `width p .. width (p + 1)` inside each; entries
+                // `GROUPS j + g`, `j < width`, inside the table.
+                unsafe {
+                    column_bytes(
+                        base.add(row0 * per_row + width * p),
+                        per_row,
+                        live,
+                        width,
+                        table.add(g),
+                        rev,
+                        unit,
+                    );
                 }
-                // The next pass: the next span of these rows, or the first
-                // span of the next block.
-                let (next_rows, next_at) = if at + span < per_row {
-                    (first..first + count, at + span)
-                } else {
-                    (first + count..(first + count + block).min(height), 0)
-                };
-                let per_tile = (next_rows.len() * lines_per_row).div_ceil(span);
-                let (mut ahead_row, mut ahead_line) = (next_rows.start, 0);
-                for (j, tile) in tiles[at..at + span].iter_mut().enumerate() {
-                    // This tile's share of the lines of the next pass.
-                    for _ in 0..per_tile {
-                        if ahead_row < next_rows.end {
-                            let ahead =
-                                base.wrapping_add(ahead_row * per_row + next_at + 8 * ahead_line);
-                            // A prefetch is a hint and accesses no memory.
-                            // (Safe from Rust 1.90 on; the block is for
-                            // 1.89.)
-                            #[allow(unused_unsafe)]
-                            // SAFETY: as above.
-                            unsafe {
-                                _mm_prefetch::<_MM_HINT_T0>(ahead.cast());
-                            }
-                            ahead_line += 1;
-                            if ahead_line == lines_per_row {
-                                (ahead_row, ahead_line) = (ahead_row + 1, 0);
-                            }
+            };
+            for g in 0..used {
+                group(g, 0, table(0));
+            }
+            // The lines of the next block, a share per tile.
+            let next = (first + count..(first + count + 8 * GROUPS).min(height)).len();
+            let far_lines = (8 * per_row * next).div_ceil(64);
+            let far_share = far_lines.div_ceil(per_row);
+            let far = base.wrapping_add((first + count) * per_row).cast::<u8>();
+            let mut far_at = 0;
+            for p in 0..passes {
+                let (cur, next) = (table(p), table(p + 1));
+                for j in 0..width {
+                    let stop = (far_at + far_share).min(far_lines);
+                    while far_at < stop {
+                        // A prefetch is a hint and accesses no memory.
+                        // (Safe from Rust 1.90 on; the block is for 1.89.)
+                        #[allow(unused_unsafe)]
+                        // SAFETY: as above.
+                        unsafe {
+                            _mm_prefetch::<_MM_HINT_T1>(far.wrapping_add(64 * far_at).cast());
                         }
+                        far_at += 1;
                     }
-                    let p = tile.as_mut_ptr();
-                    let mut acc = [zero; 16];
-                    for (o, acc) in acc.iter_mut().enumerate() {
-                        // SAFETY: the tile is 64 elements, 16 vectors.
-                        *acc = unsafe { load(p.add(4 * o)) };
+                    // SAFETY: the column bytes of tile `j` for groups
+                    // `0 .. used` are entries `GROUPS j ..` of `cur`, their
+                    // matrices inside `matrices`.
+                    unsafe {
+                        tile_sums(
+                            &mut tiles[width * p + j],
+                            cur.add(GROUPS * j),
+                            matrices.0.as_ptr(),
+                            used,
+                        );
                     }
-                    let mut g = 0;
-                    while g < groups {
-                        let (c0, c1) = (columns.0[j * groups + g], columns.0[j * groups + g + 1]);
-                        let m = &matrices.0[16 * g..16 * g + 32];
-                        for (o, acc) in acc.iter_mut().enumerate() {
-                            let a = _mm512_set1_epi64(m[o] as i64);
-                            let b = _mm512_set1_epi64(m[16 + o] as i64);
-                            *acc = _mm512_ternarylogic_epi64::<0x96>(
-                                *acc,
-                                _mm512_gf2p8affine_epi64_epi8::<0>(c0, a),
-                                _mm512_gf2p8affine_epi64_epi8::<0>(c1, b),
-                            );
+                    if p + 1 < passes {
+                        // This tile's share of the next pass's column bytes.
+                        for g in j * used / width..(j + 1) * used / width {
+                            group(g, p + 1, next);
                         }
-                        g += 2;
-                    }
-                    for (o, acc) in acc.iter().enumerate() {
-                        // SAFETY: as for the loads.
-                        unsafe { store(p.add(4 * o), *acc) };
                     }
                 }
             }
         }
-        for tile in tiles.iter_mut() {
-            from_columns(tile);
+    }
+
+    /// The column bytes of qwords `0 .. width` of eight rows (`live` of
+    /// them read, the others zero) from `src`, a row every `stride` qwords,
+    /// into entries `GROUPS j` of `table`, `j < width`.
+    ///
+    /// # Safety
+    /// Rows `0 .. live` of `src` have `width` readable qwords; the entries
+    /// are inside `table`.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    unsafe fn column_bytes(
+        src: *const u64,
+        stride: usize,
+        live: usize,
+        width: usize,
+        table: *mut __m512i,
+        rev: __m512i,
+        unit: __m512i,
+    ) {
+        if live == 0 {
+            // Zero matrices: these entries are not read into the sums.
+            return;
+        }
+        let x: [__m512i; 8] = if width == 8 && live == 8 {
+            // SAFETY: as the caller guarantees.
+            core::array::from_fn(|r| unsafe { load(src.add(r * stride)) })
+        } else {
+            let mask = ((1u16 << width) - 1) as u8;
+            core::array::from_fn(|r| {
+                if r < live {
+                    // SAFETY: the mask keeps the access to the `width`
+                    // readable qwords of the row.
+                    unsafe { _mm512_maskz_loadu_epi64(mask, src.add(r * stride).cast()) }
+                } else {
+                    _mm512_setzero_si512()
+                }
+            })
+        };
+        // Qword `j` of each row, then the column bytes: byte `8 i + c` of
+        // entry `j` holds column `8 i + c`, bit `r` from row `r`.
+        for (j, v) in transpose8(x).into_iter().take(width).enumerate() {
+            let y = _mm512_permutexvar_epi8(rev, v);
+            // SAFETY: as the caller guarantees.
+            unsafe {
+                store(
+                    table.add(GROUPS * j),
+                    _mm512_gf2p8affine_epi64_epi8::<0>(unit, y),
+                )
+            };
+        }
+    }
+
+    /// Adds to the sums of a tile (sixteen vectors, `to_columns` layout) the
+    /// products of `groups` column-byte vectors with their matrices.
+    ///
+    /// # Safety
+    /// `columns` points to `groups` readable vectors, `matrices` to
+    /// `16 groups` readable qwords; `groups` is even.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
+    unsafe fn tile_sums(
+        tile: &mut [u128; 64],
+        columns: *const __m512i,
+        matrices: *const u64,
+        groups: usize,
+    ) {
+        let p = tile.as_mut_ptr();
+        let mut acc = [_mm512_setzero_si512(); 16];
+        for (o, acc) in acc.iter_mut().enumerate() {
+            // SAFETY: the tile is 64 elements, 16 vectors.
+            *acc = unsafe { load(p.add(4 * o)) };
+        }
+        let mut g = 0;
+        while g < groups {
+            // SAFETY: entries `g, g + 1` are inside the `groups` vectors.
+            let (c0, c1) = unsafe { (*columns.add(g), *columns.add(g + 1)) };
+            // Matrices `16 g ..` (base and displacement, so that each
+            // product is one fused instruction).
+            // SAFETY: `16 g + 32 <= 16 groups`.
+            let m = unsafe { matrices.add(16 * g) };
+            macro_rules! pair {
+                ($o:literal) => {
+                    let (y0, y1): (__m512i, __m512i);
+                    // SAFETY: matrices `16 g + o` and `16 g + 16 + o` are
+                    // inside the table.
+                    unsafe {
+                        core::arch::asm!(
+                            "vgf2p8affineqb {y0}, {c0}, qword ptr [{m} + {d0}]{{1to8}}, 0",
+                            "vgf2p8affineqb {y1}, {c1}, qword ptr [{m} + {d1}]{{1to8}}, 0",
+                            y0 = out(zmm_reg) y0,
+                            y1 = out(zmm_reg) y1,
+                            c0 = in(zmm_reg) c0,
+                            c1 = in(zmm_reg) c1,
+                            m = in(reg) m,
+                            d0 = const 8 * $o,
+                            d1 = const 8 * (16 + $o),
+                            options(pure, readonly, nostack, preserves_flags),
+                        );
+                    }
+                    acc[$o] = _mm512_ternarylogic_epi64::<0x96>(acc[$o], y0, y1);
+                };
+            }
+            pair!(0);
+            pair!(1);
+            pair!(2);
+            pair!(3);
+            pair!(4);
+            pair!(5);
+            pair!(6);
+            pair!(7);
+            pair!(8);
+            pair!(9);
+            pair!(10);
+            pair!(11);
+            pair!(12);
+            pair!(13);
+            pair!(14);
+            pair!(15);
+            g += 2;
+        }
+        for (o, acc) in acc.iter().enumerate() {
+            // SAFETY: as for the loads.
+            unsafe { store(p.add(4 * o), *acc) };
         }
     }
 
@@ -2969,7 +3251,7 @@ mod tests {
     fn fold_high_bits_equals_the_reference() {
         let mut rng = Rng(2);
         let cpu = cpu();
-        for cols_log in 7..=10u32 {
+        for cols_log in 7..=12u32 {
             for (round, height) in [0usize, 1, 7, 8, 9, 63, 600].into_iter().enumerate() {
                 let w = weights(&mut rng, height, round % 2);
                 let rows = rng.words(height << (cols_log - 6));
@@ -2994,6 +3276,77 @@ mod tests {
                     assert_eq!(got, want, "cpu, cols_log = {cols_log}, rows = {height}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn fold_high_bits_planes_equals_the_reference() {
+        let mut rng = Rng(5);
+        let cpu = cpu();
+        for cols_log in [7u32, 8, 9, 10, 12] {
+            for (round, height) in [0usize, 5, 8, 136, 300].into_iter().enumerate() {
+                let w = weights(&mut rng, height, round % 2);
+                let rows = rng.words(height << (cols_log - 6));
+                let start = rng.elements(1 << cols_log);
+                let mut want = start.clone();
+                fold_high_reference(&rows, cols_log, &w, &mut want);
+                portable::to_planes(&mut want);
+                let mut planes = start.clone();
+                portable::to_planes(&mut planes);
+                let mut got = planes.clone();
+                portable::fold_high_bits_planes(&rows, cols_log, &w, &mut got);
+                assert_eq!(
+                    got, want,
+                    "portable, cols_log = {cols_log}, rows = {height}"
+                );
+                let mut got = planes.clone();
+                fold_high_bits_planes(&rows, cols_log, &w, &mut got);
+                assert_eq!(
+                    got, want,
+                    "dispatch, cols_log = {cols_log}, rows = {height}"
+                );
+                if let Some(cpu) = cpu {
+                    let mut got = planes.clone();
+                    cpu.fold_high_bits_planes(&rows, cols_log, &w, &mut got);
+                    assert_eq!(got, want, "cpu, cols_log = {cols_log}, rows = {height}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn planes_are_the_documented_layout() {
+        let mut rng = Rng(6);
+        let x = rng.elements(256);
+        let mut want = x.clone();
+        portable::to_planes(&mut want);
+        for (t, tile) in x.chunks(64).enumerate() {
+            for (c, e) in tile.iter().enumerate() {
+                for o in 0..16 {
+                    let at = 64 * o + c;
+                    let byte = (want[64 * t + at / 16] >> (8 * (at % 16))) as u8;
+                    assert_eq!(
+                        byte,
+                        (e >> (8 * o)) as u8,
+                        "tile {t}, element {c}, byte {o}"
+                    );
+                }
+            }
+        }
+        let mut back = want.clone();
+        portable::from_planes(&mut back);
+        assert_eq!(back, x, "portable round trip");
+        let mut got = x.clone();
+        to_planes(&mut got);
+        assert_eq!(got, want, "dispatch");
+        from_planes(&mut got);
+        assert_eq!(got, x, "dispatch round trip");
+        if let Some(cpu) = cpu() {
+            let mut got = x.clone();
+            cpu.to_planes(&mut got);
+            assert_eq!(got, want, "cpu");
+            cpu.from_planes(&mut got);
+            assert_eq!(got, x, "cpu round trip");
         }
     }
 

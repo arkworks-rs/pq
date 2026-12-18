@@ -109,6 +109,8 @@ sums are exact).
 |---|---|
 | `fold_low_bits(words: &[u64], k, weights, out)` | `out[j] = sum over c < 2^k of weights[c] * bit c of window j`; a window is `2^(k-6)` words, `k` in 6..=10; `out` overwritten |
 | `fold_high_bits(rows: &[u64], cols_log, weights, out)` | `out[col] += sum over rows of weights[row] * bit(row, col)`; a row is `2^(cols_log-6)` words, `cols_log >= 7` |
+| `fold_high_bits_planes(rows, cols_log, weights, planes)` | the same with the sums in the plane layout below, so that the sums of several calls (one per thread, say) are added in that layout and converted once |
+| `to_planes(x)`, `from_planes(x)` | each 64-element tile to sixteen byte planes (byte `o` of element `c` to byte `64 o + c` of the tile) and back; `x.len()` a multiple of 64 |
 | `eq_round_pass(a, b, e, r: Option<u128>) -> (G1, Ginf)` | with `r`, first `a[k] = a[2k] + r (a[2k+1] + a[2k])` in place (same for `b`); then `G1 = sum e[k] a[2k+1] b[2k+1]`, `Ginf = sum e[k] (a[2k]+a[2k+1]) (b[2k]+b[2k+1])` |
 | `eq_round_into(a, b, e, r, out_a, out_b) -> (G1, Ginf)` | the same with `r`, out of place: `a`, `b` (`4 e.len()` each) are bound into `out_a`, `out_b` (`2 e.len()` each) and left unchanged, so a pass split into chunks needs no compaction |
 | `fold_values(src, k, weights, out)` | `out[j] = sum over c < 2^k of weights[c] * src[j 2^k + c]`, `k` in 2..=6; entries past the end of `src` are zero |
@@ -126,8 +128,10 @@ map with `vgf2p8affineqb`, bytes transposed so that one instruction serves
 eight windows or 64 columns (`fold_low_bits` builds the matrices with byte
 permutations and one `vgf2p8affineqb` per eight weights, and transposes
 windows of eight words with three rounds of two-vector byte permutations;
-`fold_high_bits` keeps `out` as 64-column tiles of sixteen byte planes during
-the call, and uses a 32 KiB stack table); the round and window kernels
+`fold_high_bits` sums 64-column tiles as sixteen byte planes, eight groups
+of eight rows at a time, one line of each row per pass, the transposes of
+the next pass made between the tiles of this one into a second 4 KiB table,
+and the next 64 rows prefetched into L2 in memory order); the round and window kernels
 multiply with VPCLMULQDQ, four elements per vector, and reduce the sums once
 per call (`w = 3` forms the 27 grid values in registers and multiplies by the
 suffix weights with their products by x^64 precomputed). Tests in the file compare `portable` with

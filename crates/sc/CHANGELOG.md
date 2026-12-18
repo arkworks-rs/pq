@@ -18,6 +18,14 @@
   `a` and `b`; used by `WindowPass::run_store_with` under the same
   conditions.
 
+### Changed
+
+- `Hw::fold_high_bits` with `parallel`: each worker claims tiles of 1024
+  rows from a shared counter and sums them into its own sums in
+  `ark-hardware`'s plane layout (`fold_high_bits_planes`); the sums are added
+  and converted once, chunk by chunk, instead of one full-length partial
+  vector per chunk of rows.
+
 - `ZeroCheck` and `RsSkip` accept a point without the skipped variables' coordinates: no eq factor on them
   (`E(z) = 1`).
 

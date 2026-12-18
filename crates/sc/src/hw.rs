@@ -2,7 +2,7 @@
 //! `hardware`).
 
 #[cfg(feature = "parallel")]
-use alloc::vec;
+use alloc::{vec, vec::Vec};
 
 use ark_hardware::ark_transforms::gf2_128::Element;
 use ark_hardware::ark_transforms::gf2_128_zero_check as hw;
@@ -25,6 +25,15 @@ pub struct Hw;
 /// Below this many outputs (or pairs) a call runs on the calling thread.
 #[cfg(feature = "parallel")]
 const SPLIT: usize = 1 << 14;
+
+/// The rows a worker of `fold_high_bits` claims at a time.
+#[cfg(feature = "parallel")]
+const TILE_ROWS: usize = 1024;
+
+/// The elements of a chunk of the merge of `fold_high_bits` (a multiple of
+/// 64, the tile of the plane layout).
+#[cfg(feature = "parallel")]
+const PLANE_CHUNK: usize = 1024;
 
 /// A chunk length (a multiple of `unit`) that gives each thread a few
 /// chunks of a run of `len`.
@@ -69,27 +78,47 @@ impl Kernels<Element> for Hw {
         let per_row = 1usize << (k_low - 6);
         #[cfg(feature = "parallel")]
         if weights_high.len() >= 64 && weights_high.len().saturating_mul(per_row) >= SPLIT {
+            use core::sync::atomic::{AtomicUsize, Ordering};
             use rayon::prelude::*;
-            let rows = chunk(weights_high.len(), 8);
-            let sum = w
-                .par_chunks(rows)
-                .zip(words.par_chunks(rows * per_row))
-                .map(|(wc, x)| {
-                    let mut part = vec![0u128; out.len()];
-                    hw::fold_high_bits(x, k_low, wc, &mut part);
-                    part
-                })
-                .reduce_with(|mut x, y| {
-                    for (a, b) in x.iter_mut().zip(y.iter()) {
-                        *a ^= *b;
+            // Each worker adds the tiles of rows it claims into its own sums,
+            // kept in the plane layout; the sums are added and converted once
+            // at the end.
+            let height = weights_high.len();
+            let tiles = height.div_ceil(TILE_ROWS);
+            let next = AtomicUsize::new(0);
+            let workers = rayon::current_num_threads().clamp(1, tiles);
+            let parts: Vec<Vec<u128>> = (0..workers)
+                .into_par_iter()
+                .filter_map(|_| {
+                    let mut planes: Option<Vec<u128>> = None;
+                    loop {
+                        let t = next.fetch_add(1, Ordering::Relaxed);
+                        if t >= tiles {
+                            break planes;
+                        }
+                        let rows = t * TILE_ROWS..((t + 1) * TILE_ROWS).min(height);
+                        let sums = planes.get_or_insert_with(|| vec![0u128; out.len()]);
+                        hw::fold_high_bits_planes(
+                            &words[rows.start * per_row..rows.end * per_row],
+                            k_low,
+                            &w[rows],
+                            sums,
+                        );
                     }
-                    x
+                })
+                .collect();
+            Element::as_words_mut(out)
+                .par_chunks_mut(PLANE_CHUNK)
+                .enumerate()
+                .for_each(|(i, o)| {
+                    o.fill(0);
+                    for part in &parts {
+                        for (a, b) in o.iter_mut().zip(&part[i * PLANE_CHUNK..]) {
+                            *a ^= *b;
+                        }
+                    }
+                    hw::from_planes(o);
                 });
-            let o = Element::as_words_mut(out);
-            match sum {
-                Some(s) => o.copy_from_slice(&s),
-                None => o.fill(0),
-            }
             return;
         }
         let o = Element::as_words_mut(out);
