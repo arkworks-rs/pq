@@ -2024,6 +2024,9 @@ mod backend {
     // transpose turns the four vectors of lane sums into one vector of the
     // four outputs, reduced once.
 
+    /// How far ahead of its reads [`fold_values`] prefetches, in elements.
+    const FOLD_AHEAD: usize = 512;
+
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
     pub(super) fn fold_values(src: &[u128], k: u32, weights: &[u128], out: &mut [u128]) {
         let per = 1usize << k;
@@ -2040,6 +2043,15 @@ mod backend {
             for (t, sum) in sums.iter_mut().enumerate() {
                 let base = (4 * g + t) * per;
                 for (v, &w) in wv.iter().enumerate().take(q) {
+                    // The line `FOLD_AHEAD` elements on; past the end of
+                    // `src` the address is only a hint.
+                    let next = src.as_ptr().wrapping_add(base + 4 * v + FOLD_AHEAD);
+                    // (Safe from Rust 1.90 on; the block is for 1.89.)
+                    #[allow(unused_unsafe)]
+                    // SAFETY: a prefetch accesses no memory.
+                    unsafe {
+                        _mm_prefetch::<_MM_HINT_T0>(next.cast())
+                    };
                     // SAFETY: elements `base + 4 v .. + 4` are inside the
                     // `4 (g + 1) per <= src.len()` of `src`.
                     let x = unsafe { load(src.as_ptr().add(base + 4 * v)) };
@@ -2506,7 +2518,6 @@ mod backend {
         ahead: Option<*const u64>,
     ) {
         let transpose = index_vector(&TRANSPOSE8);
-        let x3 = |a, b, c| _mm512_ternarylogic_epi64::<0x96>(a, b, c);
         let zero = _mm512_setzero_si512();
         let mut columns = Line([0u64; 64]);
         let matrices = m.as_ptr().cast::<u64>();
@@ -2545,78 +2556,80 @@ mod backend {
                 }
             }
             let cols = columns.0.as_ptr();
-            // Byte `i` of word `w` over the suffixes, broadcast from memory
-            // (see `fold_tile`).
-            macro_rules! byte {
-                ($w:literal, $i:literal) => {{
-                    let x: __m512i;
-                    // SAFETY: the offset is inside the 64 words of `columns`.
-                    unsafe {
-                        core::arch::asm!(
-                            "vpbroadcastq {x}, qword ptr [{p} + {off}]",
-                            x = out(zmm_reg) x,
-                            p = in(reg) cols,
-                            off = const 8 * (8 * (4 * ($w & 1) + ($i >> 1)) + 2 * ($w >> 1) + ($i & 1)),
-                            options(pure, readonly, nostack, preserves_flags),
-                        );
-                    }
-                    x
-                }};
-            }
             let (mut lo, mut hi) = (zero, zero);
-            // The term of byte `i` of word `w` in half `h`, the matrix a
-            // memory operand: as a separate load the compiler hoists all 128
-            // matrices out of the corner loop and spills them.
-            macro_rules! term {
-                ($w:literal, $i:literal, $h:literal, $x:expr) => {{
-                    let y: __m512i;
-                    // SAFETY: vector `2 i + h` of set `w` is inside `m`.
-                    unsafe {
-                        core::arch::asm!(
-                            "vgf2p8affineqb {y}, {x}, zmmword ptr [{m} + {off}], 0",
-                            y = lateout(zmm_reg) y,
-                            x = in(zmm_reg) $x,
-                            m = in(reg) matrices,
-                            off = const 8 * (128 * $w + 16 * $i + 8 * $h),
-                            options(pure, readonly, nostack, preserves_flags),
-                        );
-                    }
-                    y
-                }};
-            }
-            macro_rules! half {
-                ($w:literal, $h:literal, $acc:ident, $x:ident) => {
-                    let u = x3(
-                        term!($w, 0, $h, $x[0]),
-                        term!($w, 1, $h, $x[1]),
-                        term!($w, 2, $h, $x[2]),
-                    );
-                    let v = x3(
-                        term!($w, 3, $h, $x[3]),
-                        term!($w, 4, $h, $x[4]),
-                        term!($w, 5, $h, $x[5]),
-                    );
-                    $acc = x3(
-                        $acc,
-                        x3(u, v, term!($w, 6, $h, $x[6])),
-                        term!($w, 7, $h, $x[7]),
-                    );
-                };
-            }
+            // Word `w`: byte `i` over the suffixes, broadcast from memory
+            // (vector `4 (w % 2) + i / 2`, qword `2 (w / 2) + i % 2` of
+            // `columns`, see `fold_tile`), meets vectors `2 i` and `2 i + 1`
+            // of set `w`, the matrices as memory operands; the terms are
+            // added to `lo` and `hi` two bytes at a time. One block per
+            // word: as separate statements the compiler computes every
+            // low half first and spills the 64 broadcasts between halves.
             macro_rules! word {
                 ($w:literal) => {
-                    let x = [
-                        byte!($w, 0),
-                        byte!($w, 1),
-                        byte!($w, 2),
-                        byte!($w, 3),
-                        byte!($w, 4),
-                        byte!($w, 5),
-                        byte!($w, 6),
-                        byte!($w, 7),
-                    ];
-                    half!($w, 0, lo, x);
-                    half!($w, 1, hi, x);
+                    // SAFETY: the offsets are inside the 64 words of
+                    // `columns` and inside set `w` of `m`.
+                    unsafe {
+                        let (_x0, _x1, _t0, _t1): (__m512i, __m512i, __m512i, __m512i);
+                        core::arch::asm!(
+                            "vpbroadcastq {x0}, qword ptr [{c} + {b0}]",
+                            "vpbroadcastq {x1}, qword ptr [{c} + {b1}]",
+                            "vgf2p8affineqb {t0}, {x0}, zmmword ptr [{m} + {l0}], 0",
+                            "vgf2p8affineqb {t1}, {x1}, zmmword ptr [{m} + {l1}], 0",
+                            "vgf2p8affineqb {x0}, {x0}, zmmword ptr [{m} + {l0} + 64], 0",
+                            "vgf2p8affineqb {x1}, {x1}, zmmword ptr [{m} + {l1} + 64], 0",
+                            "vpternlogq {lo}, {t0}, {t1}, 0x96",
+                            "vpternlogq {hi}, {x0}, {x1}, 0x96",
+                            "vpbroadcastq {x0}, qword ptr [{c} + {b2}]",
+                            "vpbroadcastq {x1}, qword ptr [{c} + {b3}]",
+                            "vgf2p8affineqb {t0}, {x0}, zmmword ptr [{m} + {l2}], 0",
+                            "vgf2p8affineqb {t1}, {x1}, zmmword ptr [{m} + {l3}], 0",
+                            "vgf2p8affineqb {x0}, {x0}, zmmword ptr [{m} + {l2} + 64], 0",
+                            "vgf2p8affineqb {x1}, {x1}, zmmword ptr [{m} + {l3} + 64], 0",
+                            "vpternlogq {lo}, {t0}, {t1}, 0x96",
+                            "vpternlogq {hi}, {x0}, {x1}, 0x96",
+                            "vpbroadcastq {x0}, qword ptr [{c} + {b4}]",
+                            "vpbroadcastq {x1}, qword ptr [{c} + {b5}]",
+                            "vgf2p8affineqb {t0}, {x0}, zmmword ptr [{m} + {l4}], 0",
+                            "vgf2p8affineqb {t1}, {x1}, zmmword ptr [{m} + {l5}], 0",
+                            "vgf2p8affineqb {x0}, {x0}, zmmword ptr [{m} + {l4} + 64], 0",
+                            "vgf2p8affineqb {x1}, {x1}, zmmword ptr [{m} + {l5} + 64], 0",
+                            "vpternlogq {lo}, {t0}, {t1}, 0x96",
+                            "vpternlogq {hi}, {x0}, {x1}, 0x96",
+                            "vpbroadcastq {x0}, qword ptr [{c} + {b6}]",
+                            "vpbroadcastq {x1}, qword ptr [{c} + {b7}]",
+                            "vgf2p8affineqb {t0}, {x0}, zmmword ptr [{m} + {l6}], 0",
+                            "vgf2p8affineqb {t1}, {x1}, zmmword ptr [{m} + {l7}], 0",
+                            "vgf2p8affineqb {x0}, {x0}, zmmword ptr [{m} + {l6} + 64], 0",
+                            "vgf2p8affineqb {x1}, {x1}, zmmword ptr [{m} + {l7} + 64], 0",
+                            "vpternlogq {lo}, {t0}, {t1}, 0x96",
+                            "vpternlogq {hi}, {x0}, {x1}, 0x96",
+                            x0 = out(zmm_reg) _x0,
+                            x1 = out(zmm_reg) _x1,
+                            t0 = out(zmm_reg) _t0,
+                            t1 = out(zmm_reg) _t1,
+                            lo = inout(zmm_reg) lo,
+                            hi = inout(zmm_reg) hi,
+                            c = in(reg) cols,
+                            m = in(reg) matrices,
+                            b0 = const 8 * (8 * (4 * ($w & 1) + 0) + 2 * ($w >> 1) + 0),
+                            b1 = const 8 * (8 * (4 * ($w & 1) + 0) + 2 * ($w >> 1) + 1),
+                            b2 = const 8 * (8 * (4 * ($w & 1) + 1) + 2 * ($w >> 1) + 0),
+                            b3 = const 8 * (8 * (4 * ($w & 1) + 1) + 2 * ($w >> 1) + 1),
+                            b4 = const 8 * (8 * (4 * ($w & 1) + 2) + 2 * ($w >> 1) + 0),
+                            b5 = const 8 * (8 * (4 * ($w & 1) + 2) + 2 * ($w >> 1) + 1),
+                            b6 = const 8 * (8 * (4 * ($w & 1) + 3) + 2 * ($w >> 1) + 0),
+                            b7 = const 8 * (8 * (4 * ($w & 1) + 3) + 2 * ($w >> 1) + 1),
+                            l0 = const 8 * (128 * $w + 0),
+                            l1 = const 8 * (128 * $w + 16),
+                            l2 = const 8 * (128 * $w + 32),
+                            l3 = const 8 * (128 * $w + 48),
+                            l4 = const 8 * (128 * $w + 64),
+                            l5 = const 8 * (128 * $w + 80),
+                            l6 = const 8 * (128 * $w + 96),
+                            l7 = const 8 * (128 * $w + 112),
+                            options(pure, readonly, nostack, preserves_flags),
+                        );
+                    }
                 };
             }
             word!(0);

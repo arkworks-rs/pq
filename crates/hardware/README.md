@@ -164,10 +164,15 @@ multiplications per pair of halves), two tiles per accumulator update, and
 `e_slot` and `e_hi` multiply each block's eight lane sums once.
 
 `word_window3_store` folds the same way, with one map set per word of an
-entry and the 64 terms of an element summed in registers, then writes the
+entry and the 64 terms of an element summed in registers (one assembly block
+per word: broadcast, both halves' affine maps and their sums, so no
+broadcast is kept across the halves), then writes the
 eight suffixes' entries in order (half interleave and a 4 x 4 transpose of
 128-bit lanes, non-temporal where the output is 64-byte aligned). The stored
 values carry no weight: A's corners are multiplied by the tile's weight
 `e_a e_b` before the products. A tile is a 4 KiB page of each stream; the
 next tile but one is prefetched an eighth at a time in address order, since
 the hardware prefetcher stops at pages.
+
+`fold_values` reads its source in order and prefetches 512 elements (8 KiB)
+ahead of the reads.
