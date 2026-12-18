@@ -1749,27 +1749,84 @@ mod backend {
                 _mm512_gf2p8affine_epi64_epi8::<0>(unit, rows)
             })
         });
-        for (g, ws) in e.as_chunks::<4>().0.iter().enumerate() {
-            let lanes = |bits: &[u64]| {
-                // SAFETY: group g holds four suffixes of eight words each.
-                let words =
-                    core::array::from_fn(|i| unsafe { load(bits.as_ptr().add(32 * g + 8 * i)) });
-                let pairs = transpose4(words).map(|x| fold_column_pair(x, &matrices));
-                [
-                    pairs[0][0],
-                    pairs[0][1],
-                    pairs[1][0],
-                    pairs[1][1],
-                    pairs[2][0],
-                    pairs[2][1],
-                    pairs[3][0],
-                    pairs[3][1],
-                ]
-            };
-            let (a, b) = (lanes(a_bits), lanes(b_bits));
-            // SAFETY: ws is four 128-bit elements.
-            let ev = unsafe { load(ws.as_ptr()) };
-            accumulate_window3(&a, &b, ev, &mut sums);
+
+        let lanes = |bits: &[u64], g: usize| {
+            // SAFETY: group g holds four suffixes of eight words each.
+            let words =
+                core::array::from_fn(|i| unsafe { load(bits.as_ptr().add(32 * g + 8 * i)) });
+            let pairs = transpose4(words).map(|x| fold_column_pair(x, &matrices));
+            [
+                pairs[0][0],
+                pairs[0][1],
+                pairs[1][0],
+                pairs[1][1],
+                pairs[2][0],
+                pairs[2][1],
+                pairs[3][0],
+                pairs[3][1],
+            ]
+        };
+        // Hold a small tile of the first-coordinate extensions. Each grid
+        // point then updates its wide sum only once per tile.
+        const GROUPS_PER_TILE: usize = 4;
+        let groups = e.len() / 4;
+        let full = groups / GROUPS_PER_TILE * GROUPS_PER_TILE;
+        let xor = |a, b| _mm512_xor_si512(a, b);
+        for base in (0..full).step_by(GROUPS_PER_TILE) {
+            let mut left = [[[zero; GROUPS_PER_TILE]; 4]; 3];
+            let mut right = [[[zero; GROUPS_PER_TILE]; 4]; 3];
+            for j in 0..GROUPS_PER_TILE {
+                let g = base + j;
+
+                let (av, bv) = (lanes(a_bits, g), lanes(b_bits, g));
+                // SAFETY: each group supplies four equality weights.
+                let t = unsafe { load(e.as_ptr().add(4 * g)) };
+                let f = Fixed {
+                    t,
+                    shifted: reduce2(zero, t),
+                };
+                for k in 0..4 {
+                    let (a0, a1) = (mul_fixed(f, av[2 * k]), mul_fixed(f, av[2 * k + 1]));
+                    let (b0, b1) = (bv[2 * k], bv[2 * k + 1]);
+                    left[0][k][j] = a0;
+                    left[1][k][j] = a1;
+                    left[2][k][j] = xor(a0, a1);
+                    right[0][k][j] = b0;
+                    right[1][k][j] = b1;
+                    right[2][k][j] = xor(b0, b1);
+                }
+            }
+            for x in 0..3 {
+                for y in 0..3 {
+                    let slot = x + 3 * y;
+                    let mut part = [sums[slot], sums[slot + 9], sums[slot + 18]];
+                    for j in 0..GROUPS_PER_TILE {
+                        let at = |t: &[[[__m512i; GROUPS_PER_TILE]; 4]; 3], k: usize| match y {
+                            0 => t[x][2 * k][j],
+                            1 => t[x][2 * k + 1][j],
+                            _ => xor(t[x][2 * k][j], t[x][2 * k + 1][j]),
+                        };
+                        let (a0, b0, a1, b1) =
+                            (at(&left, 0), at(&right, 0), at(&left, 1), at(&right, 1));
+                        for (out, (u, v)) in
+                            part.iter_mut()
+                                .zip([(a0, b0), (a1, b1), (xor(a0, a1), xor(b0, b1))])
+                        {
+                            let (lo, mid, hi) = product(u, v);
+                            out[0] = xor(out[0], lo);
+                            out[1] = xor(out[1], mid);
+                            out[2] = xor(out[2], hi);
+                        }
+                    }
+                    [sums[slot], sums[slot + 9], sums[slot + 18]] = part;
+                }
+            }
+        }
+        for g in full..groups {
+            let (a, b) = (lanes(a_bits, g), lanes(b_bits, g));
+            // SAFETY: g is within the complete four-suffix groups.
+            let weight = unsafe { load(e.as_ptr().add(4 * g)) };
+            accumulate_window3(&a, &b, weight, &mut sums);
         }
         for (z, acc) in acc.iter_mut().enumerate().take(27) {
             *acc ^= lane_sum(reduce3(sums[z][0], sums[z][1], sums[z][2]));
@@ -2292,7 +2349,7 @@ mod tests {
         let _cpu = cpu();
         let mut rng = Rng(8195);
         let weights = rng.elements(64);
-        for n in [0, 1, 3, 4, 5, 13, 32] {
+        for n in [0, 1, 3, 4, 5, 13, 16, 21, 32] {
             let (a, b, e) = (rng.words(8 * n), rng.words(8 * n), rng.elements(n));
             let (u, v) = (
                 fold_low_reference(&a, 6, &weights),
