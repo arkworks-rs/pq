@@ -116,6 +116,7 @@ fn main() -> Result<(), Error> {
 | Your own zero-check driver | `WindowPass::new(max_window, block, parallel)` + `run` (or `run_with::<T, K>`, `run_store_with::<T, K>` to store the bound tables), `window_round`, `memory_round::<F, Portable>` |
 | A zero-check over GF(2^128) on AVX-512 | feature `hardware`; `ZeroCheck::<Element, T, NoSkip, Hw>::build(..)` with `ark-hardware`'s `Element` |
 | Many zero-checks of one size, without reallocating | `ZeroCheck::build_in(.., buffers)`, then `finish_in()` returns the output and the `ZeroCheckBuffers` for the next |
+| The tables a zero-check has stored, bound so far | `zero_check.stored()` → `Some((level, [a, b, c]))` once the first stored pass has run |
 | `a · b − c` in memory with eq | `EqFactored::new(vec![a, b, c], w, order, MulSub, omit)` |
 
 Rules: claim, message and next claim.
@@ -338,7 +339,9 @@ the first step to the skip's rule (`is_skip()`); the skip rule must have
 challenge `F` and one output. `finish` returns `ZeroCheckOutput { values:
 [a, b, c] at the final point, eq, challenges }`; the final claim is
 `eq · (a b − c)`. `schedule()` shows the windows and where the tables are
-first stored. Memory: the borrowed tables, `2^p` prefix weights (`p` the
+first stored; `stored()` gives the current stored set (the variables bound
+in it and the entries of `a`, `b`, `c`), for a caller that adds a term of
+its own to the last rounds. Memory: the borrowed tables, `2^p` prefix weights (`p` the
 variables bound when the tables are first stored; `2^n` with `memory = 0`),
 the window buffers, and two sets of stored tables, `⌈len / 2^p⌉` and
 `2^w` times fewer entries of each; all

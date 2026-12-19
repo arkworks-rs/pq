@@ -595,6 +595,62 @@ fn buffers_reused_gf2_128() {
     buffers_reused::<Element>();
 }
 
+/// `stored()` after every step: none before the first stored pass, then
+/// each table bound by the first `level` challenges, `⌈len / 2^level⌉`
+/// entries; serial and parallel.
+fn stored_is_bound<F: TestField>() {
+    let mut rng = Rng(0x57);
+    let n = 9u32;
+    let a: Vec<F> = rand_vec(&mut rng, 300);
+    let b: Vec<F> = rand_vec(&mut rng, 1 << n);
+    let c: Vec<F> = rand_vec(&mut rng, 77);
+    let r: Vec<F> = rand_vec(&mut rng, n as usize);
+    let claim = zc_sum(&a, &b, &c, &r);
+    let (ta, tb, tc) = (Values(&a, n), Values(&b, n), Values(&c, n));
+    for parallel in [false, true] {
+        let cfg = ZeroCheckConfig {
+            window: 3,
+            memory: 3 * 64 * core::mem::size_of::<F>(),
+            parallel,
+        };
+        let mut p = ZeroCheck::new(&ta, &tb, &tc, EqPoint::free(r.clone()), claim, cfg).unwrap();
+        assert!(p.stored().is_none());
+        let mut t = Toy::<F>::new();
+        let mut seen = vec![];
+        for _ in 0..p.steps() {
+            let mut buf = vec![F::ZERO; p.rule().message_len()];
+            prove_step(&mut p, &mut t, &mut buf).unwrap();
+            if let Some((level, set)) = p.stored() {
+                seen.push((level as usize, set.map(<[F]>::to_vec)));
+            }
+        }
+        let (out, _) = p.finish_in().unwrap();
+        let levels: Vec<usize> = seen.iter().map(|s| s.0).collect();
+        assert_eq!(levels, [3, 3, 3, 6, 6, 6], "parallel {parallel}");
+        for (level, set) in &seen {
+            for (t, tab) in [&a, &b, &c].into_iter().enumerate() {
+                assert_eq!(set[t].len(), tab.len().div_ceil(1 << level));
+                for (i, v) in set[t].iter().enumerate() {
+                    let block: Vec<F> = (0..1usize << level)
+                        .map(|x| tab.get((i << level) + x).copied().unwrap_or(F::ZERO))
+                        .collect();
+                    assert_eq!(*v, mle(&block, *level, &out.challenges[..*level]));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn stored_is_bound_prime() {
+    stored_is_bound::<F61>();
+}
+
+#[test]
+fn stored_is_bound_gf2_128() {
+    stored_is_bound::<Element>();
+}
+
 /// Marking coordinates fixed changes nothing.
 fn fixed_equals_free<F: TestField>() {
     let mut rng = Rng(0xf1);

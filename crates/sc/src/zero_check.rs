@@ -586,6 +586,23 @@ where
         (&self.windows, self.mem_start)
     }
 
+    /// The current stored tables, once the first stored pass has run: the
+    /// number of variables bound in them and the entries of `a`, `b`, `c`
+    /// (`⌈len / 2^level⌉` each; the entries past them are zero). A window's
+    /// pass stores the tables bound up to the window's start, so through the
+    /// rounds of a window `level` is the variables bound before it.
+    pub fn stored(&self) -> Option<(u32, [&[F]; 3])> {
+        if !self.stored {
+            return None;
+        }
+        let set = if self.cur == 0 { &self.mem } else { &self.mem2 };
+        let l = self.mem_lens;
+        Some((
+            self.level,
+            [&set[0][..l[0]], &set[1][..l[1]], &set[2][..l[2]]],
+        ))
+    }
+
     /// Binds table `table` (0, 1, 2 for `a`, `b`, `c`) by the skip's
     /// weights (if there is a skip) and by `weights_high` over the high
     /// variables: `out[i] = ∑_h weights_high[h] · f^(z, i + 2^k_low · h)`,
