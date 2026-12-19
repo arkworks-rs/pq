@@ -175,8 +175,10 @@ values carry no weight: A's corners are multiplied by the tile's weight
 `e_a e_b` before the products; that weight is a vector product, not a
 scalar one, since the portable multiplication is a table loop of several
 hundred instructions. A tile is a 4 KiB page of each stream; the
-next tile but one is prefetched an eighth at a time in address order, since
-the hardware prefetcher stops at pages.
+next tile but one is prefetched, a line of each table before each word of
+the fold, since the hardware prefetcher stops at pages and requests issued
+together fill the line buffers. `word_window3` prefetches the same way: each
+fold requests the tile two on, a line before each corner.
 
 `fold_values` reads its source in order and prefetches 512 elements (8 KiB)
 ahead of the reads.

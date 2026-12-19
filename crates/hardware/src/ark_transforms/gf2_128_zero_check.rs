@@ -2365,12 +2365,19 @@ mod backend {
 
     /// The eight suffixes at `p` bound with the matrices `m`: `out[h][c]`
     /// holds, for corner `c`, the low (`h = 0`) or high halves of its eight
-    /// elements.
+    /// elements. The 64 words at `ahead` are prefetched, a line before each
+    /// corner: sixteen requests at once (a tile of each table) fill the
+    /// line buffers and stall the fold.
     ///
     /// # Safety
-    /// `p` points to 64 readable words.
+    /// `p` points to 64 readable words, and so does `ahead`.
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
-    unsafe fn fold_tile(p: *const u64, m: &MatrixSet, out: &mut [[__m512i; 8]; 2]) {
+    unsafe fn fold_tile(
+        p: *const u64,
+        m: &MatrixSet,
+        out: &mut [[__m512i; 8]; 2],
+        ahead: Option<*const u64>,
+    ) {
         // SAFETY: the caller guarantees the 64 words.
         let r: [__m512i; 8] = core::array::from_fn(|s| unsafe { load(p.add(8 * s)) });
         // Bytes of suffix pairs, then of four suffixes, then of all eight:
@@ -2422,6 +2429,10 @@ mod backend {
         }
         macro_rules! corner {
             ($c:literal) => {
+                if let Some(q) = ahead {
+                    // SAFETY: line `c` of the 64 words at `ahead`.
+                    unsafe { _mm_prefetch::<_MM_HINT_T0>(q.add(8 * $c).cast()) };
+                }
                 let x = [
                     byte!($c, 0),
                     byte!($c, 1),
@@ -2491,16 +2502,22 @@ mod backend {
                     unsafe {
                         let at = 64 * (h * tiles + t + j);
                         // The hardware prefetcher alone leaves the fold
-                        // waiting on memory: request the tile `AHEAD` on.
+                        // waiting on memory: each fold requests the tile
+                        // `AHEAD` on.
                         let ahead = at + 64 * AHEAD;
-                        if ahead + 64 <= a.len() {
-                            for l in 0..8 {
-                                _mm_prefetch::<_MM_HINT_T0>(a.as_ptr().add(ahead + 8 * l).cast());
-                                _mm_prefetch::<_MM_HINT_T0>(b.as_ptr().add(ahead + 8 * l).cast());
-                            }
-                        }
-                        fold_tile(a.as_ptr().add(at), &sets_a[(t + j) % na], &mut tile[0]);
-                        fold_tile(b.as_ptr().add(at), &sets_b[(t + j) / na], &mut tile[1]);
+                        let pf = ahead + 64 <= a.len();
+                        fold_tile(
+                            a.as_ptr().add(at),
+                            &sets_a[(t + j) % na],
+                            &mut tile[0],
+                            pf.then(|| a.as_ptr().add(ahead)),
+                        );
+                        fold_tile(
+                            b.as_ptr().add(at),
+                            &sets_b[(t + j) / na],
+                            &mut tile[1],
+                            pf.then(|| b.as_ptr().add(ahead)),
+                        );
                     }
                 }
                 let batch = &batch[..n];
@@ -2554,11 +2571,14 @@ mod backend {
     /// The eight suffixes of a tile of each table of the stored pass bound
     /// with the matrix sets `m`, set `w` for word `w` of an entry:
     /// `out[t][h][c]` for table `t` as in [`fold_tile`]. The tables share
-    /// the matrices: each is loaded once and meets the bytes of both.
+    /// the matrices: each is loaded once and meets the bytes of both. The
+    /// tiles at `ahead` are prefetched, a line of each before each word of
+    /// each entry: a tile is a page of each stream, the hardware prefetcher
+    /// stops at pages, and requests issued together fill the line buffers.
     ///
     /// # Safety
     /// `p[t]` points to 512 readable words: word `w` of entry `c` of suffix
-    /// `s` at `64 s + 8 c + w`.
+    /// `s` at `64 s + 8 c + w`; so does `ahead[t]`.
     #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,gfni,vpclmulqdq")]
     unsafe fn fold9_pair(
         p: [*const u64; 2],
@@ -2574,17 +2594,6 @@ mod backend {
             for (t, columns) in columns.iter_mut().enumerate() {
                 // SAFETY: the caller guarantees the 512 words.
                 unsafe { columns9(p[t], c, columns) };
-                // An eighth of the tile at `ahead`, in address order: a
-                // tile is a page of each stream, and the hardware
-                // prefetcher stops at pages and follows only sequential
-                // lines.
-                if let Some(q) = ahead {
-                    for l in 0..8 {
-                        // SAFETY: the caller checked the tile at `q[t]` is
-                        // inside the stream.
-                        unsafe { _mm_prefetch::<_MM_HINT_T0>(q[t].add(64 * c + 8 * l).cast()) };
-                    }
-                }
             }
             let (ca, cb) = (columns[0].0.as_ptr(), columns[1].0.as_ptr());
             let (mut la, mut ha, mut lb, mut hb) = (zero, zero, zero, zero);
@@ -2597,6 +2606,14 @@ mod backend {
             // computes every low half first and spills the broadcasts.
             macro_rules! word {
                 ($w:literal) => {
+                    if let Some(q) = ahead {
+                        // SAFETY: line `8 c + w` of the 512 words of each
+                        // tile at `ahead`.
+                        unsafe {
+                            _mm_prefetch::<_MM_HINT_T0>(q[0].add(64 * c + 8 * $w).cast());
+                            _mm_prefetch::<_MM_HINT_T0>(q[1].add(64 * c + 8 * $w).cast());
+                        }
+                    }
                     // SAFETY: the offsets are inside the 64 words of each
                     // columns and inside set `w` of `m`.
                     unsafe {
