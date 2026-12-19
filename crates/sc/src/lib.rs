@@ -318,3 +318,31 @@ impl core::fmt::Display for Error {
 }
 
 impl core::error::Error for Error {}
+
+// The zero-check modules. Declared after the items above, whose source lines
+// the Lean extraction records (`hax.toml`): adding lines before them would
+// change the extraction.
+mod eq_point;
+mod gruen;
+#[cfg(feature = "hardware")]
+mod hw;
+mod kernels;
+mod mul_sub;
+mod par;
+mod skip;
+mod table;
+mod window;
+mod zero_check;
+
+pub use eq_point::EqPoint;
+pub use gruen::eq_round;
+#[cfg(feature = "hardware")]
+pub use hw::Hw;
+pub use kernels::{Kernels, Portable};
+pub use mul_sub::MulSub;
+pub use skip::{NoSkip, RsSkip, SkipKernel};
+pub use table::{fold_high, Bits, Smalls, Table, Values};
+pub use window::{memory_round, window_round, WindowPass, MAX_WINDOW};
+pub use zero_check::{
+    ZeroCheck, ZeroCheckBuffers, ZeroCheckConfig, ZeroCheckOutput, ZeroCheckRule,
+};

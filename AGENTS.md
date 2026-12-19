@@ -113,7 +113,10 @@ directory your change is in.** For work on `ark-mc` that is
   compiling example, is `crates/sc/README.md`; its changes go in
   `crates/sc/CHANGELOG.md`. Every rule must work in characteristic 2: no
   points `2, 3, …`, no division by 2; tests run over GF(2^128) as well as a
-  prime field.
+  prime field. The zero-check's SIMD kernels live in `ark-hardware`
+  (`ark_transforms::gf2_128_zero_check`); ark-sc stays `no_std` without
+  `unsafe` and reaches them only through `Hw` (feature `hardware`), which must
+  equal `Portable` bit for bit (`crates/sc/tests/hardware.rs`).
 - Digests are frozen by `tests/vectors.rs`. A change that moves them is a
   breaking change.
 - Benchmarks live in `benches/`, a separate workspace. `your_shape` is the

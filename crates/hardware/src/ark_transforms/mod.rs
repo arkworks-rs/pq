@@ -3,3 +3,5 @@
 
 #[cfg(feature = "gf2-128")]
 pub mod gf2_128;
+#[cfg(feature = "gf2-128")]
+pub mod gf2_128_zero_check;
